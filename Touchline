@@ -3270,11 +3270,17 @@ hCredits:AddCredit("3qr311", "Scripter")
 			oldNC = hookmetamethod(game, "__namecall", wrap(function(self, ...)
 				if alive and not inHook then
 					local method = getnamecallmethod()
-					if S.reachOn and self == Workspace and method == "GetPartBoundsInBox" then
+					if (S.reachOn or S.manShoot or S.manDribble or S.manTackle or S.manSave) and self == Workspace and method == "GetPartBoundsInBox" then
 						local cf, sz, params = ...
 						if typeof(sz) == "Vector3" and sz.X <= 8 and sz.Y <= 8 and sz.Z <= 8 then
 							boundsHookSeen = true
-							local d = clamp(S.reach, 1, 35) + 3.0
+							local r = 0
+							if S.reachOn and S.reach > r then r = S.reach end
+							if S.manShoot and S.manShootRange > r then r = S.manShootRange end
+							if S.manDribble and S.manDribbleRange > r then r = S.manDribbleRange end
+							if S.manTackle and S.manTackleRange > r then r = S.manTackleRange end
+							if S.manSave and S.manSaveRange > r then r = S.manSaveRange end
+							local d = clamp(r, 1, 30) + 2.5
 							return oldNC(self, cf, Vector3.new(d, math.max(d, 30), d), params)
 						end
 					elseif (S.reachOn or S.powerLock or S.lmbAutoAim or S.ground or S.curveR or S.curveL) then
@@ -4086,7 +4092,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 	local function markAutoDone(st, confirmed)
 		st.busy = 0
-		st.nextAt = os.clock() + (confirmed and 0.28 or 0.12)
+		st.nextAt = os.clock() + (confirmed and 0.16 or 0.08)
 	end
 
 	local manDribHeld = false
