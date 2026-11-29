@@ -3275,13 +3275,14 @@ hCredits:AddCredit("3qr311", "Scripter")
 			local dir = flatUnit(hrp.CFrame.LookVector)
 			local aimed = false
 			if S.lmbAutoAim and act == "Shoot" then
-				local aimPt = cachedAimPt or getAimPoint()
+				local aimPt = getAimPoint() or cachedAimPt
 				if aimPt then
 					dir = flatUnit(aimPt - ball.Position, dir)
 					aimed = true
 				end
 			end
 			local useCF = aimed and CFrame.lookAt(hrp.Position, hrp.Position + dir) or hrp.CFrame
+			if aimed then hrp.CFrame = useCF end
 			local moveVec = aimed and dir or (hum and hum.MoveDirection or Vector3.zero)
 			local pwr = S.powerLock and getEffectivePower(act, ball) or livePwr
 			if act == "Shoot" and pwr <= 0.3 then pwr = 0.35 end
@@ -3493,7 +3494,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			if aimPt then rawDir = aimPt - ball.Position aimLocked = true end
 		end
 		local dir = flatUnit(rawDir, hrp.CFrame.LookVector)
-		if aimLocked and not opts.noSnap and not AIM_MOBILE then hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir) end
+		if aimLocked and not opts.noSnap then hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir) end
 		local useCF = aimLocked and CFrame.lookAt(hrp.Position, hrp.Position + dir) or hrp.CFrame
 		local moveVec = aimLocked and dir or nil
 		return firePayload(buildPayload(ball, action, power, useCF, dir, moveVec), opts.onResult)
@@ -4370,9 +4371,14 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 
 	local manTapTok = 0
+	local lastKickPressAt = 0
+	local lastKickReleaseAt = 0
 
 	local function onManualKickPress()
 		if not alive or not canAct() then return end
+		local now = os.clock()
+		if (now - lastKickPressAt) < 0.08 then return end
+		lastKickPressAt = now
 		kickCharging = true
 		peakChargePower = getLiveChargePower()
 		if not (S.manDribble and not S.manShoot) then return end
@@ -4426,12 +4432,15 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 
 	local function onManualKickRelease()
+		local now = os.clock()
+		if (now - lastKickReleaseAt) < 0.08 then return end
+		lastKickReleaseAt = now
 		manDribHeld = false
 		local liveNow = getLiveChargePower()
 		local peakNow = math.max(liveNow, peakChargePower)
 		kickCharging = false
 		peakChargePower = 0
-		if S.manDribble and not S.manShoot and not S.manTackle and not S.manSave and (os.clock() - lastPressDribAt) < 0.25 then
+		if S.manDribble and not S.manShoot and not S.manTackle and not S.manSave and (now - lastPressDribAt) < 0.25 then
 			resetChargeBarFast()
 			return
 		end
@@ -4440,8 +4449,12 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not canAct() then return end
 		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or peakNow
-		if not hasManual and S.lmbAutoAim and capturedPower > 0.3 then
-			runReachWindow(0.55, "Shoot", math.max(capturedPower, 0.35))
+		if not hasManual and S.lmbAutoAim then
+			if capturedPower > 0.3 then
+				runReachWindow(0.55, "Shoot", math.max(capturedPower, 0.35))
+			elseif S.reachOn or S.powerLock then
+				runReachWindow(0.55, nil, capturedPower)
+			end
 			return
 		end
 		if not gameTouchMod then
@@ -4623,7 +4636,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	track(RunService.RenderStepped:Connect(function()
 		updateRangeRings()
-		if kickCharging or S.lmbAutoAim then
+		if kickCharging then
 			local curP = getLiveChargePower()
 			if curP > peakChargePower then peakChargePower = curP end
 		end
