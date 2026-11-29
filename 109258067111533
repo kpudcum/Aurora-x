@@ -1,9 +1,9 @@
 --[[
   AURORA X - ULTIMATE INTEGRATED SCRIPT (Mobile Optimized Edition)
-  - Screen scaling and start size optimized for mobile devices.
+  - Mobil cihazlar icin ekran olceklendirmesi ve baslangic boyutu optimize edildi.
 ]]
 
-print("[Aurora] script started")
+print("[Aurora] script basladi")
 
 local __ok, __err = xpcall(function()
 
@@ -17,7 +17,7 @@ local Stats = game:GetService("Stats")
 local lp = Players.LocalPlayer
 local Aurora = {}
 
------------------------------------------------------------------- THEME & COLORS
+------------------------------------------------------------------ TEMA & RENKLER
 local DEFAULT_T = {
 	bg0 = Color3.fromRGB(20, 22, 33),
 	bg1 = Color3.fromRGB(9, 10, 15),
@@ -104,21 +104,87 @@ function Aurora:ResetTheme()
 	Aurora:SetAccent(ACCENTS.Violet, true)
 end
 
------------------------------------------------------------------- LANGUAGE
--- UI text is English only. T_ is kept as a pass-through so existing calls keep working.
-local Lang = "en" -- a few places (e.g. ESP inventory text) read this value, it must stay "en"
+------------------------------------------------------------------ DIL / LANGUAGE
+-- Turkce -> Ingilizce sozlugu. Zaten Ingilizce olan metinler sozlukte yoksa oldugu gibi kalir.
+local TR_EN = {
+	["EMEGI GECENLER"] = "CREDITS",
+	["Server Hop (rastgele)"] = "Server Hop (random)",
+	["Server Hop (en bos sunucu)"] = "Server Hop (emptiest server)",
+	["Apply Preset Time (gece/gunduz)"] = "Apply Preset Time (day/night)",
+	["Sky Time (saat)"] = "Sky Time (hour)",
+	["Menu Scale (Boyut)"] = "Menu Scale (Size)",
+	["Go Back (onceki konum)"] = "Go Back (previous location)",
+	["Theme Pack (renk + arka plan)"] = "Theme Pack (color + background)",
+	["PC: Ctrl basili tut + tikla. Mobil: ekrana dokun."] = "PC: hold Ctrl + click. Mobile: tap the screen.",
+	["Dokun: Toggle'da ac/kapat, Hold'da basili tut. Surukleyerek tasi."] = "Tap: toggles on/off in Toggle mode, hold in Hold mode. Drag to move.",
+	["Emegi gecen"] = "Contributor",
+	["Language"] = "Language",
+	["Dil"] = "Language",
+	["Arayuz dili"] = "Interface language",
+	["Etiket ve baslik metinlerini aninda Turkce / Ingilizce arasinda degistirir."] = "Instantly switches labels and titles between Turkish and English.",
+	["Davet linki kopyalandi."] = "Invite link copied.",
+	["Aktif: AFK atilmayacaksin"] = "Active: you will not be kicked for AFK",
+	["Gokyuzu sifirlandi"] = "Sky reset",
+	["Sifirlandi"] = "Reset",
+	["Tum tema renkleri ve arka planlar varsayilan ayarlara donduruldu."] = "All theme colors and backgrounds were restored to defaults.",
+	["Dosya sistemi yok: kayitlar sadece bu oturumda kalir."] = "No file system: saves last only for this session.",
+	["Config yuklendi"] = "Config loaded",
+	["Config silindi"] = "Config deleted",
+	["Config guncellendi"] = "Config updated",
+	["Emin misin?"] = "Are you sure?",
+	[" - tekrar basarak onayla"] = " - press again to confirm",
+	["Once listeden bir config sec"] = "Select a config from the list first",
+	["Config kaydedildi"] = "Config saved",
+	["Kayitli config yok."] = "No saved config.",
+	["Acilista sorma kapatildi. Settings > Config'ten tekrar acabilirsin."] = "Ask-on-open is off. You can turn it on again in Settings > Config.",
+	["Ayni sunucuya yeniden baglaniliyor..."] = "Reconnecting to the same server...",
+	["Rejoin basarisiz"] = "Rejoin failed",
+	["Sunucu listesi alinamadi, rastgele sunucuya geciliyor"] = "Could not get server list, hopping to a random server",
+	["Server hop basarisiz"] = "Server hop failed",
+	["Karakter bulunamadi"] = "Character not found",
+	["Oyuncu bulunamadi veya karakteri yok"] = "Player not found or has no character",
+	["Once listeden bir oyuncuya dokun"] = "Tap a player in the list first",
+	["Yakinda oyuncu yok"] = "No player nearby",
+	["Oyuncu yok"] = "No players",
+	["Once listeden bir oyuncu sec"] = "Select a player from the list first",
+	["3 sayi gir: x y z"] = "Enter 3 numbers: x y z",
+	["Koordinata isinlandin"] = "Teleported to coordinates",
+	["Onceki konum yok"] = "No previous location",
+	["Geri donuldu"] = "Went back",
+	["Spawn noktasi bulunamadi"] = "Spawn point not found",
+	["Spawn noktasina isinlandin"] = "Teleported to spawn",
+	["Sunucuya geciliyor ("] = "Joining server (",
+	[" oyuncu)"] = " players)",
+	["Kaydedildi: "] = "Saved: ",
+	["Kopyalandi: "] = "Copied: ",
+	["Konum: "] = "Location: ",
+	["Gokyuzu: "] = "Sky: ",
+	[" ayar uygulandi"] = " settings applied",
+	[" ayar, "] = " settings, ",
+	[" acik ozellik"] = " features on",
+	["Henuz kayitli config yok. Ozellikleri ac (ornek: ESP), isim yaz ve 'Save Current UI'a bas."] = "No saved config yet. Turn on some features (e.g. ESP), type a name and press 'Save Current UI'.",
+	["KAYITLI CONFIG BULUNDU"] = "SAVED CONFIG FOUND",
+	["Bu config'i simdi yuklemek istiyor musunuz?"] = "Do you want to load this config now?",
+	["EVET, YUKLE"] = "YES, LOAD",
+	["HAYIR"] = "NO",
+	["Bir daha sorma"] = "Don't ask again",
+}
+
+
+-- Dil sabit Ingilizce: key Turkce ise TR_EN'den cevirir, zaten Ingilizce ise oldugu gibi kalir.
+local Lang = "en" -- ESP envanter metinleri gibi birkac yer bu degere bakiyor, sabit "en" kalmali
 local function T_(key)
-	return key
+	return TR_EN[key] or key
 end
 
 local function upperL(str)
 	return string.upper(str)
 end
 
--- Used to refresh labels when the language changed; the language is fixed now, so this is a no-op.
+-- Eskiden dil degisince etiketleri guncellemek icin kullanilirdi; dil artik sabit oldugundan no-op.
 local function regT(obj, key, xform) end
 
------------------------------------------------------------------- HELPERS
+------------------------------------------------------------------ YARDIMCILAR
 local function tween(o, t, p, style, dir)
 	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), p)
 	tw:Play()
@@ -194,17 +260,17 @@ local function getParent()
 end
 local host = getParent()
 local oldGui = host:FindFirstChild("AuroraX")
-if oldGui then warn("[Aurora] old window closed (script was run a second time)") oldGui:Destroy() end
+if oldGui then warn("[Aurora] eski pencere kapatildi (script ikinci kez calistirildi)") oldGui:Destroy() end
 
 local gui = new("ScreenGui", { Name = "AuroraX", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100, IgnoreGuiInset = true })
 gui.Parent = host
 
 local conns = {}
 gui.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() end end)
--- the game's original values (used by panic)
+-- panic icin oyunun orijinal degerleri
 Aurora.Orig = { Gravity = workspace.Gravity, FOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70 }
 
------------------------------------------------------------------- NOTIFICATIONS
+------------------------------------------------------------------ BILDIRIMLER
 local notifHolder = new("Frame", { Size = UDim2.new(0, 300, 1, -28), Position = UDim2.new(1, -316, 0, 14), BackgroundTransparency = 1 }, {
 	new("UIListLayout", { Padding = UDim.new(0, 10), VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder }),
 })
@@ -242,7 +308,7 @@ function Aurora:Notify(title, body, duration, kind)
 	bar.Parent = track
 	track.Parent = card
 
-	-- if rainbow is on, the notification color (frame, icon, timer bar) also cycles through rainbow colors; otherwise a fixed color by type
+	-- rainbow aciksa bildirim rengi (cerceve, ikon, sure cubugu) de gokkusagi renginde akar; kapaliysa turune gore sabit renk
 	local function paint(a)
 		local c = (isRainbowAccent or not col) and a or col
 		edge.Color = c; ic.BackgroundColor3 = c; bar.BackgroundColor3 = c
@@ -266,11 +332,11 @@ function Aurora:Notify(title, body, duration, kind)
 	end)
 end
 
------------------------------------------------------------------- CONTROL REGISTRY (for config save/load)
+------------------------------------------------------------------ KONTROL KAYIT DEFTERI (config kaydet/yukle icin)
 local CTL = { list = {}, map = {} }
 local function regCtl(sid, lbl, kind, get, set)
 	local k0 = sid .. "/" .. tostring(lbl)
-	-- theme controls are captured separately, the config section itself is not saved
+	-- tema kontrolleri ayri yakalanir, config bolumunun kendisi kaydedilmez
 	if sid == "Settings/Config" or sid == "Settings/Theme Packs & Backgrounds" or sid == "Settings/Theme Backgrounds"
 		or k0 == "Settings/Appearance & Scale/Theme" or k0 == "Settings/Appearance & Scale/Custom accent" then
 		return
@@ -285,7 +351,7 @@ local function regCtl(sid, lbl, kind, get, set)
 	table.insert(CTL.list, e)
 end
 
------------------------------------------------------------------- WINDOW & UI ARCHITECTURE
+------------------------------------------------------------------ PENCERE & UI MIMARISI
 function Aurora:CreateWindow(titleText, subtitle)
 	local Window = {}
 	local tabs, tabBtns, rows = {}, {}, {}
@@ -294,7 +360,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 	local holder = new("Frame", { Name = "Holder", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Visible = false })
 	
-	-- MOBILE ADJUSTED: automatic downscale so the menu does not look huge on phone screens
+	-- MOBIL ICIN DUZENLENDI: Telefon ekranlarinda devasa durmamasi icin otomatik kucultme orani eklendi
 	local isMobile = UIS.TouchEnabled and not UIS.MouseEnabled
 	local initialScale = isMobile and 0.65 or 0.85
 	local customScale = nil
@@ -311,8 +377,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 		return math.max(0.4, math.min(3, s))
 	end
 
-	-- rescaling the whole UI on every slider drag step caused lag (and the slider itself jittered):
-	-- the value is applied once after a short pause, with a smooth transition
+	-- slider surukleme sirasinda her harekette tum arayuzu yeniden olceklemek takiliyordu (ve slider'in kendisi de oynuyordu):
+	-- deger kisa bir duraklamadan sonra tek seferde, yumusak bir gecisle uygulanir
 	local scaleTok = 0
 	local function targetScale()
 		return customScale or fitScale()
@@ -383,7 +449,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end))
 
-	------------------------------------------------ TOP BAR
+	------------------------------------------------ UST CUBUK
 	local top = new("Frame", { Size = UDim2.new(1, 0, 0, TOP), BackgroundTransparency = 1, ZIndex = 2 })
 	top.Parent = win
 	local topDivider = new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 })
@@ -432,14 +498,14 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local closeB = topBtn("X", -46, T.err)
 	local minB = topBtn("-", -82, T.row2)
 
-	------------------------------------------------ SIDE MENU
+	------------------------------------------------ YAN MENU
 	local side = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 })
 	side.Parent = win
 	local sideDivider = new("Frame", { Size = UDim2.new(0, 1, 1, -TOP - STATUS), Position = UDim2.fromOffset(SIDE, TOP), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 2 })
 	sideDivider.Parent = win
 	onThemeChange(function(k, c) if k == "line" then sideDivider.BackgroundColor3 = c end end)
 
-	-- so tabs never run under the profile card when there are many: scrollable list that ends before the profile card
+	-- sekme sayisi artinca profil kartinin altina girmesin: kaydirilabilir liste, profil kartindan once biter
 	local tabList = new("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -82), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true, ElasticBehavior = Enum.ElasticBehavior.Never }, { pad(12, 10, 12, 8), list(4) })
 	tabList.Parent = side
@@ -463,11 +529,11 @@ function Aurora:CreateWindow(titleText, subtitle)
 	badge.Parent = prof
 	prof.Parent = side
 
-	------------------------------------------------ PAGES
+	------------------------------------------------ SAYFALAR
 	local pagesHolder = new("Frame", { Size = UDim2.new(1, -SIDE - 1, 1, -TOP - STATUS), Position = UDim2.fromOffset(SIDE + 1, TOP), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
 	pagesHolder.Parent = win
 
-	------------------------------------------------ STATUS BAR
+	------------------------------------------------ DURUM CUBUGU
 	local sb = new("Frame", { Size = UDim2.new(1, 0, 0, STATUS), Position = UDim2.new(0, 0, 1, -STATUS), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 3 })
 	local sbDivider = new("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 })
 	sbDivider.Parent = sb
@@ -505,7 +571,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end))
 	end
 
-	------------------------------------------------ DRAGGING
+	------------------------------------------------ SURUKLEME
 	do
 		local dragging, startPos, startIn
 		top.InputBegan:Connect(function(i)
@@ -522,7 +588,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end
 
-	------------------------------------------------ OPEN / CLOSE & MOBILE LAUNCHER
+	------------------------------------------------ AC / KAPA & MOBIL LAUNCHER
 	local lBase = math.min(2, math.max(1, fitScale()))
 	local launcher = new("TextButton", { Name = "Launcher", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -20), Size = UDim2.fromOffset(56, 56), BackgroundColor3 = T.bg0, BorderSizePixel = 0, Visible = true, ZIndex = 20 }, { corner(18) })
 	onThemeChange(function(k, c) if k == "bg0" then launcher.BackgroundColor3 = c end end)
@@ -539,7 +605,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	launcher.MouseEnter:Connect(function() tween(lScale, 0.15, { Scale = lBase * 1.1 }) end)
 	launcher.MouseLeave:Connect(function() tween(lScale, 0.15, { Scale = lBase }) end)
 
-	-- hold and drag the box (mouse and touch)
+	-- kutuyu basili tutup surukle (mouse ve dokunmatik)
 	local lMoved = false
 	do
 		local ldrag, lstartIn, lstartPos = false, nil, nil
@@ -588,7 +654,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	end))
 	closeB.MouseButton1Click:Connect(function()
 		if Aurora.FCActive or os.clock() < (Aurora.NoClose or 0) then return end
-		warn("[Aurora] X button pressed, closing the window")
+		warn("[Aurora] X butonuna basildi, pencere kapatiliyor")
 		setOpen(false)
 		task.delay(0.3, function() gui:Destroy() end)
 	end)
@@ -604,19 +670,19 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end)
 	launcher.MouseButton1Click:Connect(function()
-		if lMoved then lMoved = false return end -- a drag must not count as a click
+		if lMoved then lMoved = false return end -- surukleme tiklama sayilmasin
 		setOpen(true)
 	end)
 
-	------------------------------------------------ SEARCH
+	------------------------------------------------ ARAMA
 	local searchToken = 0
 	search:GetPropertyChangedSignal("Text"):Connect(function()
-		-- keep long text from overflowing the box / hurting fps: limit to 32 characters
+		-- cok uzun yazi kutudan tasmasin / fps dusurmesin: 32 karakterle sinirla
 		if #search.Text > 32 then
 			search.Text = string.sub(search.Text, 1, 32)
 			return
 		end
-		-- instead of scanning every row on each keystroke, filter once after a short debounce
+		-- her tusta tum satirlari taramak yerine kisa bir bekleme (debounce) ile bir kez filtrele
 		searchToken = searchToken + 1
 		local my = searchToken
 		task.delay(0.12, function()
@@ -630,7 +696,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end)
 
-	------------------------------------------------ TABS
+	------------------------------------------------ SEKMELER
 	local current, firstName
 	local function selectTab(name)
 		current = name
@@ -663,8 +729,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end
 	end)
 
-	-- Tab icons: no emoji/fonts, drawn entirely with Frames and follow the theme/accent color.
-	-- Chosen by tab name (names containing a keyword also match).
+	-- Sekme simgeleri: emoji/font yok, tamamen Frame ile cizilir ve tema/vurgu rengine uyar.
+	-- Sekme adina gore secilir (adi icinde anahtar kelime gecenler de eslesir).
 	local ICON_KEYS = {
 		{ "home", "home" }, { "player", "player" }, { "server", "server" }, { "visual", "visuals" }, { "esp", "esp" },
 		{ "aim", "aimbot" }, { "shoot", "aimbot" }, { "hit", "hitbox" }, { "reach", "hitbox" }, { "auto", "hitbox" }, { "setting", "settings" }, { "config", "settings" }, { "teleport", "teleport" },
@@ -678,7 +744,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		return nil
 	end
 
-	-- draws an icon in a 20x20 area and returns a color-change function
+	-- 20x20 alana simge cizer, renk degistirme fonksiyonu dondurur
 	local function buildTabIcon(kind, parent)
 		local fills, strokes = {}, {}
 		local box = new("Frame", { Size = UDim2.fromOffset(20, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1 })
@@ -689,13 +755,13 @@ function Aurora:CreateWindow(titleText, subtitle)
 				new("UICorner", { CornerRadius = UDim.new(0, r) }).Parent = f
 			end
 		end
-		local function rect(x, y, w, h, r, rot, alpha) -- filled piece (alpha: semi-transparent second tone)
+		local function rect(x, y, w, h, r, rot, alpha) -- dolu parca (alpha: yari saydam ikinci ton)
 			local f = new("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = T.dim, BackgroundTransparency = alpha or 0, BorderSizePixel = 0, Rotation = rot or 0 })
 			round(f, r)
 			f.Parent = box
 			table.insert(fills, f)
 		end
-		local function ring(x, y, w, h, r, thick, alpha) -- outline (hollow) piece
+		local function ring(x, y, w, h, r, thick, alpha) -- cizgi (ici bos) parca
 			local f = new("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, BorderSizePixel = 0 })
 			round(f, r)
 			local st = new("UIStroke", { Thickness = thick or 1.6, Color = T.dim, Transparency = alpha or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
@@ -773,7 +839,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		g.Parent = btn
 		local ikind = tabIconKind(name)
 		if ikind then
-			-- drawn icon: the glyph label color (selected/unselected/accent) also tints the icon
+			-- cizilmis simge: glyph etiketinin rengi (secili/degil/vurgu) simgeyi de boyar
 			local setIc = buildTabIcon(ikind, g)
 			setIc(g.TextColor3)
 			g:GetPropertyChangedSignal("TextColor3"):Connect(function() setIc(g.TextColor3) end)
@@ -818,12 +884,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 			arrow.Parent = head
 			head.Parent = card
 			local content = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 }, { pad(10, 0, 10, 10), list(6) })
-			-- content sits inside a clipper (wrap) whose height is measured live: rows are never cut off even if they grow or settle late
+			-- icerik, yuksekligi canli olculen bir kirpici (wrap) icinde durur: satirlar sonradan uzasa/gec yerlesse bile kirpilmaz
 			local wrap = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 1 })
 			content.Parent = wrap
 			wrap.Parent = card
 			card.Parent = scroll
-			-- category open/close: every frame clipper height = ease * the content's REAL height (not tied to a fixed size)
+			-- kategori acma/kapama: her karede kirpici yuksekligi = ease * icerigin GERCEK yuksekligi (sabit bir olcuye bagli degil)
 			local isOpen = not collapsed
 			local anim = 0
 			if collapsed then
@@ -850,7 +916,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local opening = isOpen
 				tween(arrow, 0.22, { Rotation = opening and 0 or -90 }, Enum.EasingStyle.Quad)
 				task.spawn(function()
-					-- AbsoluteSize is in screen pixels; since the menu is shrunk by UIScale it is converted to local units (otherwise the last row gets cut)
+					-- AbsoluteSize ekran pikselidir; menu UIScale ile kucultuldugu icin yerel birime cevrilir (yoksa son satir kirpilir)
 					local function lh(px) return px / math.max(uiscale.Scale, 0.05) end
 					local startH = lh(wrap.AbsoluteSize.Y)
 					wrap.AutomaticSize = Enum.AutomaticSize.None
@@ -858,7 +924,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 					if opening then
 						wrap.Size = UDim2.new(1, 0, 0, startH)
 						wrap.Visible = true
-						-- so the first layout/render hitch does not overlap the animation: wait one frame
+						-- ilk yerlesim/cizim takilmasi animasyonun icine binmesin: bir kare bekle
 						RunService.Heartbeat:Wait()
 					end
 					local dur = opening and 0.28 or 0.22
@@ -908,7 +974,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				}
 			end
 
-			-- Empty auto-sizing container for custom content (lists etc.)
+			-- Ozel icerik icin bos, otomatik boyutlanan kap (liste vb.)
 			function Section:AddContainer()
 				local r = row(0, "")
 				r.BackgroundTransparency = 1
@@ -918,7 +984,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				return r
 			end
 
-			-- Card that copies the given text to the clipboard on click (Discord invite etc.)
+			-- Tiklayinca verilen metni panoya kopyalayan kart (Discord daveti vb.)
 			function Section:AddCopyCard(title, sub, copyText)
 				local r = row(58, title .. " " .. sub)
 				r.ClipsDescendants = true
@@ -963,7 +1029,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end)
 			end
 
-			-- Credit row (avatar badge + name + tag)
+			-- Emegi gecen kisi satiri (avatar rozeti + isim + etiket)
 			function Section:AddCredit(name, role)
 				local r = row(52, name .. " " .. (role or ""))
 				hover(r)
@@ -1219,7 +1285,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local sw = new("Frame", { Size = UDim2.fromOffset(34, 20), Position = UDim2.new(1, -48, 0.5, -10), BackgroundColor3 = Color3.fromHSV(h, s, v), BorderSizePixel = 0 }, { corner(6), stroke(T.line, 1, 0.2) })
 				sw.Parent = head
 				local satG, valG
-				-- saturation / brightness bars are tinted by the selected hue
+				-- doygunluk / parlaklik cubuklari secili tona gore renklenir
 				local function tintBars()
 					if satG then satG.Color = ColorSequence.new(Color3.fromHSV(h, 0, 1), Color3.fromHSV(h, 1, 1)) end
 					if valG then valG.Color = ColorSequence.new(Color3.new(0, 0, 0), Color3.fromHSV(h, s, 1)) end
@@ -1538,7 +1604,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	return Window
 end
 
------------------------------------------------------------------- PLAYER & VISUALS CONTROL ENFORCER
+------------------------------------------------------------------ OYUNCU & VISUALS KONTROL ENFORCER
 local customWalkSpeed = 16
 local walkSpeedEnabled = false
 local customJumpPower = 50
@@ -1639,10 +1705,10 @@ local SkyAPI = (function()
 			fx = { rate = 40, c1 = C(255, 170, 40), c2 = C(255, 60, 10), size = 0.35, speed = 6, life = 6, acc = Vector3.new(1, 0, 0), light = 1, tr = 0.1, spread = 35, up = true } },
 	}
 
-	-- the default blue Roblox skybox must not show in any sky: all color comes from the atmosphere + cloud/nebula layers
+	-- varsayilan mavi Roblox skybox'i hicbir gokyuzunde gorunmesin: tum renk atmosfer + bulut/nebula katmanlarindan gelir
 	for _, pr in pairs(PRESETS) do pr.blank = true end
 
-	-- For each sky: clouds, sky star/nebula layer (large particle texture), sun/moon size
+	-- Her gokyuzu icin: bulut (Clouds), gokyuzu yildiz/nebula katmani (buyuk parcacik dokusu), gunes/ay boyutu
 	local DETAIL = {
 		Space = { cover = 0, den = 0, col = C(255, 255, 255), c1 = C(110, 60, 255), c2 = C(255, 70, 200), c3 = C(70, 50, 200), rate = 0.7, size = 380, tr = 0.86, light = 1, h = 650, moon = 28 },
 		Galaxy = { cover = 0, den = 0, col = C(255, 255, 255), c1 = C(255, 70, 200), c2 = C(80, 120, 255), c3 = C(170, 60, 255), rate = 0.9, size = 420, tr = 0.82, light = 1, h = 650, moon = 35 },
@@ -1726,7 +1792,7 @@ local SkyAPI = (function()
 		if nebPart then nebPart:Destroy() end
 		nebPart, nebLow, nebGlit = nil, nil, nil
 	end
-	-- an emitter only produces particles after it is attached to the world (camera): so the pre-fill is done AFTER parenting
+	-- emitter ancak dunyaya (kameraya) baglandiktan sonra parcacik uretir: on doldurma bu yuzden parent'tan SONRA yapilir
 	local function nebPrefill()
 		for _, p in ipairs({ nebPart, nebLow, nebGlit }) do
 			local em = p and p:FindFirstChildOfClass("ParticleEmitter")
@@ -1766,13 +1832,13 @@ local SkyAPI = (function()
 			em.Parent = part
 			return part
 		end
-		-- top layer (zenith) + horizon layer: close, distinct colors that tint the whole sky
+		-- ust katman (tepe) + ufuk katmani: yakin ve belirgin renk, tum gokyuzunu boyar
 		local top = layer("AuroraSkyNebula", 1300, 300, 3.2, 0.8, math.max(0.45, dt.tr - 0.3), dt.c1, dt.c2)
 		top:SetAttribute("h", 300)
 		top.Parent = workspace.CurrentCamera
 		local low = layer("AuroraSkyNebulaLow", 1500, 50, 4, 0.7, math.max(0.4, dt.tr - 0.38), dt.c2, dt.c1)
 		low.Parent = top
-		-- for night skies: glowing stardust layer
+		-- gece gokyuzlerinde: parlayan yildiz tozu katmani
 		local pp = PRESETS[SKY.Name]
 		local gl = nil
 		if pp and (SKY.over.stars or pp.stars or 0) > 0 then
@@ -1807,7 +1873,7 @@ local SkyAPI = (function()
 		if top.Parent then nebPrefill() else top:SetAttribute("need", true) end
 	end
 
-	-- shooting star: a bright streak that races past far away in a random direction around the camera
+	-- kayan yildiz: kameranin etrafinda rastgele bir yonde, uzakta hizla gecen parlak bir iz
 	local function shoot()
 		local cam = workspace.CurrentCamera
 		if not cam then return end
@@ -1924,14 +1990,14 @@ local SkyAPI = (function()
 		fxPart:SetAttribute("up", f.up and true or false)
 	end
 
-	------------------------------------------------ RAIN / STORM: 3-layer world rain + drops hitting the ground + lightning + sounds + screen effects
+	------------------------------------------------ YAGMUR / FIRTINA: 3 katmanli dunya yagmuru + yere carpan damlalar + simsek + sesler + ekran efektleri
 	local LITE = UIS.TouchEnabled and not UIS.MouseEnabled
 	local rain = { thT = 25, folder = nil, layers = {}, splash = nil, gui = nil, root = nil, flash = nil, streaks = {}, drops = {}, cfg = nil, covered = false, chk = 0, spawn = 0, boltT = 6, rb = 0, lean = 0, gy = nil, exp0 = nil }
 	local rainRP = RaycastParams.new()
 	rainRP.FilterType = Enum.RaycastFilterType.Exclude
 	rainRP.IgnoreWater = true
 
-	-- rain/thunder sounds and rain/splash textures are written as files and loaded with the executor's getcustomasset
+	-- yagmur/gok gurultusu sesleri ve yagmur/sicrama dokulari dosya olarak yazilip executor'un getcustomasset'i ile yuklenir
 	local AUDIO = {
 		rain = table.concat({
 			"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ISsCgCgAAMAYpRRTyjBGpaRUGsaklFRKJSWllFKpIKTWUggVlNRaCiWjlFJqsVVQUiktxkpCKiW1WAAA2IEDANiBhVBoyEoAIA8AACBGKcacc05KyZhzDkIopVTMOeegk1Iy5hyEEEopGXMOQgellM5BCCGElFLnIIQQSkkphBBCCCWlVFIIIZSQUiqplBBKSSmlFEIIpRQAAFTgAAAQYKPI5gQjQYWGrAQAUgEADI6jaZqmWZ5nmpZkeZ7neZ4nmqZmWZ7neZ7neabJ8zxP9ERRNE2T6HmeKHqeKJomV/U8URRF01RNrux5oimKqqq68DzPM0VXdm14nieapuvKNmRZFFUVG2zbNF3VtW0bqKos27JtA1eWXdm2bQEA4AkOAEAFNqyOcFI0FlhoyEoAIAMAADAEIcaYUowxhBhjSjHGlBIAADDgAAAQYEIZKDRkRQAQBQAAOOecc84555xzzjnnnHPOOeecc84xxhhjjDHGGGOMMcYYY4wxxhhjjDHGGGOMMcYYY4wJANiJcADYibAQCg1ZCQCEAwAACCEEKZVSSiklU0opKaWUUkopmVJKSSillFJKKRlzUEoppZRSSumYlBJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZQCAEweHACgEmycYSXprHA0uNCQlQBAbgAAgBBzjkEIraXWSkmttdRaBx2DUlIqqZVWWmuppdA5KKGD0lpKLZXUUmsdhFBSSy2llFpLqbWUQuggpBBKSCmlllJprYWWSkoptdZSSq201koJJZQSQiillZRCSiWlVEoJoZQQSkollVRSKimlEkoJJYQUQiolpVJSSR2kVEJJqaRUSkkllJJCKSGVUkoqKYVUUikplVJCKSmlUEopJZVSQimplFJKKKmUUlJKpZRSUkkllVJCSqWUlEoppZRSUgqllFRSKSWFkkoqJZRSUkmllFJSKimVklIJoZRSSkihlJJSKaWklEoIpaRSSikppVJKSimUUkoooaSSSkmppJRSKqmUElIqKaWUUkqppFJKSaWkUEopAADowAEAIMCISgux04wrj8ARhQwTUAAAIAgAMBAhM4FAARQYyACAA4QEKQCgsMBQutAFIUSQLoIsHrhw4sYTN5zQoQ0AMBAhMwFCMURIyAaACYoK6QBgcYFRutAFIUSQLoIsHrhw4sYTN5zQoQUEAAAAAMAHAD4AABIMICAimrkMjQ2ODo8PkBCRERIAAEAAAQAAAAAAAAAABE9nZ1MAAABWAAAAAAAAH1XkpwIAAADN9yPeLKmhdXeBeH92e3x8jHd3eXWDe3p5dIZ1g3l6enaIg4F9fXmAd3iJenx9dnpzXrlUAy0BBsRmOQCnAeC5OqVz/8JwLLU4/HLL7uEd72zPV/KQu3fz4pMXNarM91Wef8xmU2VOSVjeX10/uPSz95BOXVqSTl0mCbwkif5G8z01SVttvv6mzU84sz4s3zd3ffYdf8tznUk7z+6BY/5+GjpYc1rW7/56vw8Gh13l0F/14Y89a83x/9e0f9flmXe2rtlRbobO4a1Zc5VxzR+Dx8Ypfgd1ff+RdW7BGAAAwKxXAgAA8CyWV3NfqM2zzTd/725Ptx4//fTUPb3TXl8Pr5Llx+VuLZafzWezadxGSokKvXLuYyW/oykaHU4RR44rA1cxcNyHs/LJz7/zP+H/n5/4d+c598bY4z6u7cFXG6J6diOMW92tObf699ddfTnv7v+5pycj5mn5Xn0ly031t3jMsPzro++ntZjD5fjNXRx3M5ovGlWv1pR4YsXcAgCAWjFEABBg9jM+WCyXf+FQ1/6/b2o6wZP+9fyS2c0MP77lx3qrbnkevP4RPoy5r9L/r+UsOuk900I+6e9l5+CleAqFn2+u/eff11utWv5URstoAgsKdHo7JKZ3aSVETFujOIVns8dpwty3skExUXQAXsE8AgCAUrH1LgAAeDqdevkLddf1K/9T/16s/PzG/Mqq6Tdv/G/r0VvqncO34uK+stNX3NNCN10tdZpXn+iXaOlqJc7pZIeI7kVJXc9lC+NX5rsTuRALpXVqykOfEDxpUhR33Yi2FY1WtZlClPK2A2G8MbskbQBayx6EAgCwKvZaHQkAeA7d01+IOqB5vizzxLc+nHtxP366r9GX4/3V9ajZbo//FqO7Z1QNXV9l0yPkA63TSY5lt9q6PVBJtyQ5x/65vOrg5WjgzevLUH19SFr80Wq9s+WVlpS2qvR2tx6euUcl2Y3ZpOLHjfnKjqlT9idnmISpmwBSw9arRXEArI61BgAAnlV3+RecPPrrtRk/rvv7",
@@ -2104,7 +2170,7 @@ local SkyAPI = (function()
 			part.Parent = folder
 			return part
 		end
-		-- near / mid / far: three separate layers give depth, visible in every direction like a rain shadow
+		-- yakin / orta / uzak: uc ayri katman derinlik hissi verir, yagmur golgesi gibi her yonde gorunur
 		local function layer(name, area, height, rate, life, spd, size, env, tr)
 			local part = mkPart(name, area, 1)
 			local em = Instance.new("ParticleEmitter")
@@ -2129,7 +2195,7 @@ local SkyAPI = (function()
 		layer("Mid", 110, 44, 720, 0.95, 92, 6.5, 1.5, 0.62)
 		layer("Far", 230, 58, 700, 1.4, 108, 11, 2.5, 0.74)
 
-		-- ring-shaped splashes of drops hitting the ground (lying flat on the floor)
+		-- yere carpan damlalarin halka seklindeki sicramalari (zemine yatay yatar)
 		local sp = mkPart("Splash", 70, 0.2)
 		local se = Instance.new("ParticleEmitter")
 		se.Texture = texP
@@ -2149,7 +2215,7 @@ local SkyAPI = (function()
 		se.Parent = sp
 		rain.splash = { part = sp, em = se }
 
-		-- screen layer: sparse rain streaks + lens drops + lightning flash
+		-- ekran katmani: seyrek yagmur cizgileri + lens damlalari + simsek patlamasi
 		local sg = Instance.new("ScreenGui")
 		sg.Name = "AuroraRain"
 		sg.ResetOnSpawn = false
@@ -2226,7 +2292,7 @@ local SkyAPI = (function()
 		end)
 	end
 
-	-- real branching lightning in the sky: strikes a far point around the camera and fades out flickering
+	-- gokyuzunde dallanip budaklanan gercek simsek: kameranin etrafinda uzak bir noktaya, titreyerek soner
 	local function rainBolt()
 		local cam = workspace.CurrentCamera
 		if not cam then return 700 end
@@ -2288,7 +2354,7 @@ local SkyAPI = (function()
 		if rain.splash then
 			if rain.gy then rain.splash.part.CFrame = CFrame.new(cp.X, rain.gy + 0.15, cp.Z) end
 		end
-		-- above/below check: rain turns off if there is a ceiling, ground height is found for the splashes
+		-- ust/alt kontrolu: tavan varsa yagmur kapanir, zemin yuksekligi sicramalar icin bulunur
 		rain.chk = rain.chk - dt
 		if rain.chk <= 0 then
 			rain.chk = 0.3
@@ -2344,7 +2410,7 @@ local SkyAPI = (function()
 			if s.x > vp.X + 60 then s.x = -40 end
 			s.f.Position = UDim2.fromOffset(s.x, s.y)
 		end
-		-- lens drops: appear, slowly slide, fade
+		-- lens damlalari: belirir, yavasca kayar, solar
 		rain.spawn = rain.spawn - dt
 		if rain.spawn <= 0 then
 			rain.spawn = (0.35 / math.max(0.2, cfg.amount * SKY.Density)) * (0.6 + math.random() * 0.8)
@@ -2416,7 +2482,7 @@ local SkyAPI = (function()
 		nebBuild(DETAIL[name])
 	end
 
-	-- re-apply the settings every half second so the game cannot override them; particles follow the camera
+	-- oyun ayarlari ezmesin diye ayarlari yarim saniyede bir tekrar uygula; parcaciklar kamerayi takip eder
 	table.insert(conns, RunService.Heartbeat:Connect(function(dt)
 		if not SKY.Cur then return end
 		acc = acc + dt
@@ -2424,9 +2490,9 @@ local SkyAPI = (function()
 		if acc >= 0.5 then
 			acc = 0
 			pcall(applyLight, SKY.Cur)
-			-- if the game put its own Sky/Atmosphere back, hide it again (so it does not cover our sky)
+			-- oyun kendi Sky/Atmosphere'ini geri koyduysa tekrar gizle (kendi gokyuzumuzun ustune binmesin)
 			pcall(hideForeign)
-			-- if a layer disappeared somehow (the game cleaned it etc.) it rebuilds itself
+			-- katman bir sekilde yok olduysa (oyun temizledi vb.) kendini yeniden kurar
 			local dtl = DETAIL[SKY.Name]
 			if SKY.Detail and dtl and os.clock() - lastNeb > 3 and (not nebPart or not nebPart.Parent or not nebPart:FindFirstChildOfClass("ParticleEmitter")) then
 				lastNeb = os.clock()
@@ -2441,7 +2507,7 @@ local SkyAPI = (function()
 				if nebPart:GetAttribute("need") then nebPart:SetAttribute("need", nil) nebPrefill() end
 				local cp = cam.CFrame.Position
 				local clk = os.clock()
-				-- layers are fixed to the camera but rotate very slowly at different speeds: a living sky feel
+				-- katmanlar kameraya sabit ama cok yavas ve farkli hizlarda doner: canli bir gokyuzu hissi
 				nebPart.CFrame = CFrame.new(cp + Vector3.new(0, nebPart:GetAttribute("h") or 300, 0)) * CFrame.Angles(0, clk * 0.006, 0)
 				if nebLow then nebLow.CFrame = CFrame.new(cp + Vector3.new(0, 60, 0)) * CFrame.Angles(0, -clk * 0.004, 0) end
 				if nebGlit then nebGlit.CFrame = CFrame.new(cp + Vector3.new(0, 250, 0)) * CFrame.Angles(0, clk * 0.003, 0) end
@@ -2551,7 +2617,7 @@ end
 
 local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
 
--- 1. HOME TAB
+-- 1. HOME SEKME
 local Home = Window:AddTab("Home", "o")
 Home:AddDashboard()
 local hDiscord = Home:AddSection("DISCORD")
@@ -2592,6 +2658,9 @@ hCredits:AddCredit("3qr311", "Scripter")
 		goalSide = "Auto",
 		aim = "Center",
 		autoAim = false,
+		curveR = false,
+		curveL = false,
+		ground = false,
 
 		autoShoot = false,
 		autoShootRange = 16,
@@ -2605,6 +2674,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		autoTackleRange = 14,
 		manShoot = false,
 		manShootRange = 16,
+		manFullPower = false,
 		manDribble = false,
 		manDribbleRange = 12,
 		manTackle = false,
@@ -2627,7 +2697,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 		antiAfk = false,
 
 		ballEsp = false,
-		playerEsp = false,
 		trajectory = false,
 		landingMarker = false,
 		goalMarker = false,
@@ -2641,6 +2710,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			save = Color3.fromRGB(255, 191, 71),
 		},
 		nativeHitbox = false,
+		antiVotekick = false,
 		clearNets = false,
 		fullbright = false,
 		fpsBoost = false,
@@ -2784,7 +2854,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not ball then return "?" end
 		if type(isnetworkowner) == "function" then
 			local ok, owned = pcall(isnetworkowner, ball)
-			if ok then return owned and "Me" or "Server" end
+			if ok then return owned and "Sen" or "Sunucu" end
 		end
 		return "?"
 	end
@@ -2912,7 +2982,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not ball then return false end
 		local myHrp = getHRP()
 		local myDist = myHrp and (ball.Position - myHrp.Position).Magnitude or math.huge
-		if getBallOwner(ball) == "Me" and myDist < 4.5 then return false end
+		if getBallOwner(ball) == "Sen" and myDist < 4.5 then return false end
 		local closestOpp = math.huge
 		local myTeam = LP.Team and LP.Team.Name or nil
 		for _, pl in ipairs(Players:GetPlayers()) do
@@ -2946,7 +3016,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		return fallbackY or 4
 	end
 
-	-- Module Hooks & Touch Payload ---------------------------------------
+	-- Modül Kancaları & Touch Payload ---------------------------------------
 	local gameTouchMod, gameChargeMod, gameOptionsMod = nil, nil, nil
 	local origChargeGet, origChargeCharge, origChargeReset, origTouchDetect, origChargeLength = nil, nil, nil, nil, nil
 	local namecallHooked = false
@@ -3004,45 +3074,28 @@ hCredits:AddCredit("3qr311", "Scripter")
 		return 0
 	end
 
-	local gameFlags = { Ground = false, Right = false, Left = false }
-	local wrappedTouch = {}
-	local flagTbl = nil
-	-- Where does the game keep your curve / ground choice? Try, in order:
-	-- 1) the game's own flags table (found through the Touch module's upvalues)
-	-- 2) the last value passed to Touch.CurveR / CurveL / Ground (wrapped below)
-	-- 3) the flags of the last kick the game itself sent
-	local function scanGameFlags()
-		if flagTbl then return flagTbl end
-		local gu = (debug and debug.getupvalues) or getupvalues
-		if type(gu) ~= "function" or not gameTouchMod then return nil end
-		local function isFlags(v)
-			return type(v) == "table" and type(rawget(v, "Ground")) == "boolean" and type(rawget(v, "Right")) == "boolean" and type(rawget(v, "Left")) == "boolean"
+	local function getLiveKickModifiers()
+		local ground = S.ground == true
+		local right = S.curveR == true
+		local left = S.curveL == true
+		local pg = LP:FindFirstChild("PlayerGui")
+		local mainGui = pg and pg:FindFirstChild("Main")
+		local gameGui = mainGui and mainGui:FindFirstChild("Game")
+		local toggles = gameGui and gameGui:FindFirstChild("Toggles")
+		if toggles then
+			local gObj = toggles:FindFirstChild("Ground")
+			local rObj = toggles:FindFirstChild("Right")
+			local lObj = toggles:FindFirstChild("Left")
+			if gObj and gObj:IsA("GuiObject") and gObj.Visible then ground = true end
+			if rObj and rObj:IsA("GuiObject") and rObj.Visible then right = true end
+			if lObj and lObj:IsA("GuiObject") and lObj.Visible then left = true end
+		else
+			if UIS:IsKeyDown(Enum.KeyCode.C) then ground = true end
+			if UIS:IsKeyDown(Enum.KeyCode.E) then right = true end
+			if UIS:IsKeyDown(Enum.KeyCode.Q) then left = true end
 		end
-		local function look(fn)
-			local ok, ups = pcall(gu, fn)
-			if ok and type(ups) == "table" then
-				for _, v in pairs(ups) do if isFlags(v) then return v end end
-			end
-		end
-		local fns = { origTouchDetect }
-		for _, f in pairs(wrappedTouch) do fns[#fns + 1] = f end
-		for _, v in pairs(gameTouchMod) do
-			if isFlags(v) then flagTbl = v return v end
-			if type(v) == "function" then fns[#fns + 1] = v end
-		end
-		for _, f in ipairs(fns) do
-			local t = look(f)
-			if t then flagTbl = t return t end
-		end
-		return nil
+		return { Ground = ground, Right = right, Left = left }
 	end
-	local function readGameFlags()
-		local t = scanGameFlags()
-		if t then return { Ground = t.Ground == true, Right = t.Right == true, Left = t.Left == true } end
-		return gameFlags
-	end
-	local forceGround = false -- only used internally by Pass to Teammate
-	local ownPayloads = setmetatable({}, { __mode = "k" })
 
 	local function buildPayload(ball, action, power, shooterCF, worldDir, moveVec)
 		local hrp = getHRP()
@@ -3054,22 +3107,25 @@ hCredits:AddCredit("3qr311", "Scripter")
 			mv = (hum and hum.MoveDirection.Magnitude >= 0.05) and hum.MoveDirection or dir
 		end
 		local qPower = math.floor(clamp(power or 0, 0, 1) * 100 + 0.0001) / 100
-		-- curve / ground flags are never forced: we copy whatever the game itself last sent (what you picked in-game)
-		local gf = readGameFlags()
-		local flags = { Ground = forceGround or gf.Ground or false, Right = gf.Right or false, Left = gf.Left or false }
-		local payload = {
+		return {
 			ball,
 			action,
 			qPower,
-			flags,
+			getLiveKickModifiers(),
 			cf,
 			cf:VectorToObjectSpace(mv),
 		}
-		ownPayloads[payload] = true
-		return payload
 	end
 
-	local cachedTouch, cachedKick, cachedAimPt = nil, nil, nil
+	local cachedTouch, cachedKick, cachedAimPt, cachedVotekickRespond = nil, nil, nil, nil
+	local syncVotekickConns = nil
+	local StarterGuiSvc = game:GetService("StarterGui")
+	local function getVotekickRespondRemote()
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local menu = rem and rem:FindFirstChild("Menu")
+		local vk = menu and menu:FindFirstChild("Votekick")
+		return vk and vk:FindFirstChild("Respond") or nil
+	end
 	local function firePayload(payload, onResult)
 		local touch = cachedTouch or getTouchRemote()
 		if not touch then return false end
@@ -3152,6 +3208,9 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	local reachToken = 0
 	local lastDetectAt = 0
+	local kickCharging = false
+	local peakChargePower = 0
+	local touchAimUntil = 0
 	local function runReachWindow(duration, action, fixedPower)
 		reachToken = reachToken + 1
 		local myTok = reachToken
@@ -3159,7 +3218,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local act = action
 		local livePwr = fixedPower
 		if livePwr == nil then
-			livePwr = S.powerLock and getEffectivePower(act or "Shoot") or getLiveChargePower()
+			livePwr = S.powerLock and getEffectivePower(act or "Shoot") or math.max(getLiveChargePower(), peakChargePower or 0)
 		end
 		if not act then
 			local vals = getValues()
@@ -3177,8 +3236,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			if confirmed then return end
 			local hrp, ball = getHRP(), getBall()
 			if not (hrp and ball and not ball.Anchored) then return end
-			local dist = (ball.Position - hrp.Position).Magnitude
-			local hitOk = S.reachOn and inRange(hrp, ball, S.reach) or (dist <= 5.5)
+			local hitOk = S.reachOn and inRange(hrp, ball, S.reach) or inRange(hrp, ball, 7.5)
 			if not hitOk then return end
 
 			local hum = getHum()
@@ -3211,7 +3269,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end)
 		end
 
-		-- Send the first attempt instantly (0ms), repeat every frame until confirmed
+		-- Ilk denemeyi beklemeden aninda (0ms) gonder, onay gelene kadar her karede tekrarla
 		trySend()
 
 		task.spawn(function()
@@ -3231,6 +3289,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local t = getTouchRemote()
 		cachedTouch = t
 		cachedKick = t and t:FindFirstChild("Kick") or nil
+		cachedVotekickRespond = getVotekickRespondRemote()
 		if S.lmbAutoAim or S.smartPower or S.autoAim or S.autoShoot or S.manShoot then
 			cachedAimPt = getAimPoint()
 		end
@@ -3246,7 +3305,17 @@ hCredits:AddCredit("3qr311", "Scripter")
 			oldNC = hookmetamethod(game, "__namecall", wrap(function(self, ...)
 				if alive and not inHook then
 					local method = getnamecallmethod()
-					if (S.reachOn or S.manShoot or S.manDribble or S.manTackle or S.manSave) and self == Workspace and method == "GetPartBoundsInBox" then
+					if S.antiVotekick and cachedVotekickRespond and self == cachedVotekickRespond and method == "FireServer" then
+						return nil
+					elseif S.antiVotekick and self == StarterGuiSvc and method == "SetCore" then
+						local coreName, info = ...
+						if coreName == "SendNotification" and type(info) == "table" and info.Button1 == "Yes" and info.Button2 == "No" and type(info.Title) == "string" and info.Title:sub(1, 5) == "Kick " then
+							if typeof(info.Callback) == "Instance" and info.Callback:IsA("BindableFunction") then
+								task.spawn(function() pcall(function() info.Callback:Invoke("No") end) end)
+							end
+							return nil
+						end
+					elseif (S.reachOn or S.manShoot or S.manDribble or S.manTackle or S.manSave) and self == Workspace and method == "GetPartBoundsInBox" then
 						local cf, sz, params = ...
 						if typeof(sz) == "Vector3" and sz.X <= 8 and sz.Y <= 8 and sz.Z <= 8 then
 							boundsHookSeen = true
@@ -3259,17 +3328,16 @@ hCredits:AddCredit("3qr311", "Scripter")
 							local d = clamp(r, 1, 30) + 2.5
 							return oldNC(self, cf, Vector3.new(d, math.max(d, 30), d), params)
 						end
-					else
+					elseif (S.reachOn or S.powerLock or S.lmbAutoAim or S.ground or S.curveR or S.curveL or (S.manShoot and S.manFullPower)) then
 						local touch, kick = cachedTouch, cachedKick
 						if touch and (self == touch or self == kick) and (method == "InvokeServer" or method == "FireServer") then
 							local t2 = select(1, ...)
 							if type(t2) == "table" and type(t2[2]) == "string" then
 								inHook = true
-								if not ownPayloads[t2] and type(t2[4]) == "table" then
-									gameFlags = { Ground = t2[4].Ground == true, Right = t2[4].Right == true, Left = t2[4].Left == true }
-								end
 								pcall(function()
-									if S.powerLock then
+									if S.manShoot and S.manFullPower and t2[2] == "Shoot" then
+										t2[3] = 1
+									elseif S.powerLock then
 										local p = clamp(S.power or 1, 0.05, 1)
 										if S.smartPower and t2[2] == "Shoot" and cachedAimPt and typeof(t2[1]) == "Instance" then
 											local bp = t2[1].Position
@@ -3279,6 +3347,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 											elseif gd <= 45 then p = math.min(p, 0.85) end
 										end
 										t2[3] = math.floor(p * 100 + 0.0001) / 100
+									end
+									if type(t2[4]) == "table" then
+										if S.ground then t2[4].Ground = true end
+										if S.curveR then t2[4].Right = true end
+										if S.curveL then t2[4].Left = true end
 									end
 									if S.lmbAutoAim and t2[2] == "Shoot" and cachedAimPt and typeof(t2[1]) == "Instance" and typeof(t2[5]) == "CFrame" then
 										local bp = t2[1].Position
@@ -3308,8 +3381,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local function hookGameModules()
 		refreshHookCache()
 		hookNamecall()
-		-- In the lobby there is no character, so the Touch/Charge modules would freeze the script with CharacterAdded:Wait()!
-		-- So do not call require() before the character has spawned.
+		-- Lobideyken karakter olmadigi icin Touch/Charge modulleri CharacterAdded:Wait() ile scripti dondurur!
+		-- Bu yuzden karakter spawn olmadan require() cagirma.
 		if not getChar() then return namecallHooked end
 		local mods = ReplicatedStorage:FindFirstChild("Modules")
 		local touchObj = mods and mods:FindFirstChild("Touch")
@@ -3318,19 +3391,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not gameTouchMod then
 			local ok, mod = pcall(require, touchObj)
 			if ok and type(mod) == "table" then gameTouchMod = mod end
-		end
-		if gameTouchMod then
-			for name, field in pairs({ CurveR = "Right", CurveL = "Left", Ground = "Ground" }) do
-				local orig = gameTouchMod[name]
-				if type(orig) == "function" and not wrappedTouch[name] then
-					wrappedTouch[name] = orig
-					gameTouchMod[name] = function(...)
-						local a = ...
-						if type(a) == "boolean" then gameFlags[field] = a else gameFlags[field] = not gameFlags[field] end
-						return orig(...)
-					end
-				end
-			end
 		end
 		local chargeObj = touchObj:FindFirstChild("Charge")
 		if chargeObj and chargeObj:IsA("ModuleScript") and not origChargeGet then
@@ -3359,16 +3419,26 @@ hCredits:AddCredit("3qr311", "Scripter")
 				lastDetectAt = os.clock()
 				if alive and (S.manShoot or S.manDribble or S.manTackle or S.manSave) and triggerManualReach then
 					if not (S.manDribble and not S.manShoot and (os.clock() - lastPressDribAt) < 0.35) then
-						triggerManualReach(action, getLiveChargePower())
+						triggerManualReach(action, math.max(getLiveChargePower(), peakChargePower or 0))
 					end
 				elseif alive and not boundsHookSeen and (S.reachOn or S.lmbAutoAim or S.powerLock) then
-					local livePwr = S.powerLock and getEffectivePower(action) or getLiveChargePower()
+					local livePwr = S.powerLock and getEffectivePower(action) or math.max(getLiveChargePower(), peakChargePower or 0)
 					runReachWindow(duration, action, livePwr)
 				end
 				return origTouchDetect(duration, action, ...)
 			end
 		end
 		return origChargeGet ~= nil or namecallHooked
+	end
+
+	local function syncGameToggle(kind, value)
+		if not gameTouchMod then hookGameModules() end
+		if not gameTouchMod then return end
+		pcall(function()
+			if kind == "curveR" and type(gameTouchMod.CurveR) == "function" then gameTouchMod.CurveR(value and true or false)
+			elseif kind == "curveL" and type(gameTouchMod.CurveL) == "function" then gameTouchMod.CurveL(value and true or false)
+			elseif kind == "ground" and type(gameTouchMod.Ground) == "function" then gameTouchMod.Ground(value and true or false) end
+		end)
 	end
 
 	local function kickBall(action, power, opts)
@@ -3423,9 +3493,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end
 		end
 		if not bestPos then Aurora:Notify("Cadde X", "No teammate to pass to", 2, "warn") return end
-		forceGround = true
+		local prevGround = S.ground
+		S.ground = true
 		kickBall("Shoot", clamp(bestDist / 85, 0.35, 0.85), { ball = ball, dir = bestPos - ball.Position, autoAim = false })
-		forceGround = false
+		S.ground = prevGround
 	end
 
 	local function fireTouchChild(childName, msg)
@@ -3437,8 +3508,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end
 
-	-- Visual Helpers ---------------------------------------------------
-	local netTransparencyCache, playerEspMap, rangeRings, trajParts = {}, {}, {}, {}
+	-- Görsel Yardımcıları ---------------------------------------------------
+	local netTransparencyCache, rangeRings, trajParts = {}, {}, {}
 	local lightingOriginal, ballEspHL, ballEspBB, trajFolder, goalPart, goalBB, landingPart = nil, nil, nil, nil, nil, nil, nil
 
 	local function applyFullbright(on)
@@ -3553,58 +3624,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local dist = hrp and (ball.Position - hrp.Position).Magnitude or 0
 		local info = ballEspBB and ballEspBB:FindFirstChild("Info")
 		if info then info.Text = string.format("BALL • %s m • %s spd", fmt(dist), fmt(ball.AssemblyLinearVelocity.Magnitude)) end
-	end
-
-	local function destroyPlayerEsp(pl)
-		local o = playerEspMap[pl]
-		if not o then return end
-		if o.hl then pcall(function() o.hl:Destroy() end) end
-		if o.bb then pcall(function() o.bb:Destroy() end) end
-		playerEspMap[pl] = nil
-	end
-
-	local function clearPlayerEsp()
-		for pl in pairs(playerEspMap) do destroyPlayerEsp(pl) end
-		playerEspMap = {}
-	end
-
-	local function updatePlayerEsp()
-		if not S.playerEsp then clearPlayerEsp() return end
-		local myHrp = getHRP()
-		for _, pl in ipairs(Players:GetPlayers()) do
-			if pl ~= LP then
-				local char = getCharFor(pl)
-				local hrp = char and char:FindFirstChild("HumanoidRootPart")
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
-				if char and hrp and hum and hum.Health > 0 then
-					local col = (pl.Team and pl.Team.TeamColor.Color) or COL.accent2
-					local o = playerEspMap[pl]
-					if not o or o.hrp ~= hrp or not o.bb or not o.bb.Parent then
-						destroyPlayerEsp(pl)
-						local hl = Instance.new("Highlight")
-						hl.Name = "CaddeX_PlHL" hl.Adornee = char hl.FillColor = col hl.OutlineColor = col
-						hl.FillTransparency = 0.75 hl.OutlineTransparency = 0.1
-						pcall(function() hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop end)
-						hl.Parent = char
-						local bb = Instance.new("BillboardGui")
-						bb.Name = "CaddeX_PlBB" bb.Adornee = hrp bb.AlwaysOnTop = true
-						bb.Size = UDim2.fromOffset(180, 28) bb.StudsOffset = Vector3.new(0, 2.8, 0) bb.Parent = hrp
-						local lbl = Instance.new("TextLabel")
-						lbl.BackgroundTransparency = 1 lbl.Size = UDim2.new(1, 0, 1, 0)
-						lbl.Font = Enum.Font.GothamBold lbl.TextSize = 12 lbl.TextColor3 = col
-						lbl.TextStrokeTransparency = 0.55 lbl.TextStrokeColor3 = Color3.new(0, 0, 0) lbl.Parent = bb
-						playerEspMap[pl] = { hrp = hrp, hl = hl, bb = bb, lbl = lbl }
-						o = playerEspMap[pl]
-					end
-					o.hl.FillColor = col o.hl.OutlineColor = col o.lbl.TextColor3 = col
-					local d = myHrp and (hrp.Position - myHrp.Position).Magnitude or 0
-					o.lbl.Text = string.format("%s • %s m", pl.Name, fmt(d))
-				else
-					destroyPlayerEsp(pl)
-				end
-			end
-		end
-		for pl in pairs(playerEspMap) do if not pl.Parent then destroyPlayerEsp(pl) end end
 	end
 
 	local function updateTrajectory()
@@ -3730,7 +3749,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 		autoChase = nil,
 		resetChar = { kind = "key", value = Enum.KeyCode.R },
 		ballEsp = { kind = "key", value = Enum.KeyCode.V },
-		playerEsp = { kind = "key", value = Enum.KeyCode.B },
 	}
 
 	-- Aurora X style draggable round floating mobile buttons
@@ -3834,28 +3852,24 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end
 
-	-- 2. SHOOT TAB (aimbot icon — Power, Aim & Auto Timing/Skills)
+	-- 2. SHOOT TAB (aimbot icon — Power, Aim, Curve & Auto Timing/Skills)
 	local ShootTab = Window:AddTab("Shoot", "o")
 
 	local kPower = ShootTab:AddSection("Power & Aim")
-	toggleRefs.powerLock = kPower:AddToggle("Power Lock (Instant Power)", S.powerLock, function(on)
+	toggleRefs.powerLock = kPower:AddToggle("Power Lock", S.powerLock, function(on)
 		S.powerLock = on
 		applyInstantChargeOption(on)
 		if on then hookGameModules() end
 	end)
-	toggleRefs.smartPower = kPower:AddToggle("Smart Power (Scale Near Goal)", S.smartPower, function(on)
+	toggleRefs.smartPower = kPower:AddToggle("Smart Power", S.smartPower, function(on)
 		S.smartPower = on
 	end)
-	toggleRefs.lmbAutoAim = kPower:AddToggle("LMB / Touch Auto Aim", S.lmbAutoAim, function(on)
+	toggleRefs.lmbAutoAim = kPower:AddToggle("Touch Auto Aim", S.lmbAutoAim, function(on)
 		S.lmbAutoAim = on
 		if on then hookGameModules() end
 	end)
 	kPower:AddToggle("Hub Auto Aim", S.autoAim, function(on) S.autoAim = on end)
-	kPower:AddButton("Debug: Show Game Curve State", function()
-		local gf = readGameFlags()
-		Aurora:Notify("Cadde X", string.format("Ground=%s Right=%s Left=%s | flags table: %s | namecall hook: %s", tostring(gf.Ground), tostring(gf.Right), tostring(gf.Left), tostring(flagTbl ~= nil), tostring(namecallHooked)), 6)
-	end)
-	kPower:AddSlider("Kick Power (%)", 5, 100, 100, function(v)
+	kPower:AddSlider("Kick Power", 5, 100, 100, function(v)
 		S.power = clamp(v / 100, 0.05, 1)
 	end, 5)
 
@@ -3866,6 +3880,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 	addKeyOrMobile(kAim, "Pass Key", "passTeam", "PASS", 2, false, nil, passToTeammate)
 	kAim:AddDropdown("Target Goal", { "Auto", "Home", "Away" }, S.goalSide, function(v) S.goalSide = v end)
 	kAim:AddDropdown("Aim Corner", { "Center", "Left", "Right", "Random" }, S.aim, function(v) S.aim = v end)
+
+	local kCurve = ShootTab:AddSection("Curve & Ground")
+	kCurve:AddToggle("Right Curve", S.curveR, function(on) S.curveR = on syncGameToggle("curveR", on) end)
+	kCurve:AddToggle("Left Curve", S.curveL, function(on) S.curveL = on syncGameToggle("curveL", on) end)
+	kCurve:AddToggle("Ground Shot", S.ground, function(on) S.ground = on syncGameToggle("ground", on) end)
 
 	local kAutoSet = ShootTab:AddSection("Auto Settings & Skills")
 	kAutoSet:AddToggle("No Tackle Slowdown & CD", S.noTackleSlow, function(on) S.noTackleSlow = on end)
@@ -3881,7 +3900,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local rAuto = ReachTab:AddSection("Auto Reach")
 	toggleRefs.autoShoot = rAuto:AddToggle("Auto Shoot", S.autoShoot, function(on) S.autoShoot = on paintMobBtn("autoShoot") end)
 	toggleRefs.autoDribble = rAuto:AddToggle("Auto Dribble", S.autoDribble, function(on) S.autoDribble = on paintMobBtn("autoDribble") end)
-	toggleRefs.autoTackle = rAuto:AddToggle("Auto Tackle (Opponent Only)", S.autoTackle, function(on) S.autoTackle = on paintMobBtn("autoTackle") end)
+	toggleRefs.autoTackle = rAuto:AddToggle("Auto Tackle", S.autoTackle, function(on) S.autoTackle = on paintMobBtn("autoTackle") end)
 	toggleRefs.autoSave = rAuto:AddToggle("Auto Goalkeeper", S.autoSave, function(on) S.autoSave = on paintMobBtn("autoSave") end)
 	addKeyOrMobile(rAuto, "Auto Shoot Key", "autoShoot", "A.SHT", 3, true, function() return S.autoShoot end, function()
 		if toggleRefs.autoShoot then toggleRefs.autoShoot.Set(not S.autoShoot) end
@@ -3895,13 +3914,14 @@ hCredits:AddCredit("3qr311", "Scripter")
 	addKeyOrMobile(rAuto, "Auto Goalkeeper Key", "autoSave", "GK", 6, true, function() return S.autoSave end, function()
 		if toggleRefs.autoSave then toggleRefs.autoSave.Set(not S.autoSave) end
 	end)
-	rAuto:AddSlider("Auto Shoot Range (studs)", 4, 30, S.autoShootRange, function(v) S.autoShootRange = v end, 1)
-	rAuto:AddSlider("Dribble Range (studs)", 3, 30, S.autoDribbleRange, function(v) S.autoDribbleRange = v end, 1)
-	rAuto:AddSlider("Tackle Range (studs)", 3, 30, S.autoTackleRange, function(v) S.autoTackleRange = v end, 1)
-	rAuto:AddSlider("Goalkeeper Range (studs)", 6, 30, S.autoSaveRange, function(v) S.autoSaveRange = v end, 1)
+	rAuto:AddSlider("Auto Shoot Range", 4, 30, S.autoShootRange, function(v) S.autoShootRange = v end, 1)
+	rAuto:AddSlider("Dribble Range", 3, 30, S.autoDribbleRange, function(v) S.autoDribbleRange = v end, 1)
+	rAuto:AddSlider("Tackle Range", 3, 30, S.autoTackleRange, function(v) S.autoTackleRange = v end, 1)
+	rAuto:AddSlider("Goalkeeper Range", 6, 30, S.autoSaveRange, function(v) S.autoSaveRange = v end, 1)
 
 	local rMan = ReachTab:AddSection("Manual Reach")
 	toggleRefs.manShoot = rMan:AddToggle("Manual Shoot", S.manShoot, function(on) S.manShoot = on paintMobBtn("manShoot") if on then hookGameModules() end end)
+	rMan:AddToggle("Manual Shoot 100% Power", S.manFullPower, function(on) S.manFullPower = on if on then hookGameModules() end end)
 	toggleRefs.manDribble = rMan:AddToggle("Manual Dribble", S.manDribble, function(on) S.manDribble = on paintMobBtn("manDribble") if on then hookGameModules() end end)
 	toggleRefs.manTackle = rMan:AddToggle("Manual Tackle", S.manTackle, function(on) S.manTackle = on paintMobBtn("manTackle") if on then hookGameModules() end end)
 	toggleRefs.manSave = rMan:AddToggle("Manual Goalkeeper", S.manSave, function(on) S.manSave = on paintMobBtn("manSave") if on then hookGameModules() end end)
@@ -3917,10 +3937,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 	addKeyOrMobile(rMan, "Manual Goalkeeper Key", "manSave", "M.GK", 13, true, function() return S.manSave end, function()
 		if toggleRefs.manSave then toggleRefs.manSave.Set(not S.manSave) end
 	end)
-	rMan:AddSlider("Manual Shoot Range (studs)", 4, 30, S.manShootRange, function(v) S.manShootRange = v end, 1)
-	rMan:AddSlider("Manual Dribble Range (studs)", 3, 30, S.manDribbleRange, function(v) S.manDribbleRange = v end, 1)
-	rMan:AddSlider("Manual Tackle Range (studs)", 3, 30, S.manTackleRange, function(v) S.manTackleRange = v end, 1)
-	rMan:AddSlider("Manual Goalkeeper Range (studs)", 6, 30, S.manSaveRange, function(v) S.manSaveRange = v end, 1)
+	rMan:AddSlider("Manual Shoot Range", 4, 30, S.manShootRange, function(v) S.manShootRange = v end, 1)
+	rMan:AddSlider("Manual Dribble Range", 3, 30, S.manDribbleRange, function(v) S.manDribbleRange = v end, 1)
+	rMan:AddSlider("Manual Tackle Range", 3, 30, S.manTackleRange, function(v) S.manTackleRange = v end, 1)
+	rMan:AddSlider("Manual Goalkeeper Range", 6, 30, S.manSaveRange, function(v) S.manSaveRange = v end, 1)
 
 	local rVis = ReachTab:AddSection("Reach Sphere Visuals & Colors")
 	rVis:AddToggle("Show Reach Spheres", S.reachVisual, function(on) S.reachVisual = on end)
@@ -3948,7 +3968,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	mJump:AddSlider("JumpHeight", 7, 80, S.jump, function(v) S.jump = v end, 1)
 
 	local mChase = MoveTab:AddSection("Auto Chase")
-	toggleRefs.autoChase = mChase:AddToggle("Auto Ball Chase (Ground CFrame)", S.autoChase, function(on) S.autoChase = on paintMobBtn("autoChase") end)
+	toggleRefs.autoChase = mChase:AddToggle("Auto Ball Chase", S.autoChase, function(on) S.autoChase = on paintMobBtn("autoChase") end)
 	mChase:AddToggle("Face Ball", S.faceBall, function(on) S.faceBall = on end)
 	addKeyOrMobile(mChase, "Auto Chase Key", "autoChase", "CHASE", 7, true, function() return S.autoChase end, function()
 		if toggleRefs.autoChase then toggleRefs.autoChase.Set(not S.autoChase) end
@@ -3957,7 +3977,12 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	local mUtil = MoveTab:AddSection("Utility")
 	mUtil:AddToggle("Anti AFK", S.antiAfk, function(on) S.antiAfk = on end)
-	mUtil:AddToggle("Anti-Ragdoll (Instant Get Up)", S.antiRagdoll, function(on) S.antiRagdoll = on end)
+	mUtil:AddToggle("Anti-Ragdoll", S.antiRagdoll, function(on) S.antiRagdoll = on end)
+	mUtil:AddToggle("Anti-Votekick", S.antiVotekick, function(on)
+		S.antiVotekick = on
+		if syncVotekickConns then syncVotekickConns(on) end
+		if on then hookGameModules() end
+	end)
 
 	if AIM_MOBILE then
 		local pMob = MoveTab:AddSection("Mobile Floating Buttons")
@@ -3983,24 +4008,19 @@ hCredits:AddCredit("3qr311", "Scripter")
 	-- 5. ESP TAB (esp icon — ESP & World)
 	local EspTab = Window:AddTab("ESP", "o")
 
-	local vEsp = EspTab:AddSection("Ball & Player ESP")
+	local vEsp = EspTab:AddSection("Ball ESP")
 	toggleRefs.ballEsp = vEsp:AddToggle("Ball ESP", S.ballEsp, function(on) S.ballEsp = on paintMobBtn("ballEsp") end)
-	toggleRefs.playerEsp = vEsp:AddToggle("Player ESP", S.playerEsp, function(on) S.playerEsp = on paintMobBtn("playerEsp") end)
 	vEsp:AddToggle("Ball Trajectory Line", S.trajectory, function(on) S.trajectory = on end)
 	vEsp:AddToggle("Ball Landing Marker", S.landingMarker, function(on) S.landingMarker = on end)
 	vEsp:AddToggle("Goal Target Marker", S.goalMarker, function(on) S.goalMarker = on end)
-	vEsp:AddToggle("Show Game Hitboxes (Debug)", S.nativeHitbox, function(on) S.nativeHitbox = on setLocalOption("Hitboxes", on) end)
 	addKeyOrMobile(vEsp, "Ball ESP Key", "ballEsp", "B.ESP", 8, true, function() return S.ballEsp end, function()
 		if toggleRefs.ballEsp then toggleRefs.ballEsp.Set(not S.ballEsp) end
-	end)
-	addKeyOrMobile(vEsp, "Player ESP Key", "playerEsp", "P.ESP", 9, true, function() return S.playerEsp end, function()
-		if toggleRefs.playerEsp then toggleRefs.playerEsp.Set(not S.playerEsp) end
 	end)
 
 	local vWorld = EspTab:AddSection("Camera & World")
 	vWorld:AddToggle("Fullbright", S.fullbright, function(on) S.fullbright = on applyFullbright(on) end)
 	vWorld:AddToggle("Transparent Goal Nets", S.clearNets, function(on) S.clearNets = on applyClearNets(on) end)
-	vWorld:AddToggle("FPS Boost (Hide Map)", S.fpsBoost, function(on) S.fpsBoost = on applyFpsBoost(on) end)
+	vWorld:AddToggle("FPS Boost", S.fpsBoost, function(on) S.fpsBoost = on applyFpsBoost(on) end)
 	vWorld:AddToggle("Crosshair", S.crosshair, function(on) S.crosshair = on crosshairGui.Enabled = on end)
 	vWorld:AddSlider("Camera FOV", 70, 120, S.fov, function(v)
 		S.fov = v
@@ -4015,45 +4035,39 @@ hCredits:AddCredit("3qr311", "Scripter")
 		SkyAPI.Set(o)
 		Aurora:Notify("Custom Sky", T_("Sky: ") .. tostring(o), 2.5)
 	end)
-	v3:AddToggle("Sky Details (clouds / nebula)", true, function(on) SkyAPI.SetDetail(on) end)
+	v3:AddToggle("Sky Details", true, function(on) SkyAPI.SetDetail(on) end)
 	v3:AddToggle("Shooting Stars", true, function(on) SkyAPI.SetShooting(on) end)
-	v3:AddToggle("Rain Screen Effects (drops / streaks)", true, function(on) SkyAPI.SetScreen(on) end)
-	v3:AddToggle("Lightning (Storm)", true, function(on) SkyAPI.SetLightning(on) end)
+	v3:AddToggle("Rain Screen Effects", true, function(on) SkyAPI.SetScreen(on) end)
+	v3:AddToggle("Lightning", true, function(on) SkyAPI.SetLightning(on) end)
 	v3:AddToggle("Rain Sound", true, function(on) SkyAPI.SetSound(on) end)
 	v3:AddToggle("Thunder Sound", true, function(on) SkyAPI.SetThunder(on) end)
-	v3:AddSlider("Rain Volume (%)", 0, 100, 60, function(v) SkyAPI.SetVolume(v / 100) end, 5)
+	v3:AddSlider("Rain Volume", 0, 100, 60, function(v) SkyAPI.SetVolume(v / 100) end, 5)
 	v3:AddSlider("Cloud Cover", 0, 1, 0.5, function(v) SkyAPI.Over("cover", v) end, 0.05)
-	v3:AddToggle("Particles (petal / snow / ember)", true, function(on) SkyAPI.SetParticles(on) end)
+	v3:AddToggle("Particles", true, function(on) SkyAPI.SetParticles(on) end)
 	v3:AddSlider("Particle Density", 0.2, 3, 1, function(v) SkyAPI.SetDensity(v) end, 0.1)
 	v3:AddSlider("Star Count", 0, 5000, 3000, function(v) SkyAPI.Over("stars", math.floor(v)) end, 100)
 	v3:AddSlider("Atmosphere Density", 0, 1, 0.3, function(v) SkyAPI.Over("dens", v) end, 0.05)
 	v3:AddColorPicker("Atmosphere Color", Color3.fromRGB(200, 200, 255), function(c) SkyAPI.Over("acol", c) end)
 	v3:AddColorPicker("Horizon Color", Color3.fromRGB(255, 150, 120), function(c) SkyAPI.Over("dec", c) end)
-	v3:AddToggle("Apply Preset Time (day/night)", true, function(on) SkyAPI.SetTime(on) end)
-	v3:AddSlider("Sky Time (hour)", 0, 24, 12, function(v) SkyAPI.SetClock(v) end, 0.5)
+	v3:AddToggle("Apply Preset Time", true, function(on) SkyAPI.SetTime(on) end)
+	v3:AddSlider("Sky Time", 0, 24, 12, function(v) SkyAPI.SetClock(v) end, 0.5)
 	v3:AddButton("Reset Sky", function()
 		SkyAPI.Reset()
 		Aurora:Notify("Custom Sky", "Sky reset", 2.5)
 	end)
 
 	-- ============================================================
-	-- LOOPS, HOOKS & SHORTCUTS
+	-- DONGULER, KANCALAR & KISAYOLLAR
 	-- ============================================================
 	pcall(function() RunService:UnbindFromRenderStep("CaddeX_PowerBar") end)
 	pcall(function() RunService:BindToRenderStep("CaddeX_PowerBar", Enum.RenderPriority.Last.Value, applyChargeBarPower) end)
 
 	local function getAutoShootPower(ball)
-		local maxP = clamp(S.power or 1, 0.05, 1)
-		local b = ball or getBall()
-		local aimPt = cachedAimPt or getAimPoint()
-		if b and aimPt then
-			local dx = b.Position.X - aimPt.X
-			local dz = b.Position.Z - aimPt.Z
-			local goalDist = math.sqrt(dx * dx + dz * dz)
-			local scaled = clamp(0.32 + (goalDist / 72), 0.35, maxP)
-			return math.floor(scaled * 100 + 0.0001) / 100
+		local live = math.max(getLiveChargePower(), peakChargePower or 0)
+		if live > 0.3 then
+			return math.floor(clamp(live, 0.05, 1) * 100 + 0.0001) / 100
 		end
-		return math.floor(maxP * 100 + 0.0001) / 100
+		return getEffectivePower("Shoot", ball)
 	end
 
 	local autoState = {
@@ -4094,7 +4108,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local cf = hrp.CFrame
 		local mv = (hum and hum.MoveDirection.Magnitude >= 0.05) and flatUnit(hum.MoveDirection, cf.LookVector) or flatUnit(cf.LookVector)
 
-		-- Layer 1: smooth velocity follow while the client owns the ball network-wise and it is near the foot
+		-- Layer 1: Istemci topun ag sahibiyken ve ayaginin yanindayken yumusak hiz takibi
 		if type(isnetworkowner) == "function" and (ball.Position - hrp.Position).Magnitude <= 10 then
 			local okOwn, owned = pcall(isnetworkowner, ball)
 			if okOwn and owned == true then
@@ -4107,7 +4121,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end
 		end
 
-		-- Layer 2: pure Dribble packet (without hitting the rate limit)
+		-- Layer 2: Saf Dribble paketi (rate-limit'e yakalanmadan)
 		if not canSendAuto(st, now) then return end
 		st.busy = now
 		local payload = {
@@ -4296,7 +4310,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 									end,
 								})
 							elseif chosen == "Shoot" then
-								local pwr = S.powerLock and getEffectivePower("Shoot", ball) or ((pwrSnap > 0.3) and pwrSnap or getAutoShootPower(ball))
+								local pwr = S.manFullPower and 1 or (S.powerLock and getEffectivePower("Shoot", ball) or ((pwrSnap > 0.05) and pwrSnap or getEffectivePower("Shoot", ball)))
 								local useAim = S.lmbAutoAim or S.autoAim
 								local aimPt = useAim and (cachedAimPt or getAimPoint()) or nil
 								local shootDir = aimPt and (aimPt - ball.Position) or nil
@@ -4321,8 +4335,25 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 
 	local manTapTok = 0
+
+	local function snapTouchAutoAim()
+		if not (alive and S.lmbAutoAim and canAct()) then return end
+		local hrp, ball = getHRP(), getBall()
+		if not (hrp and ball and not ball.Anchored) then return end
+		local aimPt = cachedAimPt or getAimPoint()
+		if not aimPt then return end
+		local dir = flatUnit(aimPt - ball.Position, hrp.CFrame.LookVector)
+		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+	end
+
 	local function onManualKickPress()
-		if not alive or not (S.manDribble and not S.manShoot) or not canAct() then return end
+		if not alive or not canAct() then return end
+		kickCharging = true
+		peakChargePower = getLiveChargePower()
+		if S.lmbAutoAim and (S.powerLock or S.manFullPower or peakChargePower > 0.3) then
+			snapTouchAutoAim()
+		end
+		if not (S.manDribble and not S.manShoot) then return end
 		manDribHeld = true
 		lastPressDribAt = os.clock()
 		resetChargeBarFast()
@@ -4374,18 +4405,23 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	local function onManualKickRelease()
 		manDribHeld = false
+		local liveNow = getLiveChargePower()
+		local peakNow = math.max(liveNow, peakChargePower)
+		kickCharging = false
+		peakChargePower = 0
 		if S.manDribble and not S.manShoot and not S.manTackle and not S.manSave and (os.clock() - lastPressDribAt) < 0.25 then
 			resetChargeBarFast()
 			return
 		end
+		if S.lmbAutoAim and canAct() and (peakNow > 0.3 or S.powerLock or (S.manShoot and S.manFullPower)) then
+			touchAimUntil = os.clock() + 0.45
+			snapTouchAutoAim()
+		end
 		local hasManual = S.manShoot or S.manDribble or S.manTackle or S.manSave
-		-- Auto aim normally rides on the namecall hook, which many mobile executors do not support.
-		-- On touch (or when the hook is missing) we send our own aimed kick on release instead.
-		local ownAim = S.lmbAutoAim and (AIM_MOBILE or not namecallHooked)
-		if not hasManual and boundsHookSeen and not ownAim then return end
+		if not hasManual and boundsHookSeen then return end
 		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not canAct() then return end
-		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or getLiveChargePower()
+		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or peakNow
 		if not gameTouchMod then
 			if hasManual then
 				triggerManualReach(nil, capturedPower)
@@ -4415,7 +4451,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		onManualKickRelease()
 	end))
 
-	-- Mobile Charge & Tackle buton dinleyicisi (on mobile, Mobile.Charge/Tackle is used instead of LMB)
+	-- Mobile Charge & Tackle buton dinleyicisi (mobilde LMB yerine Mobile.Charge/Tackle kullanilir)
 	local boundMobCharge, boundMobTackle = nil, nil
 	local function bindMobileTouchButtons()
 		local pg = LP:WaitForChild("PlayerGui", 10)
@@ -4460,8 +4496,110 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 	task.spawn(bindMobileTouchButtons)
 
+	local vkOwnConn = nil
+	local disabledVkConns = {}
+	syncVotekickConns = function(disable)
+		if type(getconnections) ~= "function" then return end
+		local vkRem = cachedVotekickRespond or getVotekickRespondRemote()
+		if not vkRem then return end
+		if disable then
+			pcall(function()
+				for _, c in ipairs(getconnections(vkRem.OnClientEvent)) do
+					if c ~= vkOwnConn then
+						pcall(function() c:Disable() end)
+						table.insert(disabledVkConns, c)
+					end
+				end
+			end)
+		else
+			for _, c in ipairs(disabledVkConns) do
+				pcall(function() c:Enable() end)
+			end
+			disabledVkConns = {}
+		end
+	end
+
+	local function dismissVotekickPopup()
+		task.spawn(function()
+			local cg = game:GetService("CoreGui")
+			local deadline = os.clock() + 1.5
+			while alive and S.antiVotekick and os.clock() < deadline do
+				local found = false
+				pcall(function()
+					local rg = cg:FindFirstChild("RobloxGui")
+					local nf = rg and rg:FindFirstChild("NotificationFrame", true)
+					if nf then
+						for _, child in ipairs(nf:GetChildren()) do
+							local isKick = false
+							local noBtn = nil
+							for _, d in ipairs(child:GetDescendants()) do
+								if d:IsA("TextLabel") and type(d.Text) == "string" and d.Text:sub(1, 5) == "Kick " then
+									isKick = true
+								elseif d:IsA("TextButton") and d.Text == "No" then
+									noBtn = d
+								end
+							end
+							if isKick then
+								found = true
+								if noBtn then
+									if type(firesignal) == "function" then
+										pcall(firesignal, noBtn.MouseButton1Click)
+										pcall(firesignal, noBtn.Activated)
+									end
+								end
+								if child:IsA("GuiObject") then child.Visible = false end
+							end
+						end
+					end
+				end)
+				if found then break end
+				task.wait(0.05)
+			end
+		end)
+	end
+
+	task.spawn(function()
+		local vkRem = getVotekickRespondRemote()
+		if not vkRem then
+			local rem = ReplicatedStorage:WaitForChild("Remotes", 10)
+			local menu = rem and rem:WaitForChild("Menu", 10)
+			local vk = menu and menu:WaitForChild("Votekick", 10)
+			vkRem = vk and vk:WaitForChild("Respond", 10) or nil
+		end
+		if vkRem and vkRem:IsA("RemoteEvent") and alive then
+			cachedVotekickRespond = vkRem
+			vkOwnConn = track(vkRem.OnClientEvent:Connect(function(targetUid, reason)
+				if not (alive and S.antiVotekick) then return end
+				dismissVotekickPopup()
+				local targetName = tostring(targetUid)
+				local pl = (type(targetUid) == "number") and Players:GetPlayerByUserId(targetUid) or nil
+				if pl then
+					targetName = pl.Name
+				elseif type(targetUid) == "number" then
+					local okN, nm = pcall(function() return Players:GetNameFromUserIdAsync(targetUid) end)
+					if okN and nm then targetName = nm end
+				end
+				if targetUid == LP.UserId then
+					Aurora:Notify("Anti-Votekick", "Votekick started against YOU! Reason: " .. tostring(reason), 5, "warn")
+				else
+					Aurora:Notify("Anti-Votekick", "Auto-No: " .. targetName .. " (" .. tostring(reason) .. ")", 3, "info")
+				end
+			end))
+			if S.antiVotekick then syncVotekickConns(true) end
+		end
+	end)
+
 	track(RunService.RenderStepped:Connect(function()
 		updateRangeRings()
+		if kickCharging then
+			local curP = getLiveChargePower()
+			if curP > peakChargePower then peakChargePower = curP end
+			if S.lmbAutoAim and (peakChargePower > 0.3 or S.powerLock or (S.manShoot and S.manFullPower)) then
+				snapTouchAutoAim()
+			end
+		elseif S.lmbAutoAim and os.clock() < touchAimUntil then
+			snapTouchAutoAim()
+		end
 	end))
 
 	local visAcc = 0
@@ -4516,9 +4654,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 			if not gameTouchMod and getChar() then
 				task.spawn(hookGameModules)
 			end
+			if boundMobCharge == nil or not boundMobCharge.Parent then
+				task.spawn(bindMobileTouchButtons)
+			end
 			refreshHookCache()
 			updateBallEsp()
-			updatePlayerEsp()
 			updateTrajectory()
 			updateLandingMarker()
 			updateGoalMarker()
@@ -4569,12 +4709,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 			elseif matchesKey(inp, keyBinds.manTackle) and toggleRefs.manTackle then toggleRefs.manTackle.Set(not S.manTackle)
 			elseif matchesKey(inp, keyBinds.manSave) and toggleRefs.manSave then toggleRefs.manSave.Set(not S.manSave)
 			elseif matchesKey(inp, keyBinds.autoChase) and toggleRefs.autoChase then toggleRefs.autoChase.Set(not S.autoChase)
-			elseif matchesKey(inp, keyBinds.ballEsp) and toggleRefs.ballEsp then toggleRefs.ballEsp.Set(not S.ballEsp)
-			elseif matchesKey(inp, keyBinds.playerEsp) and toggleRefs.playerEsp then toggleRefs.playerEsp.Set(not S.playerEsp) end
+			elseif matchesKey(inp, keyBinds.ballEsp) and toggleRefs.ballEsp then toggleRefs.ballEsp.Set(not S.ballEsp) end
 		end))
 	end
 
-	-- Startup & Cleanup (async so the lobby does not freeze)
+	-- Baslatma & Temizlik (Lobide donmamasi icin asenkron)
 	task.spawn(function()
 		refreshHookCache()
 		hookNamecall()
@@ -4596,15 +4735,14 @@ hCredits:AddCredit("3qr311", "Scripter")
 				if origChargeReset then pcall(function() gameChargeMod.Reset = origChargeReset end) origChargeReset = nil end
 			end
 			if gameTouchMod and origTouchDetect then pcall(function() gameTouchMod.Detect = origTouchDetect end) origTouchDetect = nil end
-			if gameTouchMod then for name, f in pairs(wrappedTouch) do pcall(function() gameTouchMod[name] = f end) end wrappedTouch = {} end
 			for _, c in ipairs(caddeConns) do pcall(function() c:Disconnect() end) end
 			caddeConns = {}
 			pcall(applyFullbright, false)
 			pcall(applyFpsBoost, false)
 			pcall(applyClearNets, false)
 			pcall(applyInstantChargeOption, false)
+			if syncVotekickConns then pcall(syncVotekickConns, false) end
 			pcall(clearBallEsp)
-			pcall(clearPlayerEsp)
 			if trajFolder then pcall(function() trajFolder:Destroy() end) end
 			if goalPart then pcall(function() goalPart:Destroy() end) end
 			if landingPart then pcall(function() landingPart:Destroy() end) end
@@ -4638,7 +4776,7 @@ do
 	local PN = { Key = { kind = "key", value = Enum.KeyCode.End }, Busy = false }
 	local skipUntil = 0
 
-	-- panic: turns every feature off, writes the game's values back, and fully removes the UI and all effects (silent, no notification)
+	-- panic: tum ozellikleri kapatir, oyunun degerlerini geri yazar, arayuzu ve butun efektleri tamamen siler (sessiz, bildirim yok)
 	local function panic()
 		if PN.Busy then return end
 		PN.Busy = true
@@ -4661,7 +4799,7 @@ do
 			end
 			workspace.Gravity = Aurora.Orig.Gravity
 		end)
-		-- when the gui is destroyed all Destroying listeners run: fly/noclip/radar/crosshair/rain/sky/ESP/hitbox are cleaned up
+		-- gui yok edilince tum Destroying dinleyicileri calisir: fly/noclip/radar/crosshair/yagmur/gokyuzu/ESP/hitbox temizlenir
 		pcall(function() gui:Destroy() end)
 		pcall(function()
 			for _, o in ipairs(host:GetChildren()) do
@@ -4675,7 +4813,7 @@ do
 	if not AIM_MOBILE then
 		pnS:AddKeybind("Panic Key", PN.Key, function(b)
 			PN.Key = b
-			skipUntil = os.clock() + 0.5 -- the key pressed while binding must not trigger panic
+			skipUntil = os.clock() + 0.5 -- tusu atarken basilan tus panic'i tetiklemesin
 		end)
 		table.insert(conns, UIS.InputBegan:Connect(function(i)
 			if os.clock() < skipUntil or UIS:GetFocusedTextBox() then return end
@@ -4683,7 +4821,7 @@ do
 		end))
 	end
 
-	-- optional floating panic button (for mobile): tap = panic, drag = move
+	-- istege bagli yuzen panic butonu (mobil icin): dokun = panic, surukle = tasi
 	local pb = new("TextButton", {
 		Name = "PanicButton", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(40, 40),
 		BackgroundColor3 = T.card, BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false, ZIndex = 45,
@@ -4747,13 +4885,13 @@ do
 		GoldBlack = { "Gold", "Black" }, NeonPurple = { "Magenta", "Purple" }, Forest = { "Emerald", "Forest" }, Sunset = { "Orange", "Sunset" },
 		Ice = { "Sky", "Slate" }, Royal = { "Indigo", "Midnight" }, Coffee = { "Amber", "Coffee" }, Snow = { "Blue", "Light" },
 	}
-	sPack:AddDropdown("Theme Pack (color + background)", { "Blood", "Ocean", "Sakura", "Matrix", "GoldBlack", "NeonPurple", "Forest", "Sunset", "Ice", "Royal", "Coffee", "Snow" }, "Select", function(o)
+	sPack:AddDropdown("Theme Pack (color + background)", { "Blood", "Ocean", "Sakura", "Matrix", "GoldBlack", "NeonPurple", "Forest", "Sunset", "Ice", "Royal", "Coffee", "Snow" }, "Sec", function(o)
 		local p = PACKS[o]
 		if not p then return end
 		Aurora:SetAccent(p[1], true)
 		applyBG(p[2])
 	end)
-	sPack:AddDropdown("Background Preset", BGORDER, "Select", function(o) applyBG(o) end)
+	sPack:AddDropdown("Background Preset", BGORDER, "Sec", function(o) applyBG(o) end)
 end
 
 local sThemeBg = Settings:AddSection("Theme Backgrounds", false)
@@ -4778,7 +4916,7 @@ do
 	local THEME_KEYS = { "bg0", "bg1", "side", "card", "row", "row2", "line", "text", "sub", "dim", "scroll" }
 	local WHITE = Color3.new(1, 1, 1)
 
-	-- label helper (kept for compatibility; list/popup are rebuilt repeatedly)
+	-- dil destekli etiket: sozlukte varsa cevirir ve dil degisince gunceller (liste/popup tekrar tekrar olusturulur)
 	local function lbl(p)
 		p.BackgroundTransparency = 1
 		p.Font = p.Font or Enum.Font.GothamMedium
@@ -4792,7 +4930,7 @@ do
 		return l
 	end
 
-	------------------------------------------------ file operations
+	------------------------------------------------ dosya islemleri
 	if canFile then
 		pcall(function()
 			if type(isfile) == "function" and isfile(FILE) then
@@ -4819,7 +4957,7 @@ do
 		end)
 	end
 
-	------------------------------------------------ serialization
+	------------------------------------------------ serilestirme
 	local function colSer(c) return { r = c.R, g = c.G, b = c.B } end
 	local function colDeser(t)
 		if type(t) == "table" and t.r and t.g and t.b then return Color3.new(t.r, t.g, t.b) end
@@ -4884,7 +5022,7 @@ do
 		return items, on
 	end
 
-	-- shared config file: saved entries of controls that do not exist in this version (features from main) must not be deleted when saving
+	-- ortak config dosyasi: bu surumde olmayan kontrollerin (main'deki ozellikler) eski kayitlari kaydederken silinmesin
 	local function keepForeign(items, old)
 		if type(old) ~= "table" or type(old.items) ~= "table" then return items end
 		for _, it in ipairs(old.items) do
@@ -4918,7 +5056,7 @@ do
 		end)
 	end
 
-	------------------------------------------------ list UI
+	------------------------------------------------ liste arayuzu
 	local refresh
 	local pendingRefresh = false
 	local rowFrames = {}
@@ -5002,7 +5140,7 @@ do
 		return r
 	end
 
-	------------------------------------------------ section content
+	------------------------------------------------ bolum icerigi
 	local nameText = ""
 	sCfg:AddTextbox("Config name", "e.g. ESP on", function(txt) nameText = txt or "" end)
 	sCfg:AddButton("Save Current UI", function()
@@ -5027,7 +5165,7 @@ do
 			Aurora:Notify("Config", "Select a config from the list first", 3, "warn")
 			return
 		end
-		-- to avoid overwriting by accident: warn on first press, save when pressed again within 4 s
+		-- yanlislikla ustune yazmamak icin: ilk basista uyar, 4 sn icinde tekrar basinca kaydet
 		if owArm ~= nm then
 			owArm = nm
 			owTok = owTok + 1
@@ -5109,10 +5247,10 @@ do
 		if selCfg and not store.profiles[selCfg] then selCfg = nil end
 		paintCfg()
 	end
-	-- listBox empty row height 0: label height for auto size
+	-- listBox bos satir boyu 0: otomatik boyut icin etiket yuksekligi
 	refresh()
 
-	------------------------------------------------ popup shown on open
+	------------------------------------------------ acilista sorulan popup
 	local function showPrompt(name)
 		local prof = store.profiles[name]
 		if not prof or not gui.Parent then return end
@@ -5171,7 +5309,7 @@ do
 			local bs = new("UIScale", { Scale = 1 })
 			bs.Parent = b
 			local txt = lbl({ Text = text, Font = Enum.Font.GothamBlack, TextSize = 13, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3 })
-			-- YES and NO look the same: gradient fill in the theme color (separate box so the gradient does not tint the text)
+			-- EVET ve HAYIR ayni: tema renginde gradient dolgu (gradient yaziyi boyamasin diye ayri kutu)
 			local fill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 1 }, { corner(12) })
 			accentGrad(fill, 0)
 			fill.Parent = b
@@ -5214,8 +5352,8 @@ return Aurora
 end, function(e) return tostring(e) .. "\n" .. tostring(debug.traceback()) end)
 
 if not __ok then
-	-- On error: write to Output, try to copy to the clipboard, show a red box on screen
-	warn("[Aurora] ERROR: " .. tostring(__err))
+	-- Hata olursa: Output'a yaz, panoya kopyalamayi dene, ekranda kirmizi kutu goster
+	warn("[Aurora] HATA: " .. tostring(__err))
 	pcall(function()
 		local clip = setclipboard or toclipboard
 		clip("[Aurora error] " .. tostring(__err))
@@ -5251,7 +5389,7 @@ if not __ok then
 		t.TextSize = 15
 		t.TextColor3 = Color3.fromRGB(255, 130, 145)
 		t.TextXAlignment = Enum.TextXAlignment.Left
-		t.Text = "Aurora hit an error (send this text). Tap to close."
+		t.Text = "Aurora hata verdi (bu yaziyi gonder). Kapatmak icin dokun."
 		t.Parent = f
 		local m = Instance.new("TextLabel")
 		m.BackgroundTransparency = 1
