@@ -3851,6 +3851,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if on then hookGameModules() end
 	end)
 	kPower:AddToggle("Hub Auto Aim", S.autoAim, function(on) S.autoAim = on end)
+	kPower:AddButton("Debug: Show Game Curve State", function()
+		local gf = readGameFlags()
+		Aurora:Notify("Cadde X", string.format("Ground=%s Right=%s Left=%s | flags table: %s | namecall hook: %s", tostring(gf.Ground), tostring(gf.Right), tostring(gf.Left), tostring(flagTbl ~= nil), tostring(namecallHooked)), 6)
+	end)
 	kPower:AddSlider("Kick Power (%)", 5, 100, 100, function(v)
 		S.power = clamp(v / 100, 0.05, 1)
 	end, 5)
@@ -4375,7 +4379,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 			return
 		end
 		local hasManual = S.manShoot or S.manDribble or S.manTackle or S.manSave
-		if not hasManual and boundsHookSeen then return end
+		-- Auto aim normally rides on the namecall hook, which many mobile executors do not support.
+		-- On touch (or when the hook is missing) we send our own aimed kick on release instead.
+		local ownAim = S.lmbAutoAim and (AIM_MOBILE or not namecallHooked)
+		if not hasManual and boundsHookSeen and not ownAim then return end
 		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not canAct() then return end
 		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or getLiveChargePower()
