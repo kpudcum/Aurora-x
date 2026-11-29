@@ -3363,7 +3363,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 							local d = clamp(r, 1, 30) + 2.5
 							return oldNC(self, cf, Vector3.new(d, math.max(d, 30), d), params)
 						end
-					elseif (S.reachOn or S.powerLock or S.lmbAutoAim or S.ground or S.curveR or S.curveL or (S.manShoot and S.manFullPower)) then
+					elseif not AIM_MOBILE and (S.reachOn or S.powerLock or S.lmbAutoAim or S.ground or S.curveR or S.curveL or (S.manShoot and S.manFullPower)) then
 						local touch, kick = cachedTouch, cachedKick
 						if touch and (self == touch or self == kick) and (method == "InvokeServer" or method == "FireServer") then
 							local t2 = select(1, ...)
@@ -4513,9 +4513,9 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not canAct() then return end
 		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or peakNow
 		if not hasManual and S.lmbAutoAim then
-			if capturedPower > 0.3 then
+			if capturedPower > 0.3 or S.powerLock then
 				triggerTouchAutoAim(capturedPower)
-			elseif (S.reachOn or S.powerLock) and not boundsHookSeen then
+			elseif S.reachOn and not boundsHookSeen then
 				runReachWindow(0.55, nil, capturedPower)
 			end
 			return
