@@ -3034,7 +3034,9 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local ok, mod = pcall(function() return require(ReplicatedStorage.Modules.Options) end)
 		if ok and type(mod) == "table" and type(mod.Settings) == "table" then
 			gameOptionsMod = mod
-			if origChargeLength == nil then origChargeLength = mod.Settings.ChargeLength end
+			if origChargeLength == nil or origChargeLength < 0.2 then
+				origChargeLength = (type(mod.Settings.ChargeLength) == "number" and mod.Settings.ChargeLength >= 0.2) and mod.Settings.ChargeLength or 0.5
+			end
 		end
 		return gameOptionsMod
 	end
@@ -3047,8 +3049,12 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local function applyInstantChargeOption(on)
 		local opt = getOptionsMod()
 		if not opt then return end
-		if on then opt.Settings.ChargeLength = 0.01
-		elseif origChargeLength ~= nil then opt.Settings.ChargeLength = origChargeLength end
+		if on then
+			opt.Settings.ChargeLength = 0.01
+		else
+			local restoreVal = (type(origChargeLength) == "number" and origChargeLength >= 0.2) and origChargeLength or 0.5
+			opt.Settings.ChargeLength = restoreVal
+		end
 	end
 
 	local function applyChargeBarPower()
@@ -3068,29 +3074,34 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	local function getLiveChargePower()
 		local best = 0
-		if origChargeGet then
-			local ok, val = pcall(origChargeGet)
-			if ok and type(val) == "number" and val > best then best = clamp(val, 0, 1) end
-		end
 		local pg = LP:FindFirstChild("PlayerGui")
 		local mainGui = pg and pg:FindFirstChild("Main")
 		local gameGui = mainGui and mainGui:FindFirstChild("Game")
 		local charge = gameGui and gameGui:FindFirstChild("Charge")
-		local amt = charge and charge:FindFirstChild("Amount")
-		if amt and amt:IsA("TextLabel") and amt.Visible then
-			local n = tonumber(amt.Text)
-			if n and (n / 100) > best then best = clamp(n / 100, 0, 1) end
-		end
-		local bar = charge and charge:FindFirstChild("Bar")
-		if bar and bar:IsA("GuiObject") and bar.Size.X.Scale > best then
-			best = clamp(bar.Size.X.Scale, 0, 1)
-		end
-		local hrp = getHRP()
-		local charCharge = hrp and hrp:FindFirstChild("Charge")
-		if charCharge and ((charCharge:IsA("BillboardGui") and charCharge.Enabled) or (charCharge:IsA("GuiObject") and charCharge.Visible)) then
-			local charFill = charCharge:FindFirstChild("Fill")
-			if charFill and charFill:IsA("GuiObject") and charFill.Size.X.Scale > best then
-				best = clamp(charFill.Size.X.Scale, 0, 1)
+		local chargeVis = charge and charge:IsA("GuiObject") and charge.Visible or false
+		if chargeVis then
+			local amt = charge:FindFirstChild("Amount")
+			if amt and amt:IsA("TextLabel") and amt.Visible then
+				local n = tonumber(amt.Text)
+				if n and (n / 100) > best then best = clamp(n / 100, 0, 1) end
+			end
+			local bar = charge:FindFirstChild("Bar")
+			if bar and bar:IsA("GuiObject") and bar.Size.X.Scale > best then
+				best = clamp(bar.Size.X.Scale, 0, 1)
+			end
+			if origChargeGet then
+				local ok, val = pcall(origChargeGet)
+				if ok and type(val) == "number" and val > best then best = clamp(val, 0, 1) end
+			end
+		else
+			local hrp = getHRP()
+			local charCharge = hrp and hrp:FindFirstChild("Charge")
+			local charFill = charCharge and charCharge:FindFirstChild("Fill")
+			if charFill and charFill:IsA("GuiObject") and charFill.Visible then
+				local charBar = charFill:FindFirstChild("Bar")
+				if charBar and charBar:IsA("GuiObject") and charBar.Size.X.Scale > best then
+					best = clamp(charBar.Size.X.Scale, 0, 1)
+				end
 			end
 		end
 		return math.floor(best * 100 + 0.0001) / 100
@@ -3249,7 +3260,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	local function inRange(hrp, ball, rangeStuds)
 		local radius = clamp(rangeStuds, 1, 30) * 0.5
-		return getClosestLimbDist(hrp, ball) <= (radius + 1.5)
+		return getClosestLimbDist(hrp, ball) <= (radius + 2.2)
 	end
 
 	local reachToken = 0
@@ -4289,7 +4300,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			local confirmed = false
 			local busy = false
 			local nextTry = 0
-			while alive and myTok == manualTok and not confirmed and (os.clock() - start) < 0.38 do
+			while alive and myTok == manualTok and not confirmed and (os.clock() - start) < 0.55 do
 				local tNow = os.clock()
 				if not busy and tNow >= nextTry then
 					local ball, hrp = getBall(), getHRP()
@@ -4367,28 +4378,46 @@ hCredits:AddCredit("3qr311", "Scripter")
 							elseif chosen == "Shoot" then
 								local recentRel = (os.clock() - lastReleasedAt) < 0.6 and lastReleasedPower or 0
 								local realCharge = math.max(pwrSnap or 0, recentRel, getLiveChargePower())
-								local pwr
-								if S.manFullPower then
+								local pwr = nil
+								if S.manShoot and S.manFullPower then
 									pwr = 1
 								elseif S.powerLock then
 									pwr = getEffectivePower("Shoot", ball)
-								else
-									pwr = (realCharge > 0.3) and applySmartPowerCap(realCharge, ball) or 0.35
+								elseif realCharge > 0.3 then
+									pwr = applySmartPowerCap(realCharge, ball)
 								end
-								local useAim = S.lmbAutoAim or S.autoAim
-								local aimPt = useAim and (getAimPoint() or cachedAimPt) or nil
-								local shootDir = aimPt and (aimPt - ball.Position) or nil
-								kickBall("Shoot", pwr, {
-									ball = ball,
-									dir = shootDir,
-									autoAim = useAim,
-									noSnap = not useAim,
-									ignoreCooldown = true,
-									onResult = function(ok)
+								if pwr then
+									local useAim = S.lmbAutoAim or S.autoAim
+									local aimPt = useAim and (getAimPoint() or cachedAimPt) or nil
+									local shootDir = aimPt and (aimPt - ball.Position) or nil
+									kickBall("Shoot", pwr, {
+										ball = ball,
+										dir = shootDir,
+										autoAim = useAim,
+										noSnap = not useAim,
+										ignoreCooldown = true,
+										onResult = function(ok)
+											busy = false
+											if ok then confirmed = true else nextTry = os.clock() + 0.06 end
+										end,
+									})
+								else
+									local hum = getHum()
+									local cf = hrp.CFrame
+									local mv = (hum and hum.MoveDirection.Magnitude >= 0.05) and hum.MoveDirection or cf.LookVector
+									local payload = {
+										ball,
+										"Dribble",
+										0.08,
+										{ Ground = false, Right = false, Left = false },
+										cf,
+										cf:VectorToObjectSpace(mv),
+									}
+									firePayload(payload, function(ok)
 										busy = false
 										if ok then confirmed = true else nextTry = os.clock() + 0.06 end
-									end,
-								})
+									end)
+								end
 							end
 						end
 					end
@@ -4477,7 +4506,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if (now - lastKickPressAt) < 0.08 then return end
 		lastKickPressAt = now
 		kickCharging = true
-		peakChargePower = getLiveChargePower()
+		peakChargePower = 0
+		lastReleasedPower = 0
 		if not (S.manDribble and not S.manShoot) then return end
 		manDribHeld = true
 		lastPressDribAt = os.clock()
@@ -4556,24 +4586,20 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end
 			return
 		end
+		if hasManual then
+			triggerManualReach(nil, capturedPower)
+			return
+		end
 		if not hasManual and boundsHookSeen then return end
 		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not gameTouchMod then
-			if hasManual then
-				triggerManualReach(nil, capturedPower)
-			else
-				runReachWindow(0.55, nil, capturedPower)
-			end
+			runReachWindow(0.55, nil, capturedPower)
 			return
 		end
 		task.defer(function()
 			if not alive then return end
 			if (os.clock() - lastDetectAt) < 0.08 then return end
-			if hasManual then
-				triggerManualReach(nil, capturedPower)
-			else
-				runReachWindow(0.55, nil, capturedPower)
-			end
+			runReachWindow(0.55, nil, capturedPower)
 		end)
 	end
 
@@ -4735,6 +4761,20 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end)
 
+	local function onChargeAmountShown(amt)
+		local num = tonumber(amt.Text)
+		local pwr = num and (num / 100) or math.max(getLiveChargePower(), peakChargePower)
+		if pwr > 0.05 then
+			lastReleasedPower = pwr
+			lastReleasedAt = os.clock()
+		end
+		if S.manShoot then
+			triggerManualReach("Shoot", pwr)
+		elseif S.lmbAutoAim or S.autoAim then
+			triggerTouchAutoAim(pwr)
+		end
+	end
+
 	local boundChargeAmt = nil
 	local prevChargeAmtVis = false
 	local function bindChargeAmountWatcher()
@@ -4749,10 +4789,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 			track(amt:GetPropertyChangedSignal("Visible"):Connect(function()
 				if not alive then return end
 				local vis = amt.Visible
-				if vis and not prevChargeAmtVis and (S.lmbAutoAim or S.autoAim) then
-					local num = tonumber(amt.Text)
-					local pwr = num and (num / 100) or math.max(getLiveChargePower(), peakChargePower)
-					triggerTouchAutoAim(pwr)
+				if vis and not prevChargeAmtVis and (S.manShoot or S.lmbAutoAim or S.autoAim) then
+					onChargeAmountShown(amt)
 				end
 				prevChargeAmtVis = vis
 			end))
@@ -4761,18 +4799,16 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	track(RunService.RenderStepped:Connect(function()
 		updateRangeRings()
-		if kickCharging then
+		if kickCharging and (os.clock() - lastKickPressAt) >= 0.03 then
 			local curP = getLiveChargePower()
 			if curP > peakChargePower then peakChargePower = curP end
 		end
-		if S.lmbAutoAim or S.autoAim then
+		if S.manShoot or S.lmbAutoAim or S.autoAim then
 			if not boundChargeAmt or not boundChargeAmt.Parent then
 				bindChargeAmountWatcher()
 			elseif boundChargeAmt.Visible and not prevChargeAmtVis then
 				prevChargeAmtVis = true
-				local num = tonumber(boundChargeAmt.Text)
-				local pwr = num and (num / 100) or math.max(getLiveChargePower(), peakChargePower)
-				triggerTouchAutoAim(pwr)
+				onChargeAmountShown(boundChargeAmt)
 			elseif not boundChargeAmt.Visible and prevChargeAmtVis then
 				prevChargeAmtVis = false
 			end
@@ -4894,7 +4930,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	task.spawn(function()
 		refreshHookCache()
 		hookNamecall()
-		if S.powerLock then applyInstantChargeOption(true) end
+		applyInstantChargeOption(S.powerLock)
 		if getChar() then
 			hookGameModules()
 		end
