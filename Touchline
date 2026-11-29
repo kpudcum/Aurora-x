@@ -2592,9 +2592,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 		goalSide = "Auto",
 		aim = "Center",
 		autoAim = false,
-		curveR = false,
-		curveL = false,
-		ground = false,
 
 		autoShoot = false,
 		autoShootRange = 16,
@@ -3007,6 +3004,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 		return 0
 	end
 
+	local gameFlags = { Ground = false, Right = false, Left = false }
+	local forceGround = false -- only used internally by Pass to Teammate
+	local ownPayloads = setmetatable({}, { __mode = "k" })
+
 	local function buildPayload(ball, action, power, shooterCF, worldDir, moveVec)
 		local hrp = getHRP()
 		local cf = shooterCF or (hrp and hrp.CFrame) or CFrame.new()
@@ -3017,14 +3018,18 @@ hCredits:AddCredit("3qr311", "Scripter")
 			mv = (hum and hum.MoveDirection.Magnitude >= 0.05) and hum.MoveDirection or dir
 		end
 		local qPower = math.floor(clamp(power or 0, 0, 1) * 100 + 0.0001) / 100
-		return {
+		-- curve / ground flags are never forced: we copy whatever the game itself last sent (what you picked in-game)
+		local flags = { Ground = forceGround or gameFlags.Ground or false, Right = gameFlags.Right or false, Left = gameFlags.Left or false }
+		local payload = {
 			ball,
 			action,
 			qPower,
-			{ Ground = S.ground or false, Right = S.curveR or false, Left = S.curveL or false },
+			flags,
 			cf,
 			cf:VectorToObjectSpace(mv),
 		}
+		ownPayloads[payload] = true
+		return payload
 	end
 
 	local cachedTouch, cachedKick, cachedAimPt = nil, nil, nil
@@ -3217,12 +3222,15 @@ hCredits:AddCredit("3qr311", "Scripter")
 							local d = clamp(r, 1, 30) + 2.5
 							return oldNC(self, cf, Vector3.new(d, math.max(d, 30), d), params)
 						end
-					elseif (S.reachOn or S.powerLock or S.lmbAutoAim or S.ground or S.curveR or S.curveL) then
+					else
 						local touch, kick = cachedTouch, cachedKick
 						if touch and (self == touch or self == kick) and (method == "InvokeServer" or method == "FireServer") then
 							local t2 = select(1, ...)
 							if type(t2) == "table" and type(t2[2]) == "string" then
 								inHook = true
+								if not ownPayloads[t2] and type(t2[4]) == "table" then
+									gameFlags = { Ground = t2[4].Ground == true, Right = t2[4].Right == true, Left = t2[4].Left == true }
+								end
 								pcall(function()
 									if S.powerLock then
 										local p = clamp(S.power or 1, 0.05, 1)
@@ -3234,11 +3242,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 											elseif gd <= 45 then p = math.min(p, 0.85) end
 										end
 										t2[3] = math.floor(p * 100 + 0.0001) / 100
-									end
-									if type(t2[4]) == "table" then
-										if S.ground then t2[4].Ground = true end
-										if S.curveR then t2[4].Right = true end
-										if S.curveL then t2[4].Left = true end
 									end
 									if S.lmbAutoAim and t2[2] == "Shoot" and cachedAimPt and typeof(t2[1]) == "Instance" and typeof(t2[5]) == "CFrame" then
 										local bp = t2[1].Position
@@ -3318,16 +3321,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 		return origChargeGet ~= nil or namecallHooked
 	end
 
-	local function syncGameToggle(kind, value)
-		if not gameTouchMod then hookGameModules() end
-		if not gameTouchMod then return end
-		pcall(function()
-			if kind == "curveR" and type(gameTouchMod.CurveR) == "function" then gameTouchMod.CurveR(value and true or false)
-			elseif kind == "curveL" and type(gameTouchMod.CurveL) == "function" then gameTouchMod.CurveL(value and true or false)
-			elseif kind == "ground" and type(gameTouchMod.Ground) == "function" then gameTouchMod.Ground(value and true or false) end
-		end)
-	end
-
 	local function kickBall(action, power, opts)
 		opts = opts or {}
 		local ball, hrp = opts.ball or getBall(), getHRP()
@@ -3380,10 +3373,9 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end
 		end
 		if not bestPos then Aurora:Notify("Cadde X", "No teammate to pass to", 2, "warn") return end
-		local prevGround = S.ground
-		S.ground = true
+		forceGround = true
 		kickBall("Shoot", clamp(bestDist / 85, 0.35, 0.85), { ball = ball, dir = bestPos - ball.Position, autoAim = false })
-		S.ground = prevGround
+		forceGround = false
 	end
 
 	local function fireTouchChild(childName, msg)
@@ -3792,7 +3784,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end
 
-	-- 2. SHOOT TAB (aimbot icon — Power, Aim, Curve & Auto Timing/Skills)
+	-- 2. SHOOT TAB (aimbot icon — Power, Aim & Auto Timing/Skills)
 	local ShootTab = Window:AddTab("Shoot", "o")
 
 	local kPower = ShootTab:AddSection("Power & Aim")
@@ -3820,11 +3812,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 	addKeyOrMobile(kAim, "Pass Key", "passTeam", "PASS", 2, false, nil, passToTeammate)
 	kAim:AddDropdown("Target Goal", { "Auto", "Home", "Away" }, S.goalSide, function(v) S.goalSide = v end)
 	kAim:AddDropdown("Aim Corner", { "Center", "Left", "Right", "Random" }, S.aim, function(v) S.aim = v end)
-
-	local kCurve = ShootTab:AddSection("Curve & Ground")
-	kCurve:AddToggle("Right Curve", S.curveR, function(on) S.curveR = on syncGameToggle("curveR", on) end)
-	kCurve:AddToggle("Left Curve", S.curveL, function(on) S.curveL = on syncGameToggle("curveL", on) end)
-	kCurve:AddToggle("Ground Shot", S.ground, function(on) S.ground = on syncGameToggle("ground", on) end)
 
 	local kAutoSet = ShootTab:AddSection("Auto Settings & Skills")
 	kAutoSet:AddToggle("No Tackle Slowdown & CD", S.noTackleSlow, function(on) S.noTackleSlow = on end)
