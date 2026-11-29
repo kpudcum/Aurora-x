@@ -3268,21 +3268,23 @@ hCredits:AddCredit("3qr311", "Scripter")
 			if confirmed then return end
 			local hrp, ball = getHRP(), getBall()
 			if not (hrp and ball and not ball.Anchored) then return end
-			local hitOk = S.reachOn and inRange(hrp, ball, S.reach) or inRange(hrp, ball, 7.5)
+			local hitOk = S.reachOn and inRange(hrp, ball, S.reach) or inRange(hrp, ball, 9)
 			if not hitOk then return end
 
 			local hum = getHum()
 			local dir = flatUnit(hrp.CFrame.LookVector)
+			local aimed = false
 			if S.lmbAutoAim and act == "Shoot" then
-				local aimPt = getAimPoint()
+				local aimPt = cachedAimPt or getAimPoint()
 				if aimPt then
 					dir = flatUnit(aimPt - ball.Position, dir)
-					hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
+					aimed = true
 				end
 			end
-			local useCF = (S.lmbAutoAim and act == "Shoot") and CFrame.lookAt(hrp.Position, hrp.Position + dir) or hrp.CFrame
-			local moveVec = (S.lmbAutoAim and act == "Shoot") and dir or (hum and hum.MoveDirection or Vector3.zero)
+			local useCF = aimed and CFrame.lookAt(hrp.Position, hrp.Position + dir) or hrp.CFrame
+			local moveVec = aimed and dir or (hum and hum.MoveDirection or Vector3.zero)
 			local pwr = S.powerLock and getEffectivePower(act, ball) or livePwr
+			if act == "Shoot" and pwr <= 0.3 then pwr = 0.35 end
 			local payload = buildPayload(ball, act, pwr, useCF, dir, moveVec)
 			local touch = getTouchRemote()
 			if not touch then return end
@@ -3491,9 +3493,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 			if aimPt then rawDir = aimPt - ball.Position aimLocked = true end
 		end
 		local dir = flatUnit(rawDir, hrp.CFrame.LookVector)
-		if aimLocked and not opts.noSnap then hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir) end
+		if aimLocked and not opts.noSnap and not AIM_MOBILE then hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir) end
 		local useCF = aimLocked and CFrame.lookAt(hrp.Position, hrp.Position + dir) or hrp.CFrame
-		return firePayload(buildPayload(ball, action, power, useCF, dir), opts.onResult)
+		local moveVec = aimLocked and dir or nil
+		return firePayload(buildPayload(ball, action, power, useCF, dir, moveVec), opts.onResult)
 	end
 
 	local function kickToGoal()
@@ -4367,41 +4370,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 
 	local manTapTok = 0
-	local aimLockedAutoRotate = false
-
-	local function restoreAutoRotate()
-		if aimLockedAutoRotate then
-			aimLockedAutoRotate = false
-			local h = getHum()
-			if h then h.AutoRotate = true end
-		end
-	end
-
-	local function snapTouchAutoAim()
-		if not (alive and S.lmbAutoAim and canAct()) then
-			restoreAutoRotate()
-			return
-		end
-		local hrp, ball, hum = getHRP(), getBall(), getHum()
-		if not (hrp and ball and not ball.Anchored) then return end
-		local aimPt = getAimPoint()
-		if not aimPt then return end
-		cachedAimPt = aimPt
-		if hum and hum.AutoRotate then
-			hum.AutoRotate = false
-			aimLockedAutoRotate = true
-		end
-		local dir = flatUnit(aimPt - ball.Position, hrp.CFrame.LookVector)
-		hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + dir)
-	end
 
 	local function onManualKickPress()
 		if not alive or not canAct() then return end
 		kickCharging = true
 		peakChargePower = getLiveChargePower()
-		if S.lmbAutoAim and (S.powerLock or S.manFullPower or peakChargePower > 0.3) then
-			snapTouchAutoAim()
-		end
 		if not (S.manDribble and not S.manShoot) then return end
 		manDribHeld = true
 		lastPressDribAt = os.clock()
@@ -4462,17 +4435,13 @@ hCredits:AddCredit("3qr311", "Scripter")
 			resetChargeBarFast()
 			return
 		end
-		if S.lmbAutoAim and canAct() and (peakNow > 0.25 or S.powerLock or (S.manShoot and S.manFullPower)) then
-			touchAimUntil = os.clock() + 0.50
-			snapTouchAutoAim()
-		end
 		local hasManual = S.manShoot or S.manDribble or S.manTackle or S.manSave
 		if not hasManual and boundsHookSeen then return end
 		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not canAct() then return end
 		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or peakNow
-		if not hasManual and S.lmbAutoAim and capturedPower > 0.25 then
-			runReachWindow(0.55, "Shoot", capturedPower)
+		if not hasManual and S.lmbAutoAim and capturedPower > 0.3 then
+			runReachWindow(0.55, "Shoot", math.max(capturedPower, 0.35))
 			return
 		end
 		if not gameTouchMod then
@@ -4652,46 +4621,17 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end)
 
-	local function updateTouchAutoAimStep()
-		local curP = 0
-		local chargeVis, shootAmtVis = false, false
-		if S.lmbAutoAim or kickCharging then
-			curP = getLiveChargePower()
-			chargeVis, shootAmtVis = isGameChargeVisible()
-		end
-		local shouldAim = false
-		if kickCharging or chargeVis then
-			if curP > peakChargePower then peakChargePower = curP end
-			if S.lmbAutoAim and (shootAmtVis or curP > 0.25 or peakChargePower > 0.25 or S.powerLock or (S.manShoot and S.manFullPower)) then
-				shouldAim = true
-			end
-		elseif S.lmbAutoAim and os.clock() < touchAimUntil then
-			shouldAim = true
-		end
-		if shouldAim then
-			snapTouchAutoAim()
-		else
-			restoreAutoRotate()
-		end
-	end
-
 	track(RunService.RenderStepped:Connect(function()
 		updateRangeRings()
-		updateTouchAutoAimStep()
-	end))
-
-	track(RunService.Stepped:Connect(function()
-		if S.lmbAutoAim and (kickCharging or os.clock() < touchAimUntil or aimLockedAutoRotate) then
-			updateTouchAutoAimStep()
+		if kickCharging or S.lmbAutoAim then
+			local curP = getLiveChargePower()
+			if curP > peakChargePower then peakChargePower = curP end
 		end
 	end))
 
 	local visAcc = 0
 	local lastMobJump = 0
 	track(RunService.Heartbeat:Connect(function(dt)
-		if S.lmbAutoAim and (kickCharging or os.clock() < touchAimUntil or aimLockedAutoRotate) then
-			updateTouchAutoAimStep()
-		end
 		local hum, hrp = getHum(), getHRP()
 		if hum then
 			if S.noTackleSlow and hum.WalkSpeed < (S.defaultWalk or 22) then hum.WalkSpeed = S.defaultWalk or 22 end
@@ -4828,7 +4768,6 @@ hCredits:AddCredit("3qr311", "Scripter")
 			pcall(applyFpsBoost, false)
 			pcall(applyClearNets, false)
 			pcall(applyInstantChargeOption, false)
-			pcall(restoreAutoRotate)
 			if syncVotekickConns then pcall(syncVotekickConns, false) end
 			pcall(clearBallEsp)
 			if trajFolder then pcall(function() trajFolder:Destroy() end) end
