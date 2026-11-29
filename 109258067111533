@@ -3059,19 +3059,51 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 
 	local function getLiveChargePower()
+		local best = 0
 		if origChargeGet then
 			local ok, val = pcall(origChargeGet)
-			if ok and type(val) == "number" then return clamp(val, 0, 1) end
+			if ok and type(val) == "number" and val > best then best = clamp(val, 0, 1) end
 		end
 		local pg = LP:FindFirstChild("PlayerGui")
 		local mainGui = pg and pg:FindFirstChild("Main")
 		local gameGui = mainGui and mainGui:FindFirstChild("Game")
 		local charge = gameGui and gameGui:FindFirstChild("Charge")
 		local bar = charge and charge:FindFirstChild("Bar")
-		if bar and bar:IsA("GuiObject") then
-			return math.floor(clamp(bar.Size.X.Scale, 0, 1) * 100 + 0.0001) / 100
+		if bar and bar:IsA("GuiObject") and bar.Size.X.Scale > best then
+			best = clamp(bar.Size.X.Scale, 0, 1)
 		end
-		return 0
+		local hrp = getHRP()
+		local charCharge = hrp and hrp:FindFirstChild("Charge")
+		local charFill = charCharge and charCharge:FindFirstChild("Fill")
+		if charFill and charFill:IsA("GuiObject") then
+			local sc = math.max(charFill.Size.X.Scale, charFill.Size.Y.Scale)
+			if sc > best then best = clamp(sc, 0, 1) end
+		end
+		return math.floor(best * 100 + 0.0001) / 100
+	end
+
+	local function isGameChargeVisible()
+		local pg = LP:FindFirstChild("PlayerGui")
+		local mainGui = pg and pg:FindFirstChild("Main")
+		local gameGui = mainGui and mainGui:FindFirstChild("Game")
+		local charge = gameGui and gameGui:FindFirstChild("Charge")
+		if charge and charge:IsA("GuiObject") and charge.Visible then
+			local amt = charge:FindFirstChild("Amount")
+			if amt and amt:IsA("GuiObject") and amt.Visible then
+				return true, true
+			end
+			return true, false
+		end
+		local mobG = gameGui and gameGui:FindFirstChild("Mobile")
+		local chBtn = mobG and mobG:FindFirstChild("Charge")
+		if chBtn then
+			local uw = chBtn:FindFirstChild("UnderWhite")
+			local iw = chBtn:FindFirstChild("IconWhite")
+			if (uw and uw:IsA("GuiObject") and uw.Visible) or (iw and iw:IsA("GuiObject") and iw.Visible) then
+				return true, false
+			end
+		end
+		return false, false
 	end
 
 	local function getLiveKickModifiers()
@@ -4462,20 +4494,26 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local chBtn = mobG:FindFirstChild("Charge")
 		if chBtn and chBtn ~= boundMobCharge then
 			boundMobCharge = chBtn
-			track(chBtn.MouseEnter:Connect(onManualKickPress))
-			track(chBtn.MouseButton1Down:Connect(onManualKickPress))
-			track(chBtn.InputBegan:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.Touch then
-					onManualKickPress()
-				end
-			end))
-			track(chBtn.MouseLeave:Connect(onManualKickRelease))
-			track(chBtn.MouseButton1Up:Connect(onManualKickRelease))
-			track(chBtn.InputEnded:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.Touch then
-					onManualKickRelease()
-				end
-			end))
+			pcall(function() track(chBtn.MouseEnter:Connect(onManualKickPress)) end)
+			pcall(function() track(chBtn.MouseLeave:Connect(onManualKickRelease)) end)
+			if chBtn:IsA("GuiButton") then
+				pcall(function() track(chBtn.MouseButton1Down:Connect(onManualKickPress)) end)
+				pcall(function() track(chBtn.MouseButton1Up:Connect(onManualKickRelease)) end)
+			end
+			pcall(function()
+				track(chBtn.InputBegan:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.Touch then
+						onManualKickPress()
+					end
+				end))
+			end)
+			pcall(function()
+				track(chBtn.InputEnded:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.Touch then
+						onManualKickRelease()
+					end
+				end))
+			end)
 		end
 		local tkBtn = mobG:FindFirstChild("Tackle")
 		if tkBtn and tkBtn ~= boundMobTackle then
@@ -4485,13 +4523,17 @@ hCredits:AddCredit("3qr311", "Scripter")
 					triggerManualReach("Tackle", 0)
 				end
 			end
-			track(tkBtn.MouseEnter:Connect(onMobTackle))
-			track(tkBtn.MouseButton1Down:Connect(onMobTackle))
-			track(tkBtn.InputBegan:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.Touch then
-					onMobTackle()
-				end
-			end))
+			pcall(function() track(tkBtn.MouseEnter:Connect(onMobTackle)) end)
+			if tkBtn:IsA("GuiButton") then
+				pcall(function() track(tkBtn.MouseButton1Down:Connect(onMobTackle)) end)
+			end
+			pcall(function()
+				track(tkBtn.InputBegan:Connect(function(inp)
+					if inp.UserInputType == Enum.UserInputType.Touch then
+						onMobTackle()
+					end
+				end))
+			end)
 		end
 	end
 	task.spawn(bindMobileTouchButtons)
@@ -4591,10 +4633,15 @@ hCredits:AddCredit("3qr311", "Scripter")
 
 	track(RunService.RenderStepped:Connect(function()
 		updateRangeRings()
-		if kickCharging then
-			local curP = getLiveChargePower()
+		local curP = 0
+		local chargeVis, shootAmtVis = false, false
+		if S.lmbAutoAim or kickCharging then
+			curP = getLiveChargePower()
+			chargeVis, shootAmtVis = isGameChargeVisible()
+		end
+		if kickCharging or chargeVis then
 			if curP > peakChargePower then peakChargePower = curP end
-			if S.lmbAutoAim and (peakChargePower > 0.3 or S.powerLock or (S.manShoot and S.manFullPower)) then
+			if S.lmbAutoAim and (shootAmtVis or curP > 0.25 or peakChargePower > 0.25 or S.powerLock or (S.manShoot and S.manFullPower)) then
 				snapTouchAutoAim()
 			end
 		elseif S.lmbAutoAim and os.clock() < touchAimUntil then
