@@ -3087,10 +3087,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 		local hrp = getHRP()
 		local charCharge = hrp and hrp:FindFirstChild("Charge")
-		local charFill = charCharge and charCharge:FindFirstChild("Fill")
-		if charFill and charFill:IsA("GuiObject") then
-			local sc = math.max(charFill.Size.X.Scale, charFill.Size.Y.Scale)
-			if sc > best then best = clamp(sc, 0, 1) end
+		if charCharge and ((charCharge:IsA("BillboardGui") and charCharge.Enabled) or (charCharge:IsA("GuiObject") and charCharge.Visible)) then
+			local charFill = charCharge:FindFirstChild("Fill")
+			if charFill and charFill:IsA("GuiObject") and charFill.Size.X.Scale > best then
+				best = clamp(charFill.Size.X.Scale, 0, 1)
+			end
 		end
 		return math.floor(best * 100 + 0.0001) / 100
 	end
