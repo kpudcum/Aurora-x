@@ -4373,6 +4373,71 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local manTapTok = 0
 	local lastKickPressAt = 0
 	local lastKickReleaseAt = 0
+	local touchAimTok = 0
+	local lastTouchAimAt = 0
+
+	local function triggerTouchAutoAim(pwrHint)
+		if not (alive and S.lmbAutoAim and canAct()) then return end
+		local now = os.clock()
+		if (now - lastTouchAimAt) < 0.12 then return end
+		lastTouchAimAt = now
+		touchAimTok = touchAimTok + 1
+		local myTok = touchAimTok
+
+		local pwr = tonumber(pwrHint) or 0
+		if S.manShoot and S.manFullPower then
+			pwr = 1
+		elseif S.powerLock then
+			pwr = getEffectivePower("Shoot")
+		elseif pwr <= 0.3 then
+			pwr = math.max(getLiveChargePower(), peakChargePower, 0.35)
+		end
+		pwr = math.floor(clamp(pwr, 0.35, 1) * 100 + 0.0001) / 100
+
+		local function getShootRange()
+			local r = 12
+			if S.reachOn and S.reach > r then r = S.reach end
+			if S.manShoot and S.manShootRange > r then r = S.manShootRange end
+			return r
+		end
+
+		local confirmed = false
+		local busy = false
+		local nextTry = 0
+
+		local function tryAimKick()
+			if confirmed or busy then return end
+			local ball, hrp = getBall(), getHRP()
+			if not (ball and hrp and not ball.Anchored) then return end
+			if not inRange(hrp, ball, getShootRange()) then return end
+			local aimPt = getAimPoint() or cachedAimPt
+			if not aimPt then return end
+			cachedAimPt = aimPt
+			busy = true
+			kickBall("Shoot", pwr, {
+				ball = ball,
+				dir = aimPt - ball.Position,
+				autoAim = true,
+				ignoreCooldown = true,
+				onResult = function(ok)
+					busy = false
+					if ok then confirmed = true else nextTry = os.clock() + 0.06 end
+				end,
+			})
+		end
+
+		-- Ilk vurus aninda (0ms, oyunun Touch.Detect task.wait()'inden once!)
+		tryAimKick()
+		task.spawn(function()
+			local t0 = os.clock()
+			while alive and myTok == touchAimTok and not confirmed and (os.clock() - t0) < 0.45 do
+				if not busy and os.clock() >= nextTry then
+					tryAimKick()
+				end
+				RunService.RenderStepped:Wait()
+			end
+		end)
+	end
 
 	local function onManualKickPress()
 		if not alive or not canAct() then return end
@@ -4445,18 +4510,18 @@ hCredits:AddCredit("3qr311", "Scripter")
 			return
 		end
 		local hasManual = S.manShoot or S.manDribble or S.manTackle or S.manSave
-		if not hasManual and boundsHookSeen then return end
-		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not canAct() then return end
 		local capturedPower = (not hasManual and S.powerLock) and getEffectivePower("Shoot") or peakNow
 		if not hasManual and S.lmbAutoAim then
 			if capturedPower > 0.3 then
-				runReachWindow(0.55, "Shoot", math.max(capturedPower, 0.35))
-			elseif S.reachOn or S.powerLock then
+				triggerTouchAutoAim(capturedPower)
+			elseif (S.reachOn or S.powerLock) and not boundsHookSeen then
 				runReachWindow(0.55, nil, capturedPower)
 			end
 			return
 		end
+		if not hasManual and boundsHookSeen then return end
+		if not hasManual and not (S.reachOn or S.lmbAutoAim or S.powerLock) then return end
 		if not gameTouchMod then
 			if hasManual then
 				triggerManualReach(nil, capturedPower)
@@ -4634,11 +4699,47 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end)
 
+	local boundChargeAmt = nil
+	local prevChargeAmtVis = false
+	local function bindChargeAmountWatcher()
+		local pg = LP:FindFirstChild("PlayerGui")
+		local mainG = pg and pg:FindFirstChild("Main")
+		local gameG = mainG and mainG:FindFirstChild("Game")
+		local chG = gameG and gameG:FindFirstChild("Charge")
+		local amt = chG and chG:FindFirstChild("Amount")
+		if amt and amt:IsA("GuiObject") and amt ~= boundChargeAmt then
+			boundChargeAmt = amt
+			prevChargeAmtVis = amt.Visible
+			track(amt:GetPropertyChangedSignal("Visible"):Connect(function()
+				if not alive then return end
+				local vis = amt.Visible
+				if vis and not prevChargeAmtVis and S.lmbAutoAim then
+					local num = tonumber(amt.Text)
+					local pwr = num and (num / 100) or math.max(getLiveChargePower(), peakChargePower)
+					triggerTouchAutoAim(pwr)
+				end
+				prevChargeAmtVis = vis
+			end))
+		end
+	end
+
 	track(RunService.RenderStepped:Connect(function()
 		updateRangeRings()
 		if kickCharging then
 			local curP = getLiveChargePower()
 			if curP > peakChargePower then peakChargePower = curP end
+		end
+		if S.lmbAutoAim then
+			if not boundChargeAmt or not boundChargeAmt.Parent then
+				bindChargeAmountWatcher()
+			elseif boundChargeAmt.Visible and not prevChargeAmtVis then
+				prevChargeAmtVis = true
+				local num = tonumber(boundChargeAmt.Text)
+				local pwr = num and (num / 100) or math.max(getLiveChargePower(), peakChargePower)
+				triggerTouchAutoAim(pwr)
+			elseif not boundChargeAmt.Visible and prevChargeAmtVis then
+				prevChargeAmtVis = false
+			end
 		end
 	end))
 
