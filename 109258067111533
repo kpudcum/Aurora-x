@@ -2963,17 +2963,25 @@ hCredits:AddCredit("3qr311", "Scripter")
 		return getGoalPoint(side, S.aim), side
 	end
 
-	local function getEffectivePower(action, ball)
-		local p = clamp(S.power or 1, 0.05, 1)
-		if S.smartPower and (action == nil or action == "Shoot") then
+	local function applySmartPowerCap(pwr, ball)
+		local p = clamp(pwr or 0.35, 0.05, 1)
+		if S.smartPower then
 			local b = ball or getBall()
-			local aimPt = getAimPoint()
+			local aimPt = getAimPoint() or cachedAimPt
 			if b and aimPt then
 				local goalDist = (Vector3.new(b.Position.X, 0, b.Position.Z) - Vector3.new(aimPt.X, 0, aimPt.Z)).Magnitude
 				if goalDist <= 14 then p = math.min(p, 0.45)
 				elseif goalDist <= 28 then p = math.min(p, 0.65)
 				elseif goalDist <= 45 then p = math.min(p, 0.85) end
 			end
+		end
+		return math.floor(p * 100 + 0.0001) / 100
+	end
+
+	local function getEffectivePower(action, ball)
+		local p = clamp(S.power or 1, 0.05, 1)
+		if action == nil or action == "Shoot" then
+			return applySmartPowerCap(p, ball)
 		end
 		return math.floor(p * 100 + 0.0001) / 100
 	end
@@ -3068,6 +3076,11 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local mainGui = pg and pg:FindFirstChild("Main")
 		local gameGui = mainGui and mainGui:FindFirstChild("Game")
 		local charge = gameGui and gameGui:FindFirstChild("Charge")
+		local amt = charge and charge:FindFirstChild("Amount")
+		if amt and amt:IsA("TextLabel") and amt.Visible then
+			local n = tonumber(amt.Text)
+			if n and (n / 100) > best then best = clamp(n / 100, 0, 1) end
+		end
 		local bar = charge and charge:FindFirstChild("Bar")
 		if bar and bar:IsA("GuiObject") and bar.Size.X.Scale > best then
 			best = clamp(bar.Size.X.Scale, 0, 1)
@@ -3242,6 +3255,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local lastDetectAt = 0
 	local kickCharging = false
 	local peakChargePower = 0
+	local lastReleasedPower = 0
+	local lastReleasedAt = 0
 	local touchAimUntil = 0
 	local function runReachWindow(duration, action, fixedPower)
 		reachToken = reachToken + 1
@@ -3285,7 +3300,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 			if aimed then hrp.CFrame = useCF end
 			local moveVec = aimed and dir or (hum and hum.MoveDirection or Vector3.zero)
 			local pwr = S.powerLock and getEffectivePower(act, ball) or livePwr
-			if act == "Shoot" and pwr <= 0.3 then pwr = 0.35 end
+			if act == "Shoot" then
+				pwr = applySmartPowerCap(pwr, ball)
+				if pwr <= 0.3 then pwr = 0.35 end
+			end
 			local payload = buildPayload(ball, act, pwr, useCF, dir, moveVec)
 			local touch = getTouchRemote()
 			if not touch then return end
@@ -3490,7 +3508,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if rawDir and rawDir.Magnitude >= 0.05 then
 			aimLocked = true
 		elseif action == "Shoot" and (opts.autoAim ~= false) and S.autoAim then
-			local aimPt = cachedAimPt or getAimPoint()
+			local aimPt = getAimPoint() or cachedAimPt
 			if aimPt then rawDir = aimPt - ball.Position aimLocked = true end
 		end
 		local dir = flatUnit(rawDir, hrp.CFrame.LookVector)
@@ -4101,7 +4119,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local function getAutoShootPower(ball)
 		local live = math.max(getLiveChargePower(), peakChargePower or 0)
 		if live > 0.3 then
-			return math.floor(clamp(live, 0.05, 1) * 100 + 0.0001) / 100
+			return applySmartPowerCap(live, ball)
 		end
 		return getEffectivePower("Shoot", ball)
 	end
@@ -4187,7 +4205,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 					local st = autoState.shoot
 					if canSendAuto(st, now) then
 						st.busy = now
-						local aimPt = cachedAimPt or getAimPoint()
+						local aimPt = getAimPoint() or cachedAimPt
 						local shootDir = aimPt and (aimPt - ball.Position) or nil
 						local pwr = getAutoShootPower(ball)
 						kickBall("Shoot", pwr, {
@@ -4346,9 +4364,18 @@ hCredits:AddCredit("3qr311", "Scripter")
 									end,
 								})
 							elseif chosen == "Shoot" then
-								local pwr = S.manFullPower and 1 or (S.powerLock and getEffectivePower("Shoot", ball) or ((pwrSnap > 0.05) and pwrSnap or getEffectivePower("Shoot", ball)))
+								local recentRel = (os.clock() - lastReleasedAt) < 0.6 and lastReleasedPower or 0
+								local realCharge = math.max(pwrSnap or 0, recentRel, getLiveChargePower())
+								local pwr
+								if S.manFullPower then
+									pwr = 1
+								elseif S.powerLock then
+									pwr = getEffectivePower("Shoot", ball)
+								else
+									pwr = (realCharge > 0.3) and applySmartPowerCap(realCharge, ball) or 0.35
+								end
 								local useAim = S.lmbAutoAim or S.autoAim
-								local aimPt = useAim and (cachedAimPt or getAimPoint()) or nil
+								local aimPt = useAim and (getAimPoint() or cachedAimPt) or nil
 								local shootDir = aimPt and (aimPt - ball.Position) or nil
 								kickBall("Shoot", pwr, {
 									ball = ball,
@@ -4377,7 +4404,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local lastTouchAimAt = 0
 
 	local function triggerTouchAutoAim(pwrHint)
-		if not (alive and S.lmbAutoAim and canAct()) then return end
+		if not (alive and (S.lmbAutoAim or S.autoAim) and canAct()) then return end
 		local now = os.clock()
 		if (now - lastTouchAimAt) < 0.12 then return end
 		lastTouchAimAt = now
@@ -4389,8 +4416,12 @@ hCredits:AddCredit("3qr311", "Scripter")
 			pwr = 1
 		elseif S.powerLock then
 			pwr = getEffectivePower("Shoot")
-		elseif pwr <= 0.3 then
-			pwr = math.max(getLiveChargePower(), peakChargePower, 0.35)
+		else
+			if pwr <= 0.3 then
+				local recentRel = (os.clock() - lastReleasedAt) < 0.6 and lastReleasedPower or 0
+				pwr = math.max(getLiveChargePower(), peakChargePower, recentRel, 0.35)
+			end
+			pwr = applySmartPowerCap(pwr)
 		end
 		pwr = math.floor(clamp(pwr, 0.35, 1) * 100 + 0.0001) / 100
 
@@ -4503,6 +4534,10 @@ hCredits:AddCredit("3qr311", "Scripter")
 		manDribHeld = false
 		local liveNow = getLiveChargePower()
 		local peakNow = math.max(liveNow, peakChargePower)
+		if peakNow > 0.05 then
+			lastReleasedPower = peakNow
+			lastReleasedAt = now
+		end
 		kickCharging = false
 		peakChargePower = 0
 		if S.manDribble and not S.manShoot and not S.manTackle and not S.manSave and (now - lastPressDribAt) < 0.25 then
@@ -4713,7 +4748,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			track(amt:GetPropertyChangedSignal("Visible"):Connect(function()
 				if not alive then return end
 				local vis = amt.Visible
-				if vis and not prevChargeAmtVis and S.lmbAutoAim then
+				if vis and not prevChargeAmtVis and (S.lmbAutoAim or S.autoAim) then
 					local num = tonumber(amt.Text)
 					local pwr = num and (num / 100) or math.max(getLiveChargePower(), peakChargePower)
 					triggerTouchAutoAim(pwr)
@@ -4729,7 +4764,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			local curP = getLiveChargePower()
 			if curP > peakChargePower then peakChargePower = curP end
 		end
-		if S.lmbAutoAim then
+		if S.lmbAutoAim or S.autoAim then
 			if not boundChargeAmt or not boundChargeAmt.Parent then
 				bindChargeAmountWatcher()
 			elseif boundChargeAmt.Visible and not prevChargeAmtVis then
