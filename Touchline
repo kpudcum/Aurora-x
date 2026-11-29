@@ -1,9 +1,9 @@
 --[[
   AURORA X - ULTIMATE INTEGRATED SCRIPT (Mobile Optimized Edition)
-  - Mobil cihazlar icin ekran olceklendirmesi ve baslangic boyutu optimize edildi.
+  - Screen scaling and start size optimized for mobile devices.
 ]]
 
-print("[Aurora] script basladi")
+print("[Aurora] script started")
 
 local __ok, __err = xpcall(function()
 
@@ -17,7 +17,7 @@ local Stats = game:GetService("Stats")
 local lp = Players.LocalPlayer
 local Aurora = {}
 
------------------------------------------------------------------- TEMA & RENKLER
+------------------------------------------------------------------ THEME & COLORS
 local DEFAULT_T = {
 	bg0 = Color3.fromRGB(20, 22, 33),
 	bg1 = Color3.fromRGB(9, 10, 15),
@@ -104,87 +104,21 @@ function Aurora:ResetTheme()
 	Aurora:SetAccent(ACCENTS.Violet, true)
 end
 
------------------------------------------------------------------- DIL / LANGUAGE
--- Turkce -> Ingilizce sozlugu. Zaten Ingilizce olan metinler sozlukte yoksa oldugu gibi kalir.
-local TR_EN = {
-	["EMEGI GECENLER"] = "CREDITS",
-	["Server Hop (rastgele)"] = "Server Hop (random)",
-	["Server Hop (en bos sunucu)"] = "Server Hop (emptiest server)",
-	["Apply Preset Time (gece/gunduz)"] = "Apply Preset Time (day/night)",
-	["Sky Time (saat)"] = "Sky Time (hour)",
-	["Menu Scale (Boyut)"] = "Menu Scale (Size)",
-	["Go Back (onceki konum)"] = "Go Back (previous location)",
-	["Theme Pack (renk + arka plan)"] = "Theme Pack (color + background)",
-	["PC: Ctrl basili tut + tikla. Mobil: ekrana dokun."] = "PC: hold Ctrl + click. Mobile: tap the screen.",
-	["Dokun: Toggle'da ac/kapat, Hold'da basili tut. Surukleyerek tasi."] = "Tap: toggles on/off in Toggle mode, hold in Hold mode. Drag to move.",
-	["Emegi gecen"] = "Contributor",
-	["Language"] = "Language",
-	["Dil"] = "Language",
-	["Arayuz dili"] = "Interface language",
-	["Etiket ve baslik metinlerini aninda Turkce / Ingilizce arasinda degistirir."] = "Instantly switches labels and titles between Turkish and English.",
-	["Davet linki kopyalandi."] = "Invite link copied.",
-	["Aktif: AFK atilmayacaksin"] = "Active: you will not be kicked for AFK",
-	["Gokyuzu sifirlandi"] = "Sky reset",
-	["Sifirlandi"] = "Reset",
-	["Tum tema renkleri ve arka planlar varsayilan ayarlara donduruldu."] = "All theme colors and backgrounds were restored to defaults.",
-	["Dosya sistemi yok: kayitlar sadece bu oturumda kalir."] = "No file system: saves last only for this session.",
-	["Config yuklendi"] = "Config loaded",
-	["Config silindi"] = "Config deleted",
-	["Config guncellendi"] = "Config updated",
-	["Emin misin?"] = "Are you sure?",
-	[" - tekrar basarak onayla"] = " - press again to confirm",
-	["Once listeden bir config sec"] = "Select a config from the list first",
-	["Config kaydedildi"] = "Config saved",
-	["Kayitli config yok."] = "No saved config.",
-	["Acilista sorma kapatildi. Settings > Config'ten tekrar acabilirsin."] = "Ask-on-open is off. You can turn it on again in Settings > Config.",
-	["Ayni sunucuya yeniden baglaniliyor..."] = "Reconnecting to the same server...",
-	["Rejoin basarisiz"] = "Rejoin failed",
-	["Sunucu listesi alinamadi, rastgele sunucuya geciliyor"] = "Could not get server list, hopping to a random server",
-	["Server hop basarisiz"] = "Server hop failed",
-	["Karakter bulunamadi"] = "Character not found",
-	["Oyuncu bulunamadi veya karakteri yok"] = "Player not found or has no character",
-	["Once listeden bir oyuncuya dokun"] = "Tap a player in the list first",
-	["Yakinda oyuncu yok"] = "No player nearby",
-	["Oyuncu yok"] = "No players",
-	["Once listeden bir oyuncu sec"] = "Select a player from the list first",
-	["3 sayi gir: x y z"] = "Enter 3 numbers: x y z",
-	["Koordinata isinlandin"] = "Teleported to coordinates",
-	["Onceki konum yok"] = "No previous location",
-	["Geri donuldu"] = "Went back",
-	["Spawn noktasi bulunamadi"] = "Spawn point not found",
-	["Spawn noktasina isinlandin"] = "Teleported to spawn",
-	["Sunucuya geciliyor ("] = "Joining server (",
-	[" oyuncu)"] = " players)",
-	["Kaydedildi: "] = "Saved: ",
-	["Kopyalandi: "] = "Copied: ",
-	["Konum: "] = "Location: ",
-	["Gokyuzu: "] = "Sky: ",
-	[" ayar uygulandi"] = " settings applied",
-	[" ayar, "] = " settings, ",
-	[" acik ozellik"] = " features on",
-	["Henuz kayitli config yok. Ozellikleri ac (ornek: ESP), isim yaz ve 'Save Current UI'a bas."] = "No saved config yet. Turn on some features (e.g. ESP), type a name and press 'Save Current UI'.",
-	["KAYITLI CONFIG BULUNDU"] = "SAVED CONFIG FOUND",
-	["Bu config'i simdi yuklemek istiyor musunuz?"] = "Do you want to load this config now?",
-	["EVET, YUKLE"] = "YES, LOAD",
-	["HAYIR"] = "NO",
-	["Bir daha sorma"] = "Don't ask again",
-}
-
-
--- Dil sabit Ingilizce: key Turkce ise TR_EN'den cevirir, zaten Ingilizce ise oldugu gibi kalir.
-local Lang = "en" -- ESP envanter metinleri gibi birkac yer bu degere bakiyor, sabit "en" kalmali
+------------------------------------------------------------------ LANGUAGE
+-- UI text is English only. T_ is kept as a pass-through so existing calls keep working.
+local Lang = "en" -- a few places (e.g. ESP inventory text) read this value, it must stay "en"
 local function T_(key)
-	return TR_EN[key] or key
+	return key
 end
 
 local function upperL(str)
 	return string.upper(str)
 end
 
--- Eskiden dil degisince etiketleri guncellemek icin kullanilirdi; dil artik sabit oldugundan no-op.
+-- Used to refresh labels when the language changed; the language is fixed now, so this is a no-op.
 local function regT(obj, key, xform) end
 
------------------------------------------------------------------- YARDIMCILAR
+------------------------------------------------------------------ HELPERS
 local function tween(o, t, p, style, dir)
 	local tw = TweenService:Create(o, TweenInfo.new(t, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out), p)
 	tw:Play()
@@ -260,17 +194,17 @@ local function getParent()
 end
 local host = getParent()
 local oldGui = host:FindFirstChild("AuroraX")
-if oldGui then warn("[Aurora] eski pencere kapatildi (script ikinci kez calistirildi)") oldGui:Destroy() end
+if oldGui then warn("[Aurora] old window closed (script was run a second time)") oldGui:Destroy() end
 
 local gui = new("ScreenGui", { Name = "AuroraX", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100, IgnoreGuiInset = true })
 gui.Parent = host
 
 local conns = {}
 gui.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() end end)
--- panic icin oyunun orijinal degerleri
+-- the game's original values (used by panic)
 Aurora.Orig = { Gravity = workspace.Gravity, FOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70 }
 
------------------------------------------------------------------- BILDIRIMLER
+------------------------------------------------------------------ NOTIFICATIONS
 local notifHolder = new("Frame", { Size = UDim2.new(0, 300, 1, -28), Position = UDim2.new(1, -316, 0, 14), BackgroundTransparency = 1 }, {
 	new("UIListLayout", { Padding = UDim.new(0, 10), VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder }),
 })
@@ -308,7 +242,7 @@ function Aurora:Notify(title, body, duration, kind)
 	bar.Parent = track
 	track.Parent = card
 
-	-- rainbow aciksa bildirim rengi (cerceve, ikon, sure cubugu) de gokkusagi renginde akar; kapaliysa turune gore sabit renk
+	-- if rainbow is on, the notification color (frame, icon, timer bar) also cycles through rainbow colors; otherwise a fixed color by type
 	local function paint(a)
 		local c = (isRainbowAccent or not col) and a or col
 		edge.Color = c; ic.BackgroundColor3 = c; bar.BackgroundColor3 = c
@@ -332,11 +266,11 @@ function Aurora:Notify(title, body, duration, kind)
 	end)
 end
 
------------------------------------------------------------------- KONTROL KAYIT DEFTERI (config kaydet/yukle icin)
+------------------------------------------------------------------ CONTROL REGISTRY (for config save/load)
 local CTL = { list = {}, map = {} }
 local function regCtl(sid, lbl, kind, get, set)
 	local k0 = sid .. "/" .. tostring(lbl)
-	-- tema kontrolleri ayri yakalanir, config bolumunun kendisi kaydedilmez
+	-- theme controls are captured separately, the config section itself is not saved
 	if sid == "Settings/Config" or sid == "Settings/Theme Packs & Backgrounds" or sid == "Settings/Theme Backgrounds"
 		or k0 == "Settings/Appearance & Scale/Theme" or k0 == "Settings/Appearance & Scale/Custom accent" then
 		return
@@ -351,7 +285,7 @@ local function regCtl(sid, lbl, kind, get, set)
 	table.insert(CTL.list, e)
 end
 
------------------------------------------------------------------- PENCERE & UI MIMARISI
+------------------------------------------------------------------ WINDOW & UI ARCHITECTURE
 function Aurora:CreateWindow(titleText, subtitle)
 	local Window = {}
 	local tabs, tabBtns, rows = {}, {}, {}
@@ -360,7 +294,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 	local holder = new("Frame", { Name = "Holder", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Visible = false })
 	
-	-- MOBIL ICIN DUZENLENDI: Telefon ekranlarinda devasa durmamasi icin otomatik kucultme orani eklendi
+	-- MOBILE ADJUSTED: automatic downscale so the menu does not look huge on phone screens
 	local isMobile = UIS.TouchEnabled and not UIS.MouseEnabled
 	local initialScale = isMobile and 0.65 or 0.85
 	local customScale = nil
@@ -377,8 +311,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 		return math.max(0.4, math.min(3, s))
 	end
 
-	-- slider surukleme sirasinda her harekette tum arayuzu yeniden olceklemek takiliyordu (ve slider'in kendisi de oynuyordu):
-	-- deger kisa bir duraklamadan sonra tek seferde, yumusak bir gecisle uygulanir
+	-- rescaling the whole UI on every slider drag step caused lag (and the slider itself jittered):
+	-- the value is applied once after a short pause, with a smooth transition
 	local scaleTok = 0
 	local function targetScale()
 		return customScale or fitScale()
@@ -449,7 +383,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end))
 
-	------------------------------------------------ UST CUBUK
+	------------------------------------------------ TOP BAR
 	local top = new("Frame", { Size = UDim2.new(1, 0, 0, TOP), BackgroundTransparency = 1, ZIndex = 2 })
 	top.Parent = win
 	local topDivider = new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 })
@@ -498,14 +432,14 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local closeB = topBtn("X", -46, T.err)
 	local minB = topBtn("-", -82, T.row2)
 
-	------------------------------------------------ YAN MENU
+	------------------------------------------------ SIDE MENU
 	local side = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 })
 	side.Parent = win
 	local sideDivider = new("Frame", { Size = UDim2.new(0, 1, 1, -TOP - STATUS), Position = UDim2.fromOffset(SIDE, TOP), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 2 })
 	sideDivider.Parent = win
 	onThemeChange(function(k, c) if k == "line" then sideDivider.BackgroundColor3 = c end end)
 
-	-- sekme sayisi artinca profil kartinin altina girmesin: kaydirilabilir liste, profil kartindan once biter
+	-- so tabs never run under the profile card when there are many: scrollable list that ends before the profile card
 	local tabList = new("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -82), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true, ElasticBehavior = Enum.ElasticBehavior.Never }, { pad(12, 10, 12, 8), list(4) })
 	tabList.Parent = side
@@ -529,11 +463,11 @@ function Aurora:CreateWindow(titleText, subtitle)
 	badge.Parent = prof
 	prof.Parent = side
 
-	------------------------------------------------ SAYFALAR
+	------------------------------------------------ PAGES
 	local pagesHolder = new("Frame", { Size = UDim2.new(1, -SIDE - 1, 1, -TOP - STATUS), Position = UDim2.fromOffset(SIDE + 1, TOP), BackgroundTransparency = 1, ClipsDescendants = true, ZIndex = 2 })
 	pagesHolder.Parent = win
 
-	------------------------------------------------ DURUM CUBUGU
+	------------------------------------------------ STATUS BAR
 	local sb = new("Frame", { Size = UDim2.new(1, 0, 0, STATUS), Position = UDim2.new(0, 0, 1, -STATUS), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 3 })
 	local sbDivider = new("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 })
 	sbDivider.Parent = sb
@@ -571,7 +505,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end))
 	end
 
-	------------------------------------------------ SURUKLEME
+	------------------------------------------------ DRAGGING
 	do
 		local dragging, startPos, startIn
 		top.InputBegan:Connect(function(i)
@@ -588,7 +522,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end
 
-	------------------------------------------------ AC / KAPA & MOBIL LAUNCHER
+	------------------------------------------------ OPEN / CLOSE & MOBILE LAUNCHER
 	local lBase = math.min(2, math.max(1, fitScale()))
 	local launcher = new("TextButton", { Name = "Launcher", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 20, 1, -20), Size = UDim2.fromOffset(56, 56), BackgroundColor3 = T.bg0, BorderSizePixel = 0, Visible = true, ZIndex = 20 }, { corner(18) })
 	onThemeChange(function(k, c) if k == "bg0" then launcher.BackgroundColor3 = c end end)
@@ -605,7 +539,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	launcher.MouseEnter:Connect(function() tween(lScale, 0.15, { Scale = lBase * 1.1 }) end)
 	launcher.MouseLeave:Connect(function() tween(lScale, 0.15, { Scale = lBase }) end)
 
-	-- kutuyu basili tutup surukle (mouse ve dokunmatik)
+	-- hold and drag the box (mouse and touch)
 	local lMoved = false
 	do
 		local ldrag, lstartIn, lstartPos = false, nil, nil
@@ -654,7 +588,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	end))
 	closeB.MouseButton1Click:Connect(function()
 		if Aurora.FCActive or os.clock() < (Aurora.NoClose or 0) then return end
-		warn("[Aurora] X butonuna basildi, pencere kapatiliyor")
+		warn("[Aurora] X button pressed, closing the window")
 		setOpen(false)
 		task.delay(0.3, function() gui:Destroy() end)
 	end)
@@ -670,19 +604,19 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end)
 	launcher.MouseButton1Click:Connect(function()
-		if lMoved then lMoved = false return end -- surukleme tiklama sayilmasin
+		if lMoved then lMoved = false return end -- a drag must not count as a click
 		setOpen(true)
 	end)
 
-	------------------------------------------------ ARAMA
+	------------------------------------------------ SEARCH
 	local searchToken = 0
 	search:GetPropertyChangedSignal("Text"):Connect(function()
-		-- cok uzun yazi kutudan tasmasin / fps dusurmesin: 32 karakterle sinirla
+		-- keep long text from overflowing the box / hurting fps: limit to 32 characters
 		if #search.Text > 32 then
 			search.Text = string.sub(search.Text, 1, 32)
 			return
 		end
-		-- her tusta tum satirlari taramak yerine kisa bir bekleme (debounce) ile bir kez filtrele
+		-- instead of scanning every row on each keystroke, filter once after a short debounce
 		searchToken = searchToken + 1
 		local my = searchToken
 		task.delay(0.12, function()
@@ -696,7 +630,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end)
 
-	------------------------------------------------ SEKMELER
+	------------------------------------------------ TABS
 	local current, firstName
 	local function selectTab(name)
 		current = name
@@ -729,8 +663,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end
 	end)
 
-	-- Sekme simgeleri: emoji/font yok, tamamen Frame ile cizilir ve tema/vurgu rengine uyar.
-	-- Sekme adina gore secilir (adi icinde anahtar kelime gecenler de eslesir).
+	-- Tab icons: no emoji/fonts, drawn entirely with Frames and follow the theme/accent color.
+	-- Chosen by tab name (names containing a keyword also match).
 	local ICON_KEYS = {
 		{ "home", "home" }, { "player", "player" }, { "server", "server" }, { "visual", "visuals" }, { "esp", "esp" },
 		{ "aim", "aimbot" }, { "shoot", "aimbot" }, { "hit", "hitbox" }, { "reach", "hitbox" }, { "auto", "hitbox" }, { "setting", "settings" }, { "config", "settings" }, { "teleport", "teleport" },
@@ -744,7 +678,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		return nil
 	end
 
-	-- 20x20 alana simge cizer, renk degistirme fonksiyonu dondurur
+	-- draws an icon in a 20x20 area and returns a color-change function
 	local function buildTabIcon(kind, parent)
 		local fills, strokes = {}, {}
 		local box = new("Frame", { Size = UDim2.fromOffset(20, 20), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1 })
@@ -755,13 +689,13 @@ function Aurora:CreateWindow(titleText, subtitle)
 				new("UICorner", { CornerRadius = UDim.new(0, r) }).Parent = f
 			end
 		end
-		local function rect(x, y, w, h, r, rot, alpha) -- dolu parca (alpha: yari saydam ikinci ton)
+		local function rect(x, y, w, h, r, rot, alpha) -- filled piece (alpha: semi-transparent second tone)
 			local f = new("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundColor3 = T.dim, BackgroundTransparency = alpha or 0, BorderSizePixel = 0, Rotation = rot or 0 })
 			round(f, r)
 			f.Parent = box
 			table.insert(fills, f)
 		end
-		local function ring(x, y, w, h, r, thick, alpha) -- cizgi (ici bos) parca
+		local function ring(x, y, w, h, r, thick, alpha) -- outline (hollow) piece
 			local f = new("Frame", { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, BorderSizePixel = 0 })
 			round(f, r)
 			local st = new("UIStroke", { Thickness = thick or 1.6, Color = T.dim, Transparency = alpha or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
@@ -839,7 +773,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		g.Parent = btn
 		local ikind = tabIconKind(name)
 		if ikind then
-			-- cizilmis simge: glyph etiketinin rengi (secili/degil/vurgu) simgeyi de boyar
+			-- drawn icon: the glyph label color (selected/unselected/accent) also tints the icon
 			local setIc = buildTabIcon(ikind, g)
 			setIc(g.TextColor3)
 			g:GetPropertyChangedSignal("TextColor3"):Connect(function() setIc(g.TextColor3) end)
@@ -884,12 +818,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 			arrow.Parent = head
 			head.Parent = card
 			local content = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 }, { pad(10, 0, 10, 10), list(6) })
-			-- icerik, yuksekligi canli olculen bir kirpici (wrap) icinde durur: satirlar sonradan uzasa/gec yerlesse bile kirpilmaz
+			-- content sits inside a clipper (wrap) whose height is measured live: rows are never cut off even if they grow or settle late
 			local wrap = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 1 })
 			content.Parent = wrap
 			wrap.Parent = card
 			card.Parent = scroll
-			-- kategori acma/kapama: her karede kirpici yuksekligi = ease * icerigin GERCEK yuksekligi (sabit bir olcuye bagli degil)
+			-- category open/close: every frame clipper height = ease * the content's REAL height (not tied to a fixed size)
 			local isOpen = not collapsed
 			local anim = 0
 			if collapsed then
@@ -916,7 +850,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local opening = isOpen
 				tween(arrow, 0.22, { Rotation = opening and 0 or -90 }, Enum.EasingStyle.Quad)
 				task.spawn(function()
-					-- AbsoluteSize ekran pikselidir; menu UIScale ile kucultuldugu icin yerel birime cevrilir (yoksa son satir kirpilir)
+					-- AbsoluteSize is in screen pixels; since the menu is shrunk by UIScale it is converted to local units (otherwise the last row gets cut)
 					local function lh(px) return px / math.max(uiscale.Scale, 0.05) end
 					local startH = lh(wrap.AbsoluteSize.Y)
 					wrap.AutomaticSize = Enum.AutomaticSize.None
@@ -924,7 +858,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 					if opening then
 						wrap.Size = UDim2.new(1, 0, 0, startH)
 						wrap.Visible = true
-						-- ilk yerlesim/cizim takilmasi animasyonun icine binmesin: bir kare bekle
+						-- so the first layout/render hitch does not overlap the animation: wait one frame
 						RunService.Heartbeat:Wait()
 					end
 					local dur = opening and 0.28 or 0.22
@@ -974,7 +908,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				}
 			end
 
-			-- Ozel icerik icin bos, otomatik boyutlanan kap (liste vb.)
+			-- Empty auto-sizing container for custom content (lists etc.)
 			function Section:AddContainer()
 				local r = row(0, "")
 				r.BackgroundTransparency = 1
@@ -984,7 +918,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				return r
 			end
 
-			-- Tiklayinca verilen metni panoya kopyalayan kart (Discord daveti vb.)
+			-- Card that copies the given text to the clipboard on click (Discord invite etc.)
 			function Section:AddCopyCard(title, sub, copyText)
 				local r = row(58, title .. " " .. sub)
 				r.ClipsDescendants = true
@@ -1029,7 +963,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end)
 			end
 
-			-- Emegi gecen kisi satiri (avatar rozeti + isim + etiket)
+			-- Credit row (avatar badge + name + tag)
 			function Section:AddCredit(name, role)
 				local r = row(52, name .. " " .. (role or ""))
 				hover(r)
@@ -1285,7 +1219,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local sw = new("Frame", { Size = UDim2.fromOffset(34, 20), Position = UDim2.new(1, -48, 0.5, -10), BackgroundColor3 = Color3.fromHSV(h, s, v), BorderSizePixel = 0 }, { corner(6), stroke(T.line, 1, 0.2) })
 				sw.Parent = head
 				local satG, valG
-				-- doygunluk / parlaklik cubuklari secili tona gore renklenir
+				-- saturation / brightness bars are tinted by the selected hue
 				local function tintBars()
 					if satG then satG.Color = ColorSequence.new(Color3.fromHSV(h, 0, 1), Color3.fromHSV(h, 1, 1)) end
 					if valG then valG.Color = ColorSequence.new(Color3.new(0, 0, 0), Color3.fromHSV(h, s, 1)) end
@@ -1604,7 +1538,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	return Window
 end
 
------------------------------------------------------------------- OYUNCU & VISUALS KONTROL ENFORCER
+------------------------------------------------------------------ PLAYER & VISUALS CONTROL ENFORCER
 local customWalkSpeed = 16
 local walkSpeedEnabled = false
 local customJumpPower = 50
@@ -1705,10 +1639,10 @@ local SkyAPI = (function()
 			fx = { rate = 40, c1 = C(255, 170, 40), c2 = C(255, 60, 10), size = 0.35, speed = 6, life = 6, acc = Vector3.new(1, 0, 0), light = 1, tr = 0.1, spread = 35, up = true } },
 	}
 
-	-- varsayilan mavi Roblox skybox'i hicbir gokyuzunde gorunmesin: tum renk atmosfer + bulut/nebula katmanlarindan gelir
+	-- the default blue Roblox skybox must not show in any sky: all color comes from the atmosphere + cloud/nebula layers
 	for _, pr in pairs(PRESETS) do pr.blank = true end
 
-	-- Her gokyuzu icin: bulut (Clouds), gokyuzu yildiz/nebula katmani (buyuk parcacik dokusu), gunes/ay boyutu
+	-- For each sky: clouds, sky star/nebula layer (large particle texture), sun/moon size
 	local DETAIL = {
 		Space = { cover = 0, den = 0, col = C(255, 255, 255), c1 = C(110, 60, 255), c2 = C(255, 70, 200), c3 = C(70, 50, 200), rate = 0.7, size = 380, tr = 0.86, light = 1, h = 650, moon = 28 },
 		Galaxy = { cover = 0, den = 0, col = C(255, 255, 255), c1 = C(255, 70, 200), c2 = C(80, 120, 255), c3 = C(170, 60, 255), rate = 0.9, size = 420, tr = 0.82, light = 1, h = 650, moon = 35 },
@@ -1792,7 +1726,7 @@ local SkyAPI = (function()
 		if nebPart then nebPart:Destroy() end
 		nebPart, nebLow, nebGlit = nil, nil, nil
 	end
-	-- emitter ancak dunyaya (kameraya) baglandiktan sonra parcacik uretir: on doldurma bu yuzden parent'tan SONRA yapilir
+	-- an emitter only produces particles after it is attached to the world (camera): so the pre-fill is done AFTER parenting
 	local function nebPrefill()
 		for _, p in ipairs({ nebPart, nebLow, nebGlit }) do
 			local em = p and p:FindFirstChildOfClass("ParticleEmitter")
@@ -1832,13 +1766,13 @@ local SkyAPI = (function()
 			em.Parent = part
 			return part
 		end
-		-- ust katman (tepe) + ufuk katmani: yakin ve belirgin renk, tum gokyuzunu boyar
+		-- top layer (zenith) + horizon layer: close, distinct colors that tint the whole sky
 		local top = layer("AuroraSkyNebula", 1300, 300, 3.2, 0.8, math.max(0.45, dt.tr - 0.3), dt.c1, dt.c2)
 		top:SetAttribute("h", 300)
 		top.Parent = workspace.CurrentCamera
 		local low = layer("AuroraSkyNebulaLow", 1500, 50, 4, 0.7, math.max(0.4, dt.tr - 0.38), dt.c2, dt.c1)
 		low.Parent = top
-		-- gece gokyuzlerinde: parlayan yildiz tozu katmani
+		-- for night skies: glowing stardust layer
 		local pp = PRESETS[SKY.Name]
 		local gl = nil
 		if pp and (SKY.over.stars or pp.stars or 0) > 0 then
@@ -1873,7 +1807,7 @@ local SkyAPI = (function()
 		if top.Parent then nebPrefill() else top:SetAttribute("need", true) end
 	end
 
-	-- kayan yildiz: kameranin etrafinda rastgele bir yonde, uzakta hizla gecen parlak bir iz
+	-- shooting star: a bright streak that races past far away in a random direction around the camera
 	local function shoot()
 		local cam = workspace.CurrentCamera
 		if not cam then return end
@@ -1990,14 +1924,14 @@ local SkyAPI = (function()
 		fxPart:SetAttribute("up", f.up and true or false)
 	end
 
-	------------------------------------------------ YAGMUR / FIRTINA: 3 katmanli dunya yagmuru + yere carpan damlalar + simsek + sesler + ekran efektleri
+	------------------------------------------------ RAIN / STORM: 3-layer world rain + drops hitting the ground + lightning + sounds + screen effects
 	local LITE = UIS.TouchEnabled and not UIS.MouseEnabled
 	local rain = { thT = 25, folder = nil, layers = {}, splash = nil, gui = nil, root = nil, flash = nil, streaks = {}, drops = {}, cfg = nil, covered = false, chk = 0, spawn = 0, boltT = 6, rb = 0, lean = 0, gy = nil, exp0 = nil }
 	local rainRP = RaycastParams.new()
 	rainRP.FilterType = Enum.RaycastFilterType.Exclude
 	rainRP.IgnoreWater = true
 
-	-- yagmur/gok gurultusu sesleri ve yagmur/sicrama dokulari dosya olarak yazilip executor'un getcustomasset'i ile yuklenir
+	-- rain/thunder sounds and rain/splash textures are written as files and loaded with the executor's getcustomasset
 	local AUDIO = {
 		rain = table.concat({
 			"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ISsCgCgAAMAYpRRTyjBGpaRUGsaklFRKJSWllFKpIKTWUggVlNRaCiWjlFJqsVVQUiktxkpCKiW1WAAA2IEDANiBhVBoyEoAIA8AACBGKcacc05KyZhzDkIopVTMOeegk1Iy5hyEEEopGXMOQgellM5BCCGElFLnIIQQSkkphBBCCCWlVFIIIZSQUiqplBBKSSmlFEIIpRQAAFTgAAAQYKPI5gQjQYWGrAQAUgEADI6jaZqmWZ5nmpZkeZ7neZ4nmqZmWZ7neZ7neabJ8zxP9ERRNE2T6HmeKHqeKJomV/U8URRF01RNrux5oimKqqq68DzPM0VXdm14nieapuvKNmRZFFUVG2zbNF3VtW0bqKos27JtA1eWXdm2bQEA4AkOAEAFNqyOcFI0FlhoyEoAIAMAADAEIcaYUowxhBhjSjHGlBIAADDgAAAQYEIZKDRkRQAQBQAAOOecc84555xzzjnnnHPOOeecc84xxhhjjDHGGGOMMcYYY4wxxhhjjDHGGGOMMcYYY4wJANiJcADYibAQCg1ZCQCEAwAACCEEKZVSSiklU0opKaWUUkopmVJKSSillFJKKRlzUEoppZRSSumYlBJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZRSSimllFJKKaWUUkoppZQCAEweHACgEmycYSXprHA0uNCQlQBAbgAAgBBzjkEIraXWSkmttdRaBx2DUlIqqZVWWmuppdA5KKGD0lpKLZXUUmsdhFBSSy2llFpLqbWUQuggpBBKSCmlllJprYWWSkoptdZSSq201koJJZQSQiillZRCSiWlVEoJoZQQSkollVRSKimlEkoJJYQUQiolpVJSSR2kVEJJqaRUSkkllJJCKSGVUkoqKYVUUikplVJCKSmlUEopJZVSQimplFJKKKmUUlJKpZRSUkkllVJCSqWUlEoppZRSUgqllFRSKSWFkkoqJZRSUkmllFJSKimVklIJoZRSSkihlJJSKaWklEoIpaRSSikppVJKSimUUkoooaSSSkmppJRSKqmUElIqKaWUUkqppFJKSaWkUEopAADowAEAIMCISgux04wrj8ARhQwTUAAAIAgAMBAhM4FAARQYyACAA4QEKQCgsMBQutAFIUSQLoIsHrhw4sYTN5zQoQ0AMBAhMwFCMURIyAaACYoK6QBgcYFRutAFIUSQLoIsHrhw4sYTN5zQoQUEAAAAAMAHAD4AABIMICAimrkMjQ2ODo8PkBCRERIAAEAAAQAAAAAAAAAABE9nZ1MAAABWAAAAAAAAH1XkpwIAAADN9yPeLKmhdXeBeH92e3x8jHd3eXWDe3p5dIZ1g3l6enaIg4F9fXmAd3iJenx9dnpzXrlUAy0BBsRmOQCnAeC5OqVz/8JwLLU4/HLL7uEd72zPV/KQu3fz4pMXNarM91Wef8xmU2VOSVjeX10/uPSz95BOXVqSTl0mCbwkif5G8z01SVttvv6mzU84sz4s3zd3ffYdf8tznUk7z+6BY/5+GjpYc1rW7/56vw8Gh13l0F/14Y89a83x/9e0f9flmXe2rtlRbobO4a1Zc5VxzR+Dx8Ypfgd1ff+RdW7BGAAAwKxXAgAA8CyWV3NfqM2zzTd/725Ptx4//fTUPb3TXl8Pr5Llx+VuLZafzWezadxGSokKvXLuYyW/oykaHU4RR44rA1cxcNyHs/LJz7/zP+H/n5/4d+c598bY4z6u7cFXG6J6diOMW92tObf699ddfTnv7v+5pycj5mn5Xn0ly031t3jMsPzro++ntZjD5fjNXRx3M5ovGlWv1pR4YsXcAgCAWjFEABBg9jM+WCyXf+FQ1/6/b2o6wZP+9fyS2c0MP77lx3qrbnkevP4RPoy5r9L/r+UsOuk900I+6e9l5+CleAqFn2+u/eff11utWv5URstoAgsKdHo7JKZ3aSVETFujOIVns8dpwty3skExUXQAXsE8AgCAUrH1LgAAeDqdevkLddf1K/9T/16s/PzG/Mqq6Tdv/G/r0VvqncO34uK+stNX3NNCN10tdZpXn+iXaOlqJc7pZIeI7kVJXc9lC+NX5rsTuRALpXVqykOfEDxpUhR33Yi2FY1WtZlClPK2A2G8MbskbQBayx6EAgCwKvZaHQkAeA7d01+IOqB5vizzxLc+nHtxP366r9GX4/3V9ajZbo//FqO7Z1QNXV9l0yPkA63TSY5lt9q6PVBJtyQ5x/65vOrg5WjgzevLUH19SFr80Wq9s+WVlpS2qvR2tx6euUcl2Y3ZpOLHjfnKjqlT9idnmISpmwBSw9arRXEArI61BgAAnlV3+RecPPrrtRk/rvv7",
@@ -2170,7 +2104,7 @@ local SkyAPI = (function()
 			part.Parent = folder
 			return part
 		end
-		-- yakin / orta / uzak: uc ayri katman derinlik hissi verir, yagmur golgesi gibi her yonde gorunur
+		-- near / mid / far: three separate layers give depth, visible in every direction like a rain shadow
 		local function layer(name, area, height, rate, life, spd, size, env, tr)
 			local part = mkPart(name, area, 1)
 			local em = Instance.new("ParticleEmitter")
@@ -2195,7 +2129,7 @@ local SkyAPI = (function()
 		layer("Mid", 110, 44, 720, 0.95, 92, 6.5, 1.5, 0.62)
 		layer("Far", 230, 58, 700, 1.4, 108, 11, 2.5, 0.74)
 
-		-- yere carpan damlalarin halka seklindeki sicramalari (zemine yatay yatar)
+		-- ring-shaped splashes of drops hitting the ground (lying flat on the floor)
 		local sp = mkPart("Splash", 70, 0.2)
 		local se = Instance.new("ParticleEmitter")
 		se.Texture = texP
@@ -2215,7 +2149,7 @@ local SkyAPI = (function()
 		se.Parent = sp
 		rain.splash = { part = sp, em = se }
 
-		-- ekran katmani: seyrek yagmur cizgileri + lens damlalari + simsek patlamasi
+		-- screen layer: sparse rain streaks + lens drops + lightning flash
 		local sg = Instance.new("ScreenGui")
 		sg.Name = "AuroraRain"
 		sg.ResetOnSpawn = false
@@ -2292,7 +2226,7 @@ local SkyAPI = (function()
 		end)
 	end
 
-	-- gokyuzunde dallanip budaklanan gercek simsek: kameranin etrafinda uzak bir noktaya, titreyerek soner
+	-- real branching lightning in the sky: strikes a far point around the camera and fades out flickering
 	local function rainBolt()
 		local cam = workspace.CurrentCamera
 		if not cam then return 700 end
@@ -2354,7 +2288,7 @@ local SkyAPI = (function()
 		if rain.splash then
 			if rain.gy then rain.splash.part.CFrame = CFrame.new(cp.X, rain.gy + 0.15, cp.Z) end
 		end
-		-- ust/alt kontrolu: tavan varsa yagmur kapanir, zemin yuksekligi sicramalar icin bulunur
+		-- above/below check: rain turns off if there is a ceiling, ground height is found for the splashes
 		rain.chk = rain.chk - dt
 		if rain.chk <= 0 then
 			rain.chk = 0.3
@@ -2410,7 +2344,7 @@ local SkyAPI = (function()
 			if s.x > vp.X + 60 then s.x = -40 end
 			s.f.Position = UDim2.fromOffset(s.x, s.y)
 		end
-		-- lens damlalari: belirir, yavasca kayar, solar
+		-- lens drops: appear, slowly slide, fade
 		rain.spawn = rain.spawn - dt
 		if rain.spawn <= 0 then
 			rain.spawn = (0.35 / math.max(0.2, cfg.amount * SKY.Density)) * (0.6 + math.random() * 0.8)
@@ -2482,7 +2416,7 @@ local SkyAPI = (function()
 		nebBuild(DETAIL[name])
 	end
 
-	-- oyun ayarlari ezmesin diye ayarlari yarim saniyede bir tekrar uygula; parcaciklar kamerayi takip eder
+	-- re-apply the settings every half second so the game cannot override them; particles follow the camera
 	table.insert(conns, RunService.Heartbeat:Connect(function(dt)
 		if not SKY.Cur then return end
 		acc = acc + dt
@@ -2490,9 +2424,9 @@ local SkyAPI = (function()
 		if acc >= 0.5 then
 			acc = 0
 			pcall(applyLight, SKY.Cur)
-			-- oyun kendi Sky/Atmosphere'ini geri koyduysa tekrar gizle (kendi gokyuzumuzun ustune binmesin)
+			-- if the game put its own Sky/Atmosphere back, hide it again (so it does not cover our sky)
 			pcall(hideForeign)
-			-- katman bir sekilde yok olduysa (oyun temizledi vb.) kendini yeniden kurar
+			-- if a layer disappeared somehow (the game cleaned it etc.) it rebuilds itself
 			local dtl = DETAIL[SKY.Name]
 			if SKY.Detail and dtl and os.clock() - lastNeb > 3 and (not nebPart or not nebPart.Parent or not nebPart:FindFirstChildOfClass("ParticleEmitter")) then
 				lastNeb = os.clock()
@@ -2507,7 +2441,7 @@ local SkyAPI = (function()
 				if nebPart:GetAttribute("need") then nebPart:SetAttribute("need", nil) nebPrefill() end
 				local cp = cam.CFrame.Position
 				local clk = os.clock()
-				-- katmanlar kameraya sabit ama cok yavas ve farkli hizlarda doner: canli bir gokyuzu hissi
+				-- layers are fixed to the camera but rotate very slowly at different speeds: a living sky feel
 				nebPart.CFrame = CFrame.new(cp + Vector3.new(0, nebPart:GetAttribute("h") or 300, 0)) * CFrame.Angles(0, clk * 0.006, 0)
 				if nebLow then nebLow.CFrame = CFrame.new(cp + Vector3.new(0, 60, 0)) * CFrame.Angles(0, -clk * 0.004, 0) end
 				if nebGlit then nebGlit.CFrame = CFrame.new(cp + Vector3.new(0, 250, 0)) * CFrame.Angles(0, clk * 0.003, 0) end
@@ -2617,7 +2551,7 @@ end
 
 local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
 
--- 1. HOME SEKME
+-- 1. HOME TAB
 local Home = Window:AddTab("Home", "o")
 Home:AddDashboard()
 local hDiscord = Home:AddSection("DISCORD")
@@ -2853,7 +2787,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not ball then return "?" end
 		if type(isnetworkowner) == "function" then
 			local ok, owned = pcall(isnetworkowner, ball)
-			if ok then return owned and "Sen" or "Sunucu" end
+			if ok then return owned and "Me" or "Server" end
 		end
 		return "?"
 	end
@@ -2981,7 +2915,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not ball then return false end
 		local myHrp = getHRP()
 		local myDist = myHrp and (ball.Position - myHrp.Position).Magnitude or math.huge
-		if getBallOwner(ball) == "Sen" and myDist < 4.5 then return false end
+		if getBallOwner(ball) == "Me" and myDist < 4.5 then return false end
 		local closestOpp = math.huge
 		local myTeam = LP.Team and LP.Team.Name or nil
 		for _, pl in ipairs(Players:GetPlayers()) do
@@ -3015,7 +2949,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		return fallbackY or 4
 	end
 
-	-- Modül Kancaları & Touch Payload ---------------------------------------
+	-- Module Hooks & Touch Payload ---------------------------------------
 	local gameTouchMod, gameChargeMod, gameOptionsMod = nil, nil, nil
 	local origChargeGet, origChargeCharge, origChargeReset, origTouchDetect, origChargeLength = nil, nil, nil, nil, nil
 	local namecallHooked = false
@@ -3235,7 +3169,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end)
 		end
 
-		-- Ilk denemeyi beklemeden aninda (0ms) gonder, onay gelene kadar her karede tekrarla
+		-- Send the first attempt instantly (0ms), repeat every frame until confirmed
 		trySend()
 
 		task.spawn(function()
@@ -3334,8 +3268,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 	local function hookGameModules()
 		refreshHookCache()
 		hookNamecall()
-		-- Lobideyken karakter olmadigi icin Touch/Charge modulleri CharacterAdded:Wait() ile scripti dondurur!
-		-- Bu yuzden karakter spawn olmadan require() cagirma.
+		-- In the lobby there is no character, so the Touch/Charge modules would freeze the script with CharacterAdded:Wait()!
+		-- So do not call require() before the character has spawned.
 		if not getChar() then return namecallHooked end
 		local mods = ReplicatedStorage:FindFirstChild("Modules")
 		local touchObj = mods and mods:FindFirstChild("Touch")
@@ -3461,7 +3395,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 	end
 
-	-- Görsel Yardımcıları ---------------------------------------------------
+	-- Visual Helpers ---------------------------------------------------
 	local netTransparencyCache, playerEspMap, rangeRings, trajParts = {}, {}, {}, {}
 	local lightingOriginal, ballEspHL, ballEspBB, trajFolder, goalPart, goalBB, landingPart = nil, nil, nil, nil, nil, nil, nil
 
@@ -4062,7 +3996,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end)
 
 	-- ============================================================
-	-- DONGULER, KANCALAR & KISAYOLLAR
+	-- LOOPS, HOOKS & SHORTCUTS
 	-- ============================================================
 	pcall(function() RunService:UnbindFromRenderStep("CaddeX_PowerBar") end)
 	pcall(function() RunService:BindToRenderStep("CaddeX_PowerBar", Enum.RenderPriority.Last.Value, applyChargeBarPower) end)
@@ -4119,7 +4053,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		local cf = hrp.CFrame
 		local mv = (hum and hum.MoveDirection.Magnitude >= 0.05) and flatUnit(hum.MoveDirection, cf.LookVector) or flatUnit(cf.LookVector)
 
-		-- Layer 1: Istemci topun ag sahibiyken ve ayaginin yanindayken yumusak hiz takibi
+		-- Layer 1: smooth velocity follow while the client owns the ball network-wise and it is near the foot
 		if type(isnetworkowner) == "function" and (ball.Position - hrp.Position).Magnitude <= 10 then
 			local okOwn, owned = pcall(isnetworkowner, ball)
 			if okOwn and owned == true then
@@ -4132,7 +4066,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 			end
 		end
 
-		-- Layer 2: Saf Dribble paketi (rate-limit'e yakalanmadan)
+		-- Layer 2: pure Dribble packet (without hitting the rate limit)
 		if not canSendAuto(st, now) then return end
 		st.busy = now
 		local payload = {
@@ -4437,7 +4371,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		onManualKickRelease()
 	end))
 
-	-- Mobile Charge & Tackle buton dinleyicisi (mobilde LMB yerine Mobile.Charge/Tackle kullanilir)
+	-- Mobile Charge & Tackle buton dinleyicisi (on mobile, Mobile.Charge/Tackle is used instead of LMB)
 	local boundMobCharge, boundMobTackle = nil, nil
 	local function bindMobileTouchButtons()
 		local pg = LP:WaitForChild("PlayerGui", 10)
@@ -4596,7 +4530,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end))
 	end
 
-	-- Baslatma & Temizlik (Lobide donmamasi icin asenkron)
+	-- Startup & Cleanup (async so the lobby does not freeze)
 	task.spawn(function()
 		refreshHookCache()
 		hookNamecall()
@@ -4659,7 +4593,7 @@ do
 	local PN = { Key = { kind = "key", value = Enum.KeyCode.End }, Busy = false }
 	local skipUntil = 0
 
-	-- panic: tum ozellikleri kapatir, oyunun degerlerini geri yazar, arayuzu ve butun efektleri tamamen siler (sessiz, bildirim yok)
+	-- panic: turns every feature off, writes the game's values back, and fully removes the UI and all effects (silent, no notification)
 	local function panic()
 		if PN.Busy then return end
 		PN.Busy = true
@@ -4682,7 +4616,7 @@ do
 			end
 			workspace.Gravity = Aurora.Orig.Gravity
 		end)
-		-- gui yok edilince tum Destroying dinleyicileri calisir: fly/noclip/radar/crosshair/yagmur/gokyuzu/ESP/hitbox temizlenir
+		-- when the gui is destroyed all Destroying listeners run: fly/noclip/radar/crosshair/rain/sky/ESP/hitbox are cleaned up
 		pcall(function() gui:Destroy() end)
 		pcall(function()
 			for _, o in ipairs(host:GetChildren()) do
@@ -4696,7 +4630,7 @@ do
 	if not AIM_MOBILE then
 		pnS:AddKeybind("Panic Key", PN.Key, function(b)
 			PN.Key = b
-			skipUntil = os.clock() + 0.5 -- tusu atarken basilan tus panic'i tetiklemesin
+			skipUntil = os.clock() + 0.5 -- the key pressed while binding must not trigger panic
 		end)
 		table.insert(conns, UIS.InputBegan:Connect(function(i)
 			if os.clock() < skipUntil or UIS:GetFocusedTextBox() then return end
@@ -4704,7 +4638,7 @@ do
 		end))
 	end
 
-	-- istege bagli yuzen panic butonu (mobil icin): dokun = panic, surukle = tasi
+	-- optional floating panic button (for mobile): tap = panic, drag = move
 	local pb = new("TextButton", {
 		Name = "PanicButton", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(40, 40),
 		BackgroundColor3 = T.card, BackgroundTransparency = 0.1, BorderSizePixel = 0, Visible = false, ZIndex = 45,
@@ -4768,13 +4702,13 @@ do
 		GoldBlack = { "Gold", "Black" }, NeonPurple = { "Magenta", "Purple" }, Forest = { "Emerald", "Forest" }, Sunset = { "Orange", "Sunset" },
 		Ice = { "Sky", "Slate" }, Royal = { "Indigo", "Midnight" }, Coffee = { "Amber", "Coffee" }, Snow = { "Blue", "Light" },
 	}
-	sPack:AddDropdown("Theme Pack (color + background)", { "Blood", "Ocean", "Sakura", "Matrix", "GoldBlack", "NeonPurple", "Forest", "Sunset", "Ice", "Royal", "Coffee", "Snow" }, "Sec", function(o)
+	sPack:AddDropdown("Theme Pack (color + background)", { "Blood", "Ocean", "Sakura", "Matrix", "GoldBlack", "NeonPurple", "Forest", "Sunset", "Ice", "Royal", "Coffee", "Snow" }, "Select", function(o)
 		local p = PACKS[o]
 		if not p then return end
 		Aurora:SetAccent(p[1], true)
 		applyBG(p[2])
 	end)
-	sPack:AddDropdown("Background Preset", BGORDER, "Sec", function(o) applyBG(o) end)
+	sPack:AddDropdown("Background Preset", BGORDER, "Select", function(o) applyBG(o) end)
 end
 
 local sThemeBg = Settings:AddSection("Theme Backgrounds", false)
@@ -4799,7 +4733,7 @@ do
 	local THEME_KEYS = { "bg0", "bg1", "side", "card", "row", "row2", "line", "text", "sub", "dim", "scroll" }
 	local WHITE = Color3.new(1, 1, 1)
 
-	-- dil destekli etiket: sozlukte varsa cevirir ve dil degisince gunceller (liste/popup tekrar tekrar olusturulur)
+	-- label helper (kept for compatibility; list/popup are rebuilt repeatedly)
 	local function lbl(p)
 		p.BackgroundTransparency = 1
 		p.Font = p.Font or Enum.Font.GothamMedium
@@ -4813,7 +4747,7 @@ do
 		return l
 	end
 
-	------------------------------------------------ dosya islemleri
+	------------------------------------------------ file operations
 	if canFile then
 		pcall(function()
 			if type(isfile) == "function" and isfile(FILE) then
@@ -4840,7 +4774,7 @@ do
 		end)
 	end
 
-	------------------------------------------------ serilestirme
+	------------------------------------------------ serialization
 	local function colSer(c) return { r = c.R, g = c.G, b = c.B } end
 	local function colDeser(t)
 		if type(t) == "table" and t.r and t.g and t.b then return Color3.new(t.r, t.g, t.b) end
@@ -4905,7 +4839,7 @@ do
 		return items, on
 	end
 
-	-- ortak config dosyasi: bu surumde olmayan kontrollerin (main'deki ozellikler) eski kayitlari kaydederken silinmesin
+	-- shared config file: saved entries of controls that do not exist in this version (features from main) must not be deleted when saving
 	local function keepForeign(items, old)
 		if type(old) ~= "table" or type(old.items) ~= "table" then return items end
 		for _, it in ipairs(old.items) do
@@ -4939,7 +4873,7 @@ do
 		end)
 	end
 
-	------------------------------------------------ liste arayuzu
+	------------------------------------------------ list UI
 	local refresh
 	local pendingRefresh = false
 	local rowFrames = {}
@@ -5023,7 +4957,7 @@ do
 		return r
 	end
 
-	------------------------------------------------ bolum icerigi
+	------------------------------------------------ section content
 	local nameText = ""
 	sCfg:AddTextbox("Config name", "e.g. ESP on", function(txt) nameText = txt or "" end)
 	sCfg:AddButton("Save Current UI", function()
@@ -5048,7 +4982,7 @@ do
 			Aurora:Notify("Config", "Select a config from the list first", 3, "warn")
 			return
 		end
-		-- yanlislikla ustune yazmamak icin: ilk basista uyar, 4 sn icinde tekrar basinca kaydet
+		-- to avoid overwriting by accident: warn on first press, save when pressed again within 4 s
 		if owArm ~= nm then
 			owArm = nm
 			owTok = owTok + 1
@@ -5130,10 +5064,10 @@ do
 		if selCfg and not store.profiles[selCfg] then selCfg = nil end
 		paintCfg()
 	end
-	-- listBox bos satir boyu 0: otomatik boyut icin etiket yuksekligi
+	-- listBox empty row height 0: label height for auto size
 	refresh()
 
-	------------------------------------------------ acilista sorulan popup
+	------------------------------------------------ popup shown on open
 	local function showPrompt(name)
 		local prof = store.profiles[name]
 		if not prof or not gui.Parent then return end
@@ -5192,7 +5126,7 @@ do
 			local bs = new("UIScale", { Scale = 1 })
 			bs.Parent = b
 			local txt = lbl({ Text = text, Font = Enum.Font.GothamBlack, TextSize = 13, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3 })
-			-- EVET ve HAYIR ayni: tema renginde gradient dolgu (gradient yaziyi boyamasin diye ayri kutu)
+			-- YES and NO look the same: gradient fill in the theme color (separate box so the gradient does not tint the text)
 			local fill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 1 }, { corner(12) })
 			accentGrad(fill, 0)
 			fill.Parent = b
@@ -5235,8 +5169,8 @@ return Aurora
 end, function(e) return tostring(e) .. "\n" .. tostring(debug.traceback()) end)
 
 if not __ok then
-	-- Hata olursa: Output'a yaz, panoya kopyalamayi dene, ekranda kirmizi kutu goster
-	warn("[Aurora] HATA: " .. tostring(__err))
+	-- On error: write to Output, try to copy to the clipboard, show a red box on screen
+	warn("[Aurora] ERROR: " .. tostring(__err))
 	pcall(function()
 		local clip = setclipboard or toclipboard
 		clip("[Aurora error] " .. tostring(__err))
@@ -5272,7 +5206,7 @@ if not __ok then
 		t.TextSize = 15
 		t.TextColor3 = Color3.fromRGB(255, 130, 145)
 		t.TextXAlignment = Enum.TextXAlignment.Left
-		t.Text = "Aurora hata verdi (bu yaziyi gonder). Kapatmak icin dokun."
+		t.Text = "Aurora hit an error (send this text). Tap to close."
 		t.Parent = f
 		local m = Instance.new("TextLabel")
 		m.BackgroundTransparency = 1
