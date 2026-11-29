@@ -3005,6 +3005,42 @@ hCredits:AddCredit("3qr311", "Scripter")
 	end
 
 	local gameFlags = { Ground = false, Right = false, Left = false }
+	local wrappedTouch = {}
+	local flagTbl = nil
+	-- Where does the game keep your curve / ground choice? Try, in order:
+	-- 1) the game's own flags table (found through the Touch module's upvalues)
+	-- 2) the last value passed to Touch.CurveR / CurveL / Ground (wrapped below)
+	-- 3) the flags of the last kick the game itself sent
+	local function scanGameFlags()
+		if flagTbl then return flagTbl end
+		local gu = (debug and debug.getupvalues) or getupvalues
+		if type(gu) ~= "function" or not gameTouchMod then return nil end
+		local function isFlags(v)
+			return type(v) == "table" and type(rawget(v, "Ground")) == "boolean" and type(rawget(v, "Right")) == "boolean" and type(rawget(v, "Left")) == "boolean"
+		end
+		local function look(fn)
+			local ok, ups = pcall(gu, fn)
+			if ok and type(ups) == "table" then
+				for _, v in pairs(ups) do if isFlags(v) then return v end end
+			end
+		end
+		local fns = { origTouchDetect }
+		for _, f in pairs(wrappedTouch) do fns[#fns + 1] = f end
+		for _, v in pairs(gameTouchMod) do
+			if isFlags(v) then flagTbl = v return v end
+			if type(v) == "function" then fns[#fns + 1] = v end
+		end
+		for _, f in ipairs(fns) do
+			local t = look(f)
+			if t then flagTbl = t return t end
+		end
+		return nil
+	end
+	local function readGameFlags()
+		local t = scanGameFlags()
+		if t then return { Ground = t.Ground == true, Right = t.Right == true, Left = t.Left == true } end
+		return gameFlags
+	end
 	local forceGround = false -- only used internally by Pass to Teammate
 	local ownPayloads = setmetatable({}, { __mode = "k" })
 
@@ -3019,7 +3055,8 @@ hCredits:AddCredit("3qr311", "Scripter")
 		end
 		local qPower = math.floor(clamp(power or 0, 0, 1) * 100 + 0.0001) / 100
 		-- curve / ground flags are never forced: we copy whatever the game itself last sent (what you picked in-game)
-		local flags = { Ground = forceGround or gameFlags.Ground or false, Right = gameFlags.Right or false, Left = gameFlags.Left or false }
+		local gf = readGameFlags()
+		local flags = { Ground = forceGround or gf.Ground or false, Right = gf.Right or false, Left = gf.Left or false }
 		local payload = {
 			ball,
 			action,
@@ -3281,6 +3318,19 @@ hCredits:AddCredit("3qr311", "Scripter")
 		if not gameTouchMod then
 			local ok, mod = pcall(require, touchObj)
 			if ok and type(mod) == "table" then gameTouchMod = mod end
+		end
+		if gameTouchMod then
+			for name, field in pairs({ CurveR = "Right", CurveL = "Left", Ground = "Ground" }) do
+				local orig = gameTouchMod[name]
+				if type(orig) == "function" and not wrappedTouch[name] then
+					wrappedTouch[name] = orig
+					gameTouchMod[name] = function(...)
+						local a = ...
+						if type(a) == "boolean" then gameFlags[field] = a else gameFlags[field] = not gameFlags[field] end
+						return orig(...)
+					end
+				end
+			end
 		end
 		local chargeObj = touchObj:FindFirstChild("Charge")
 		if chargeObj and chargeObj:IsA("ModuleScript") and not origChargeGet then
@@ -4539,6 +4589,7 @@ hCredits:AddCredit("3qr311", "Scripter")
 				if origChargeReset then pcall(function() gameChargeMod.Reset = origChargeReset end) origChargeReset = nil end
 			end
 			if gameTouchMod and origTouchDetect then pcall(function() gameTouchMod.Detect = origTouchDetect end) origTouchDetect = nil end
+			if gameTouchMod then for name, f in pairs(wrappedTouch) do pcall(function() gameTouchMod[name] = f end) end wrappedTouch = {} end
 			for _, c in ipairs(caddeConns) do pcall(function() c:Disconnect() end) end
 			caddeConns = {}
 			pcall(applyFullbright, false)
