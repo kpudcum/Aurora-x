@@ -1626,7 +1626,7 @@ end))
 ------------------------------------------------------------------ CUSTOM SKY
 local SkyAPI = (function()
 	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
-	local SKY = { Name = "Default", Cur = nil, Particles = true, Density = 1, useTime = true, Detail = true, Shooting = true, Screen = true, Lightning = true, Sound = true, Thunder = true, PostFX = true, flashT = 0, rl = 1, rw = 1, ro = 1, Vol = 0.6, over = {} }
+	local SKY = { Name = "Default", Cur = nil, Particles = true, Density = 1, useTime = true, Detail = true, Shooting = true, Screen = true, Lightning = true, Sound = true, Thunder = true, PostFX = true, flashT = 0, rl = 1, rw = 1, ro = 1, rd = 1, Vol = 0.6, over = {} }
 	local nebPart, nebLow, nebGlit, cloudOrig = nil, nil, nil, nil
 	local shootT = 3
 	local lastNeb = 0
@@ -1651,12 +1651,12 @@ local SkyAPI = (function()
 		Rain = { time = 15.5, amb = C(110, 120, 135), out = C(130, 140, 155), top = C(130, 140, 155), bot = C(90, 100, 115), fog = C(120, 130, 145), fs = 20, fe = 700, bri = 1.2, exp = -0.1,
 			atmo = { d = 0.65, col = C(120, 130, 146), dec = C(90, 100, 116), gl = 0, hz = 3.4 }, tint = C(200, 210, 225), sat = -0.3, con = 0.05, cb = -0.02,
 			bloom = { 0.2, 20, 2 }, rays = 0, stars = 0,
-			rain = { amount = 1.3, wind = 10, tint = C(195, 212, 235), lightning = false, distant = true, gust = 0.3, surge = 0.2, mist = 0.5, scud = 0.4, expo = -0.35, bright = 0.68, wet = 0.2, waves = 0.35,
+			rain = { amount = 1.5, wind = 10, tint = C(195, 212, 235), lightning = false, distant = true, gust = 0.3, surge = 0.2, mist = 0.5, scud = 0.4, expo = -0.35, bright = 0.68, wet = 0.2, waves = 0.35,
 				post = { sat = -0.28, con = 0.08, bri = -0.03, tint = C(205, 215, 232), bloom = 0.25, dof = 0.12 } } },
 		Storm = { time = 17.6, amb = C(80, 90, 110), out = C(95, 105, 125), top = C(90, 100, 125), bot = C(50, 58, 75), fog = C(70, 78, 95), fs = 10, fe = 500, bri = 1, exp = -0.2,
 			atmo = { d = 0.9, col = C(76, 90, 100), dec = C(36, 44, 58), gl = 0, hz = 4.6 }, tint = C(180, 195, 220), sat = -0.35, con = 0.1, cb = -0.04,
 			bloom = { 0.2, 20, 2 }, rays = 0, stars = 0,
-			rain = { amount = 2, wind = 30, tint = C(190, 208, 235), lightning = true, sheet = true, distant = true, gust = 0.9, surge = 0.35, mist = 1, scud = 1, expo = -0.7, bright = 0.38, wet = 0.34, waves = 0.75,
+			rain = { amount = 2.4, wind = 32, burst = true, tint = C(190, 208, 235), lightning = true, sheet = true, distant = true, gust = 0.9, surge = 0.35, mist = 1, scud = 1, expo = -0.7, bright = 0.38, wet = 0.34, waves = 0.75,
 				post = { sat = -0.5, con = 0.24, bri = -0.03, tint = C(168, 190, 196), bloom = 0.32, dof = 0.28 } } },
 		Sunset = { time = 18.2, amb = C(150, 100, 90), out = C(210, 130, 90), top = C(255, 140, 70), bot = C(190, 90, 100), fog = C(255, 160, 100), fs = 60, fe = 1500, bri = 2.4, exp = 0.15,
 			atmo = { d = 0.38, col = C(255, 170, 110), dec = C(255, 110, 70), gl = 1.5, hz = 1.5 }, tint = C(255, 225, 200), sat = 0.2, con = 0.1, cb = 0,
@@ -1713,6 +1713,20 @@ local SkyAPI = (function()
 		Volcano = { cover = 0.85, den = 0.9, col = C(60, 35, 30), c1 = C(255, 90, 30), c2 = C(70, 40, 35), c3 = C(255, 150, 30), rate = 0.7, size = 380, tr = 0.84, light = 0.6, h = 500, sun = 25 },
 	}
 	local ORDER = { "Default", "Space", "Galaxy", "Snow", "Rain", "Storm", "Sunset", "Dawn", "Midnight", "Neon", "BloodMoon", "Toxic", "Aurora", "Mist", "Volcano" }
+
+	-- Downpour (Saganak): Storm'un kopyasi; simsek yok ama cok daha yogun, agir ve dalgalar halinde siddetlenen yagis
+	local function cloneT(t)
+		local r = {}
+		for k, v in pairs(t) do r[k] = type(v) == "table" and cloneT(v) or v end
+		return r
+	end
+	PRESETS.Downpour = cloneT(PRESETS.Storm)
+	PRESETS.Downpour.rain.lightning = false
+	PRESETS.Downpour.rain.amount = 2.8
+	PRESETS.Downpour.rain.wind = 20
+	PRESETS.Downpour.rain.mist = 1.4
+	DETAIL.Downpour = cloneT(DETAIL.Storm)
+	table.insert(ORDER, 7, "Downpour")
 
 	local function save()
 		if orig then return end
@@ -1980,7 +1994,7 @@ local SkyAPI = (function()
 	------------------------------------------------ YAGMUR / FIRTINA: 3 katmanli dunya yagmuru + yere carpan damlalar + simsek + sesler + ekran efektleri
 	local LITE = UIS.TouchEnabled and not UIS.MouseEnabled
 	local rain = { thT = 25, folder = nil, layers = {}, splash = nil, gui = nil, root = nil, flash = nil, streaks = {}, drops = {}, cfg = nil, covered = false, chk = 0, spawn = 0, boltT = 6, rb = 0, lean = 0, gy = nil, exp0 = nil,
-		t = 0, rt = 0, k = 1, gv = 0.5, ints = 1, sheetT = 9, post = nil, spray = nil, mist = nil }
+		t = 0, rt = 0, k = 1, gv = 0.5, ints = 1, sheetT = 9, post = nil, spray = nil, mist = nil, burst = 0, burstT = 10, burstOn = false }
 	local rainRP = RaycastParams.new()
 	rainRP.FilterType = Enum.RaycastFilterType.Exclude
 	rainRP.IgnoreWater = true
@@ -2124,7 +2138,7 @@ local SkyAPI = (function()
 		local L = snd.layers
 		if not L or not rain.cfg then return end
 		local amt = rain.cfg.amount or 1
-		local heavy = math.clamp((amt - 0.8) / 1.4, 0, 1)
+		local heavy = math.clamp((amt - 0.8) / 1.4 + 0.3 * (rain.burst or 0), 0, 1)
 		local ints = rain.ints or 1
 		local gv = rain.gv or 0.5
 		local cov = rain.covered
@@ -2219,7 +2233,10 @@ local SkyAPI = (function()
 		end
 		rain.folder, rain.splash, rain.gui, rain.root, rain.flash = nil, nil, nil, nil, nil
 		rain.spray, rain.mist = nil, nil
+		if rain.bfB then rain.bfB:Destroy() end
 		rain.bd, rain.bf, rain.bparts, rain.bcfs = nil, nil, nil, nil
+		rain.bfB, rain.bdB, rain.bpartsB, rain.bcfsB = nil, nil, nil, nil
+		rain.burst, rain.burstOn, rain.burstT = 0, false, 10
 		rain.layers, rain.streaks, rain.drops, rain.cfg = {}, {}, {}, nil
 	end
 	gui.Destroying:Connect(rainClear)
@@ -2323,63 +2340,73 @@ local SkyAPI = (function()
 			table.insert(rain.layers, { part = part, em = em, h = height, rate = rate * k })
 		end
 
+
 		-- 3D yagmur: gokten dusen Beam cizgileri (doku gerektirmez). Her damla kameraya donuk, basi parlak kuyrugu solan ince serit.
 		-- bantlar: { rmin, rmax, yukseklik, sayi, hiz, uzunluk, kalinlik, seffaflik }
-		local bk = math.clamp(k, 0.5, 1.6) * (LITE and 0.55 or 1)
+		local bk = math.clamp(k, 0.6, 1.8) * SKY.rd * (LITE and 0.55 or 1)
 		local bands = {
-			{ 3, 16, 24, 70, 78, 3.6, 0.035, 0.45 },
-			{ 16, 45, 38, 130, 90, 6.5, 0.07, 0.55 },
-			{ 45, 100, 60, 190, 104, 11, 0.17, 0.64 },
-			{ 100, 190, 90, 160, 118, 19, 0.38, 0.74 },
+			{ 3, 16, 24, 80, 78, 3.6, 0.035, 0.45 },
+			{ 16, 45, 38, 150, 90, 6.5, 0.07, 0.55 },
+			{ 45, 100, 60, 220, 104, 11, 0.17, 0.64 },
+			{ 100, 190, 90, 170, 118, 19, 0.38, 0.74 },
+			{ 190, 320, 120, 70, 130, 38, 0.9, 0.86 },
 		}
 		local bf = Instance.new("Folder")
 		bf.Name = "Drops"
 		bf.Parent = folder
+		local bfB = Instance.new("Folder")
+		bfB.Name = "Burst"
 		rain.bf, rain.bd, rain.bparts, rain.bcfs = bf, {}, {}, {}
+		rain.bfB, rain.bdB, rain.bpartsB, rain.bcfsB = bfB, {}, {}, {}
 		local cam0 = workspace.CurrentCamera
 		local cp0 = cam0 and cam0.CFrame.Position or Vector3.new(0, 20, 0)
+		local function mkDrop(b, fld, list, plist, clist)
+			local part = Instance.new("Part")
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Transparency = 1
+			part.Size = Vector3.new(0.1, 0.1, 0.1)
+			local len = b[6] * SKY.rl * (0.8 + math.random() * 0.4)
+			local a0 = Instance.new("Attachment")
+			a0.Position = Vector3.new(0, 0, -len / 2)
+			a0.Parent = part
+			local a1 = Instance.new("Attachment")
+			a1.Position = Vector3.new(0, 0, len / 2)
+			a1.Parent = part
+			local bm = Instance.new("Beam")
+			bm.Attachment0 = a0
+			bm.Attachment1 = a1
+			bm.FaceCamera = true
+			bm.Segments = 1
+			local wd = b[7] * SKY.rw * (0.8 + math.random() * 0.4)
+			bm.Width0 = wd
+			bm.Width1 = wd * 0.7
+			bm.Color = ColorSequence.new(c.tint)
+			local vis = math.clamp((1 - (b[8] + (math.random() - 0.5) * 0.14)) * SKY.ro, 0.03, 0.95)
+			local tr = 1 - vis
+			bm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, math.min(1, tr + 0.3)), NumberSequenceKeypoint.new(0.1, tr), NumberSequenceKeypoint.new(0.55, math.min(1, tr + 0.12)), NumberSequenceKeypoint.new(1, 1) })
+			bm.LightEmission = 0.5
+			bm.LightInfluence = 0.35
+			bm.Parent = part
+			part.Parent = fld
+			local d = { part = part, band = b, spd = b[5] * (0.9 + math.random() * 0.2), pos = cp0 }
+			dropSpawn(d, cp0, cp0.Y - 14, c.wind, c.wind * 0.3, true)
+			table.insert(list, d)
+			plist[#list] = part
+			clist[#list] = CFrame.new(d.pos)
+		end
 		for _, b in ipairs(bands) do
-			for _ = 1, math.floor(b[4] * bk) do
-				local part = Instance.new("Part")
-				part.Anchored = true
-				part.CanCollide = false
-				part.CanQuery = false
-				part.CanTouch = false
-				part.CastShadow = false
-				part.Transparency = 1
-				part.Size = Vector3.new(0.1, 0.1, 0.1)
-				local len = b[6] * SKY.rl * (0.8 + math.random() * 0.4)
-				local a0 = Instance.new("Attachment")
-				a0.Position = Vector3.new(0, 0, -len / 2)
-				a0.Parent = part
-				local a1 = Instance.new("Attachment")
-				a1.Position = Vector3.new(0, 0, len / 2)
-				a1.Parent = part
-				local bm = Instance.new("Beam")
-				bm.Attachment0 = a0
-				bm.Attachment1 = a1
-				bm.FaceCamera = true
-				bm.Segments = 1
-				local wd = b[7] * SKY.rw * (0.8 + math.random() * 0.4)
-				bm.Width0 = wd
-				bm.Width1 = wd * 0.7
-				bm.Color = ColorSequence.new(c.tint)
-				local vis = math.clamp((1 - (b[8] + (math.random() - 0.5) * 0.14)) * SKY.ro, 0.03, 0.95)
-				local tr = 1 - vis
-				bm.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, math.min(1, tr + 0.3)), NumberSequenceKeypoint.new(0.1, tr), NumberSequenceKeypoint.new(0.55, math.min(1, tr + 0.12)), NumberSequenceKeypoint.new(1, 1) })
-				bm.LightEmission = 0.5
-				bm.LightInfluence = 0.35
-				bm.Parent = part
-				part.Parent = bf
-				local d = { part = part, band = b, spd = b[5] * (0.9 + math.random() * 0.2), pos = cp0 }
-				dropSpawn(d, cp0, cp0.Y - 14, c.wind, c.wind * 0.3, true)
-				table.insert(rain.bd, d)
-				rain.bparts[#rain.bd] = part
-				rain.bcfs[#rain.bd] = CFrame.new(d.pos)
+			for _ = 1, math.floor(b[4] * bk) do mkDrop(b, bf, rain.bd, rain.bparts, rain.bcfs) end
+			-- sagnak dalgasi sirasinda devreye giren ek damlalar (normalde sahnede degil)
+			if c.burst then
+				for _ = 1, math.floor(b[4] * bk * 0.7) do mkDrop(b, bfB, rain.bdB, rain.bpartsB, rain.bcfsB) end
 			end
 		end
 		-- doku varsa: uzak yagmur perdesi (yumusak, yogun)
-		if snd.ids.streak and not LITE then layer("Veil", 300, 70, 420, 1.7, 118, 13, 3, 0.8) end
+		if snd.ids.streak and not LITE then layer("Veil", 300, 70, 650, 1.7, 118, 13, 3, 0.78) end
 
 		-- yere carpan damlalarin halka seklindeki sicramalari (zemine yatay yatar)
 		local sp = mkPart("Splash", 70, 0.2)
@@ -2392,14 +2419,14 @@ local SkyAPI = (function()
 		se.Speed = NumberRange.new(0.05, 0.05)
 		se.EmissionDirection = Enum.NormalId.Top
 		se.SpreadAngle = Vector2.new(0, 0)
-		se.Rate = 170 * k
+		se.Rate = 320 * k
 		se.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
 		se.LightEmission = 0.2
 		se.LightInfluence = 0.6
 		se.LockedToPart = false
 		se.Enabled = false
 		se.Parent = sp
-		rain.splash = { part = sp, em = se, rate = 170 * k }
+		rain.splash = { part = sp, em = se, rate = 320 * k }
 
 		-- yere carpinca yukari sicrayan ince su damlaciklari (sicrama tac)
 		if snd.ids.streak then
@@ -2414,13 +2441,13 @@ local SkyAPI = (function()
 		sye.Acceleration = Vector3.new(0, -48, 0)
 		sye.EmissionDirection = Enum.NormalId.Top
 		sye.SpreadAngle = Vector2.new(38, 38)
-		sye.Rate = 120 * k
+		sye.Rate = 220 * k
 		sye.LightEmission = 0.35
 		sye.LightInfluence = 0.6
 		sye.LockedToPart = false
 		sye.Enabled = false
 		sye.Parent = sy
-		rain.spray = { part = sy, em = sye, rate = 120 * k }
+		rain.spray = { part = sy, em = sye, rate = 220 * k }
 		end
 
 		-- zemine yakin, ruzgarla suruklenen islak sis (firtinada gozle gorulur sekilde yogun)
@@ -2440,13 +2467,13 @@ local SkyAPI = (function()
 			me.SpreadAngle = Vector2.new(90, 90)
 			me.Rotation = NumberRange.new(0, 360)
 			me.RotSpeed = NumberRange.new(-5, 5)
-			me.Rate = (LITE and 2 or 4) * c.mist
+			me.Rate = (LITE and 3 or 6) * c.mist
 			me.LightEmission = 0
 			me.LightInfluence = 1
 			me.LockedToPart = false
 			me.Enabled = false
 			me.Parent = mp
-			rain.mist = { part = mp, em = me }
+			rain.mist = { part = mp, em = me, rate = me.Rate }
 		end
 
 
@@ -2770,6 +2797,26 @@ local SkyAPI = (function()
 		end)
 	end
 
+
+	-- bir damla listesini bir adim ilerletir; yere inen/uzaklasan damla tepeden yeniden dogar (BulkMoveTo = tek seferde tasima)
+	local function moveDrops(bd, parts, cfs, cp, floorY, wx, wz, rot, dt)
+		for i = 1, #bd do
+			local d = bd[i]
+			local b = d.band
+			local pos = d.pos + Vector3.new(wx, -d.spd, wz) * dt
+			local ddx, ddz = pos.X - cp.X, pos.Z - cp.Z
+			if pos.Y < floorY or pos.Y > cp.Y + b[3] + 14 or ddx * ddx + ddz * ddz > b[2] * b[2] * 1.44 then
+				dropSpawn(d, cp, floorY, wx, wz, false)
+				pos = d.pos
+			else
+				d.pos = pos
+			end
+			parts[i] = d.part
+			cfs[i] = CFrame.new(pos) * rot
+		end
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+
 	local function rainUpdate(dt)
 		local cfg = rain.cfg
 		local cam = workspace.CurrentCamera
@@ -2780,7 +2827,20 @@ local SkyAPI = (function()
 		local gv = math.clamp(0.5 + math.noise(rain.t * 0.13, 7.3, 0) * 1.4 + math.noise(rain.t * 0.55, 2.1, 0) * 0.6, 0, 1)
 		local gf = 1 + (cfg.gust or 0.3) * (gv - 0.35) * 1.6
 		local ints = 1 + (cfg.surge or 0.2) * math.clamp(math.noise(rain.t * 0.06, 4.4, 0) * 2.4, -1, 1)
-		rain.gv, rain.ints = gv, ints
+
+		-- sagnak dalgalari: zaman zaman yagis aniden siddetlenir, ruzgar artar, sonra yatisir
+		if cfg.burst then
+			rain.burstT = rain.burstT - dt
+			if rain.burstT <= 0 then
+				rain.burstOn = not rain.burstOn
+				rain.burstT = rain.burstOn and (7 + math.random() * 6) or (18 + math.random() * 22)
+			end
+		end
+		local bt = (cfg.burst and rain.burstOn) and 1 or 0
+		rain.burst = rain.burst + (bt - rain.burst) * math.min(1, dt * 0.6)
+		ints = ints * (1 + 0.6 * rain.burst)
+		gf = gf * (1 + 0.25 * rain.burst)
+			rain.gv, rain.ints = gv, ints
 		soundMix(dt)
 		local wx, wz = cfg.wind * gf, cfg.wind * 0.3 * gf
 		rain.rt = rain.rt - dt
@@ -2792,7 +2852,8 @@ local SkyAPI = (function()
 			if doRate then l.em.Rate = l.rate * ints end
 		end
 		if rain.scud then rain.scud.part.CFrame = CFrame.new(cp + Vector3.new(0, 130, 0)) end
-		-- 3D yagmur cizgileri: hepsi ayni acida, ruzgarla yatar, zemine inince tepeden yeniden dogar (BulkMoveTo = tek seferde tasima)
+
+		-- 3D yagmur cizgileri: hepsi ayni acida, ruzgarla yatar
 		local bd = rain.bd
 		if bd and rain.bf then
 			local want = (not rain.covered) and rain.folder or nil
@@ -2800,22 +2861,13 @@ local SkyAPI = (function()
 			if not rain.covered then
 				local floorY = rain.gy or (cp.Y - 14)
 				local rot = CFrame.lookAt(Vector3.new(0, 0, 0), Vector3.new(wx, -95, wz))
-				local parts, cfs = rain.bparts, rain.bcfs
-				for i = 1, #bd do
-					local d = bd[i]
-					local b = d.band
-					local pos = d.pos + Vector3.new(wx, -d.spd, wz) * dt
-					local ddx, ddz = pos.X - cp.X, pos.Z - cp.Z
-					if pos.Y < floorY or pos.Y > cp.Y + b[3] + 14 or ddx * ddx + ddz * ddz > b[2] * b[2] * 1.44 then
-						dropSpawn(d, cp, floorY, wx, wz, false)
-						pos = d.pos
-					else
-						d.pos = pos
-					end
-					parts[i] = d.part
-					cfs[i] = CFrame.new(pos) * rot
+				moveDrops(bd, rain.bparts, rain.bcfs, cp, floorY, wx, wz, rot, dt)
+				if rain.bfB then
+					local wantB = rain.burst > 0.05
+					local pB = wantB and rain.folder or nil
+					if rain.bfB.Parent ~= pB then rain.bfB.Parent = pB end
+					if wantB then moveDrops(rain.bdB, rain.bpartsB, rain.bcfsB, cp, floorY, wx, wz, rot, dt) end
 				end
-				workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
 			end
 		end
 		if rain.gy then
@@ -2826,7 +2878,10 @@ local SkyAPI = (function()
 		if doRate then
 			if rain.splash then rain.splash.em.Rate = rain.splash.rate * ints end
 			if rain.spray then rain.spray.em.Rate = rain.spray.rate * ints end
-			if rain.mist then rain.mist.em.Acceleration = Vector3.new(wx * 0.35, 0.2, wz * 0.35) end
+			if rain.mist then
+				rain.mist.em.Acceleration = Vector3.new(wx * 0.35, 0.2, wz * 0.35)
+				rain.mist.em.Rate = rain.mist.rate * (0.8 + 0.8 * rain.burst)
+			end
 		end
 		-- ust/alt kontrolu: tavan varsa yagmur kapanir, zemin yuksekligi sicramalar icin bulunur
 		rain.chk = rain.chk - dt
@@ -2861,12 +2916,12 @@ local SkyAPI = (function()
 				rain.boltT = (math.random() < 0.3) and (0.9 + math.random() * 1.8) or (7 + math.random() * 13)
 				lightningStrike(show)
 			end
-			if cfg.sheet then
-				rain.sheetT = rain.sheetT - dt
-				if rain.sheetT <= 0 then
-					rain.sheetT = 5 + math.random() * 10
-					sheetLightning(show)
-				end
+		end
+		if cfg.sheet and SKY.Lightning then
+			rain.sheetT = rain.sheetT - dt
+			if rain.sheetT <= 0 then
+				rain.sheetT = 5 + math.random() * 10
+				sheetLightning(show)
 			end
 		end
 		if rain.root then rain.root.Visible = show end
@@ -2890,8 +2945,8 @@ local SkyAPI = (function()
 		-- lens damlalari: belirir, yavasca kayar, iz birakir, solar
 		rain.spawn = rain.spawn - dt
 		if rain.spawn <= 0 then
-			rain.spawn = (0.35 / math.max(0.2, cfg.amount * SKY.Density * ints)) * (0.6 + math.random() * 0.8)
-			if #rain.drops < math.floor(36 * cfg.amount) then rainDrop(vp) end
+			rain.spawn = (0.22 / math.max(0.2, cfg.amount * SKY.Density * ints)) * (0.6 + math.random() * 0.8)
+			if #rain.drops < math.floor(60 * cfg.amount) then rainDrop(vp) end
 		end
 		for i = #rain.drops, 1, -1 do
 			local d = rain.drops[i]
@@ -5504,6 +5559,7 @@ v3:AddSlider("Rain Volume (%)", 0, 100, 60, function(v) SkyAPI.SetVolume(v / 100
 v3:AddSlider("Cloud Cover", 0, 1, 0.5, function(v) SkyAPI.Over("cover", v) end, 0.05)
 v3:AddToggle("Particles (petal / snow / ember)", true, function(on) SkyAPI.SetParticles(on) end)
 v3:AddSlider("Particle Density", 0.2, 3, 1, function(v) SkyAPI.SetDensity(v) end, 0.1)
+v3:AddSlider("Rain Amount (drops)", 0.4, 2.5, 1, function(v) SkyAPI.SetRainStyle("rd", v) end, 0.1)
 v3:AddSlider("Rain Streak Length", 0.5, 2.5, 1, function(v) SkyAPI.SetRainStyle("rl", v) end, 0.1)
 v3:AddSlider("Rain Thickness", 0.5, 3, 1, function(v) SkyAPI.SetRainStyle("rw", v) end, 0.1)
 v3:AddSlider("Rain Visibility", 0.4, 1.8, 1, function(v) SkyAPI.SetRainStyle("ro", v) end, 0.1)
