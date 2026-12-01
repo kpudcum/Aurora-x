@@ -605,10 +605,10 @@ do
 		wgui.Parent = host
 		local wblur = mk("BlurEffect", { Name = "AuroraWelcomeBlur", Size = 0 })
 		wblur.Parent = Lighting
-		tw(wblur, 0.7, { Size = 14 })
-		local wdim = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 1, BorderSizePixel = 0 })
+		tw(wblur, 0.7, { Size = 12 })
+		local wdim = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(4, 5, 12), BackgroundTransparency = 1, BorderSizePixel = 0 })
 		wdim.Parent = wgui
-		tw(wdim, 0.7, { BackgroundTransparency = 0.4 })
+		tw(wdim, 0.7, { BackgroundTransparency = 0.45 })
 		local orbA = mk("NumberValue", { Value = 0 })
 		orbA.Parent = wgui
 
@@ -627,8 +627,9 @@ do
 
 		local CX, CY = 118, 135
         local orbSize = 200
-        local orb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(orbSize, orbSize), BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(orbSize / 2) })
-		table.insert(wso, { orb, "BackgroundColor3" })
+		local orb = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(orbSize * 1.5, orbSize * 1.5), BackgroundTransparency = 1, BorderSizePixel = 0,
+			Image = "rbxassetid://6014261993", ImageTransparency = 1, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), SliceScale = 3 })
+		table.insert(wso, { orb, "ImageColor3" })
 		orb.Parent = root
 
 		local ring = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1 }, { rc(49) })
@@ -735,10 +736,10 @@ do
 			local seq = ColorSequence.new(a, b)
 			for _, g in ipairs(wgr) do if g.Parent then g.Color = seq end end
 			for _, so in ipairs(wso) do if so[1].Parent then so[1][so[2]] = a end end
-			ringS.Scale = 1 + math.sin(t * 1.6) * 0.02
-			ring2S.Scale = 1 + math.sin(t * 1.6 + 1.5) * 0.03
+			ringS.Scale = 1 + math.sin(t * 1.1) * 0.02
+			ring2S.Scale = 1 + math.sin(t * 1.1 + 1.5) * 0.03
 			nameG.Offset = Vector2.new(((t * 0.5) % 2) - 1, 0)
-			orb.BackgroundTransparency = 1 - (1 - (0.9 + math.sin(t * 2) * 0.03)) * orbA.Value
+			orb.ImageTransparency = 1 - (1 - (0.84 + math.sin(t * 0.9) * 0.03)) * orbA.Value
 			wFrames = wFrames + 1
 			if t - wLast >= 0.5 then
 				fps = math.floor(wFrames / (t - wLast) + 0.5)
@@ -798,6 +799,22 @@ do
 		wgui:Destroy()
 	end
 
+	-- menu acik oldugu surece script tekrar acilmaz; menu KAPANINCA kilit kalkar
+	local function watchMenu()
+		local t0 = os.clock()
+		local g
+		while os.clock() - t0 < 30 do
+			local pg = lp:FindFirstChild("PlayerGui")
+			g = host:FindFirstChild("AuroraX") or (pg and pg:FindFirstChild("AuroraX"))
+			if g then break end
+			task.wait(0.2)
+		end
+		if g then
+			while g.Parent do task.wait(0.3) end
+		end
+		AuroraEnv.AuroraXRunning = nil
+	end
+
 	local function waitAndWelcome()
 		-- ana menu acilirsa onu bekle (en fazla 4 sn) ve GERCEK acilis suresini olc
 		local t0 = os.clock()
@@ -836,11 +853,11 @@ do
 		gui.Parent = host
 		blur = mk("BlurEffect", { Name = "AuroraKeyBlur", Size = 0 })
 		blur.Parent = Lighting
-		tw(blur, 0.8, { Size = 22 })
+		tw(blur, 0.8, { Size = 14 })
 
-		local dim = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 1, BorderSizePixel = 0 })
+		local dim = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(4, 5, 12), BackgroundTransparency = 1, BorderSizePixel = 0 })
 		dim.Parent = gui
-		tw(dim, 0.6, { BackgroundTransparency = 0.25 })
+		tw(dim, 0.6, { BackgroundTransparency = 0.32 })
 
 		------------------------------------------------ SPLASH (yatay, CanvasGroup yok)
 		local SPW, SPH = 440, 150
@@ -884,48 +901,39 @@ do
 		local bgLayer = mk("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 1 }, { rc(20) })
 		bgLayer.Parent = holder
 		local bgBase = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-		mk("UIGradient", { Rotation = 90, Color = ColorSequence.new(C.bg0, C.bg1) }).Parent = bgBase
+		mk("UIGradient", { Rotation = 125, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 20, 46)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 12, 24)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 8, 15)),
+		}) }).Parent = bgBase
 		bgBase.Parent = bgLayer
-		for i = 1, 15 do
-			mk("Frame", { Size = UDim2.new(0, 1, 1, 0), Position = UDim2.fromOffset(i * 44, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0.965, BorderSizePixel = 0 }).Parent = bgLayer
+
+		-- TEK EFEKT: yumusak, yavas suzulen renkli isik. Gorsel dosyasi yok: ic ice seffaf daireler yumusak isik olusturur
+		local function radialGlow(size, layers, stepT, which)
+			local g = mk("Frame", { Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1 })
+			for i = 1, layers do
+				local d = size * (i / layers)
+				local f = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(d, d), BackgroundTransparency = stepT, BorderSizePixel = 0 }, { rc(d / 2) })
+				ac(f, "BackgroundColor3", which)
+				f.Parent = g
+			end
+			return g
 		end
-		for j = 1, 7 do
-			mk("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.fromOffset(0, j * 44), BackgroundColor3 = WHITE, BackgroundTransparency = 0.965, BorderSizePixel = 0 }).Parent = bgLayer
-		end
-		local blob1 = mk("Frame", { Size = UDim2.fromOffset(320, 320), BackgroundTransparency = 0.93, BorderSizePixel = 0 }, { rc(160) })
-		local blob2 = mk("Frame", { Size = UDim2.fromOffset(280, 280), BackgroundTransparency = 0.95, BorderSizePixel = 0 }, { rc(140) })
-		ac(blob1, "BackgroundColor3", 1)
-		ac(blob2, "BackgroundColor3", 2)
+		local blob1 = radialGlow(400, 14, 0.975, 1)
+		local blob2 = radialGlow(360, 14, 0.98, 2)
 		blob1.Parent, blob2.Parent = bgLayer, bgLayer
-		local leftBg = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.35, BorderSizePixel = 0 })
-        local lOrbSize, lOrbY = 210, 115
-        local lOrb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(LW / 2, lOrbY), Size = UDim2.fromOffset(lOrbSize, lOrbSize), BackgroundTransparency = 0.92, BorderSizePixel = 0 }, { rc(lOrbSize / 2) })
-		ac(lOrb, "BackgroundColor3", 1)
+
+
+		local leftBg = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundColor3 = Color3.fromRGB(7, 7, 13), BackgroundTransparency = 0.4, BorderSizePixel = 0 })
+		local lOrbSize, lOrbY = 210, 115
+		local lOrb = radialGlow(lOrbSize * 1.1, 12, 0.975, 1)
+		lOrb.AnchorPoint = Vector2.new(0.5, 0.5)
+		lOrb.Position = UDim2.fromOffset(LW / 2, lOrbY)
 		lOrb.Parent = leftBg
 		leftBg.Parent = bgLayer
-		mk("Frame", { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 1, -28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.3, BorderSizePixel = 0 }).Parent = bgLayer
-		local scan = mk("Frame", { Size = UDim2.new(1, 0, 0, 110), Position = UDim2.fromOffset(0, -110), BackgroundTransparency = 0, BorderSizePixel = 0 })
-		ac(scan, "BackgroundColor3", 1)
-		mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.94), NumberSequenceKeypoint.new(1, 1) }) }).Parent = scan
-		scan.Parent = bgLayer
+		mk("Frame", { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 1, -28), BackgroundColor3 = Color3.fromRGB(5, 5, 10), BackgroundTransparency = 0.3, BorderSizePixel = 0 }).Parent = bgLayer
 
 		local rnd = Random.new()
-		for i = 1, 10 do
-			local sz = rnd:NextInteger(2, 4)
-			local p = mk("Frame", { Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(2) })
-			p.Parent = bgLayer
-			task.spawn(function()
-				task.wait(rnd:NextNumber(0, 6))
-				while alive and p.Parent do
-					local x, t = rnd:NextNumber(), rnd:NextNumber(6, 12)
-					p.Position = UDim2.fromScale(x, 1.05)
-					tw(p, 1, { BackgroundTransparency = rnd:NextNumber(0.55, 0.85) }, Enum.EasingStyle.Linear)
-					tw(p, t, { Position = UDim2.fromScale(x + rnd:NextNumber(-0.08, 0.08), -0.05) }, Enum.EasingStyle.Linear)
-					task.wait(t)
-					p.BackgroundTransparency = 1
-				end
-			end)
-		end
 
 		-- ICERIK katmani: normal Frame (yazilar keskin)
 		local card = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 })
@@ -968,7 +976,7 @@ do
 		ag(badge, 0)
 		lb({ Text = "PREMIUM", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = badge
 		badge.Parent = left
-		lb({ Text = "KEY SYSTEM  -  v6.0", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
+		lb({ Text = "KEY SYSTEM  -  v7.0", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
 		local feats = { "Aimbot, ESP & Hitbox", "Fly, Noclip & Teleport", "Custom Sky & Themes" }
 		for i, t in ipairs(feats) do
 			local y = 220 + (i - 1) * 25
@@ -1343,13 +1351,12 @@ do
 				if s[1].Parent then s[1][s[2]] = (s[3] == 2) and A2 or A1 end
 			end
 			bGrad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, A1), ColorSequenceKeypoint.new(0.3, C.line), ColorSequenceKeypoint.new(0.6, C.line), ColorSequenceKeypoint.new(1, A2) })
-			bGrad.Rotation = (t * 50) % 360
+			bGrad.Rotation = (t * 25) % 360
 			sRingG.Rotation = (t * 90) % 360
 			hRingG.Rotation = (t * 60) % 360
 			titleG.Offset = Vector2.new(((t * 0.45) % 2) - 1, 0)
-			blob1.Position = UDim2.fromOffset(-130 + math.sin(t * 0.6) * 22, -150 + math.cos(t * 0.5) * 18)
-			blob2.Position = UDim2.new(1, -170 + math.cos(t * 0.55) * 22, 1, -150 + math.sin(t * 0.45) * 18)
-			scan.Position = UDim2.fromOffset(0, -110 + ((t * 70) % (H + 220)))
+			blob1.Position = UDim2.fromOffset(-140 + math.sin(t * 0.13) * 45, -150 + math.cos(t * 0.11) * 35)
+			blob2.Position = UDim2.new(1, -230 + math.cos(t * 0.12) * 45, 1, -220 + math.sin(t * 0.10) * 35)
 			frames = frames + 1
 			if t - last >= 0.5 then
 				local fps = frames / (t - last)
@@ -1404,7 +1411,7 @@ do
 			done = true
 			AuroraKeyOK = ok
 			if not ok then AuroraEnv.AuroraXRunning = nil end
-			if ok then task.spawn(waitAndWelcome) end
+			if ok then task.spawn(waitAndWelcome) task.spawn(watchMenu) end
 			curtain.BackgroundTransparency = 1
 			curtain.Visible = true
 			tw(scale, 0.5, { Scale = fit() * (ok and 1.08 or 0.85) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
