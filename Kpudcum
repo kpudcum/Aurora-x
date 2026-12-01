@@ -810,7 +810,6 @@ do
 		if g then
 			while g.Parent do task.wait(0.3) end
 		end
-		task.wait(0.5)
 		AuroraEnv.AuroraXRunning = nil
 	end
 
@@ -920,7 +919,15 @@ do
 		end
 		local blob1 = radialGlow(340, 26, 0.99, 1)
 		local blob2 = radialGlow(300, 26, 0.992, 2)
-		blob1.Parent, blob2.Parent = bgLayer, bgLayer
+		local blob3 = radialGlow(280, 22, 0.994, 1)
+		local bScale1, bScale2, bScale3 = mk("UIScale", { Scale = 1 }), mk("UIScale", { Scale = 1 }), mk("UIScale", { Scale = 1 })
+		local blobList = { blob1, blob2, blob3 }
+		local scaleList = { bScale1, bScale2, bScale3 }
+		for i = 1, 3 do
+			blobList[i].AnchorPoint = Vector2.new(0.5, 0.5)
+			scaleList[i].Parent = blobList[i]
+			blobList[i].Parent = bgLayer
+		end
 
 
 		local leftBg = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundColor3 = Color3.fromRGB(7, 7, 13), BackgroundTransparency = 0.4, BorderSizePixel = 0 })
@@ -1354,8 +1361,12 @@ do
 			sRingG.Rotation = (t * 90) % 360
 			hRingG.Rotation = (t * 60) % 360
 			titleG.Offset = Vector2.new(((t * 0.45) % 2) - 1, 0)
-			blob1.Position = UDim2.fromOffset(-110 + math.sin(t * 0.13) * 40, -130 + math.cos(t * 0.11) * 30)
-			blob2.Position = UDim2.new(1, -190 + math.cos(t * 0.12) * 40, 1, -180 + math.sin(t * 0.10) * 30)
+			blob1.Position = UDim2.fromOffset(90 + math.sin(t * 0.45) * 100, 60 + math.cos(t * 0.37) * 60)
+			blob2.Position = UDim2.new(1, -110 + math.cos(t * 0.40) * 100, 1, -70 + math.sin(t * 0.33) * 60)
+			blob3.Position = UDim2.new(0.5, math.sin(t * 0.30) * 170, 0.5, math.cos(t * 0.42) * 75)
+			bScale1.Scale = 1 + math.sin(t * 0.8) * 0.12
+			bScale2.Scale = 1 + math.cos(t * 0.7) * 0.12
+			bScale3.Scale = 1 + math.sin(t * 0.6 + 1) * 0.15
 			frames = frames + 1
 			if t - last >= 0.5 then
 				local fps = frames / (t - last)
@@ -1409,7 +1420,7 @@ do
 			if done then return end
 			done = true
 			AuroraKeyOK = ok
-			if not ok then task.delay(0.5, function() AuroraEnv.AuroraXRunning = nil end) end
+			if not ok then AuroraEnv.AuroraXRunning = nil end
 			if ok then task.spawn(waitAndWelcome) task.spawn(watchMenu) end
 			curtain.BackgroundTransparency = 1
 			curtain.Visible = true
