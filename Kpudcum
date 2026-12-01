@@ -12,8 +12,7 @@ local KEY_CONFIG = {
 	--   "KEY"  veya  { Key = "KEY", Type = "Lifetime" }  veya  { Key = "KEY", Type = "Trial", Expires = "2027-06-30" }
 	--   istege bagli HWID = "..." yazarsan key sadece o cihazda calisir
 	Keys = {
-		{ Key = "AURORA-DEMO-0001", Type = "Lifetime" },
-		{ Key = "AURORA-DEMO-0002", Type = "Trial", Expires = "2027-06-30" },
+		{ Key = "AuroraX", Type = "Lifetime" },
 	},
 	-- istege bagli: satir satir key iceren raw link. Satir bicimi:  KEY|TIP|BITIS(YYYY-MM-DD)|HWID  (sadece KEY de olur)
 	KeyListUrl = "",
@@ -21,6 +20,13 @@ local KEY_CONFIG = {
 	-- Key tek kullanimlik: ilk giriste o cihaza baglanir, sure o anda baslar, PC/Mobil ayrimi yapilir.
 	-- Bu modda yukaridaki Keys ve KeyListUrl'i bos birak.
 	ServerUrl = "",                 -- ornek: "https://aurora-keys.senin-adin.workers.dev"
+	-- MUZIK: key ekranindaki MUSIC butonundan secilir. Her sarki icin ya Id (Roblox ses ID) ya da Url (dogrudan mp3 linki) yaz.
+	-- Url icin executor'un writefile + getcustomasset desteklemesi gerekir. Asagidakiler deneme sarkilaridir (Kevin MacLeod, CC BY 3.0).
+	Songs = {
+		{ Name = "Chee Zee Jungle - Kevin MacLeod", Url = "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Chee%20Zee%20Jungle.mp3" },
+		{ Name = "Sneaky Snitch - Kevin MacLeod", Url = "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Sneaky%20Snitch.mp3" },
+		-- { Name = "Kendi sarkim", Id = 1234567890 },
+	},
 	LoadMainFromServer = false,     -- true: ana script key dogrulaninca sunucudan indirilip calistirilir (en guvenlisi)
 	GetKeyLink = "https://discord.gg/tHUHTVzxxV",       -- GET KEY butonu bunu panoya kopyalar
 	SaveFile = "AuroraX_Key.txt",                       -- dogru key kaydedilir, sonraki acilista otomatik girilir
@@ -502,8 +508,81 @@ do
 	local LW = 250
 	local function fit() return fitFor(W, H, 1, 1.0) end
 
+	------------------------------------------------ MUZIK MOTORU
+	local songs = {}
+	for _, sg in ipairs(KEY_CONFIG.Songs or {}) do
+		if type(sg) == "table" and (sg.Id or sg.Url) then songs[#songs + 1] = sg end
+	end
+	local musicSnd = Instance.new("Sound")
+	musicSnd.Name = "AuroraKeyMusic"
+	musicSnd.Volume = 0.4
+	musicSnd.Parent = SoundService
+	local curIdx, musicTok, musicMsg = nil, 0, "Not playing"
+	local musicCache = {}
+	local function resolveSong(i)
+		local sg = songs[i]
+		if sg.Id then return "rbxassetid://" .. tostring(sg.Id) end
+		if not (writefile and gca) then return nil, "Executor can't play links" end
+		if musicCache[i] then return musicCache[i] end
+		local ok, data = pcall(function() return game:HttpGet(sg.Url) end)
+		if not ok or type(data) ~= "string" or #data < 1000 then return nil, "Download failed" end
+		local file = "AuroraKey_music_" .. i .. ".mp3"
+		local okw = pcall(function()
+			writefile(file, data)
+			musicCache[i] = gca(file)
+		end)
+		if not okw or not musicCache[i] then return nil, "Could not load file" end
+		return musicCache[i]
+	end
+	local function playSong(i)
+		if not songs[i] then return end
+		curIdx = i
+		musicTok = musicTok + 1
+		local my = musicTok
+		musicMsg = "Loading..."
+		task.spawn(function()
+			local asset, err = resolveSong(i)
+			if my ~= musicTok then return end
+			if not asset then musicSnd:Stop() musicMsg = err or "Could not load" return end
+			musicSnd.SoundId = asset
+			musicSnd:Play()
+			local t0 = os.clock()
+			while not musicSnd.IsLoaded and os.clock() - t0 < 12 and my == musicTok do task.wait(0.1) end
+			if my ~= musicTok then return end
+			if musicSnd.IsLoaded and musicSnd.TimeLength > 0 then
+				musicMsg = "Playing"
+			else
+				musicSnd:Stop()
+				musicMsg = "Could not load"
+			end
+		end)
+	end
+	local function toggleMusic()
+		if musicSnd.IsPlaying then
+			musicSnd:Pause()
+			musicMsg = "Paused"
+		elseif musicSnd.IsPaused then
+			musicSnd:Resume()
+			musicMsg = "Playing"
+		else
+			playSong(curIdx or 1)
+		end
+	end
+	local function stepMusic(d)
+		if #songs == 0 then return end
+		playSong(((curIdx or 0) - 1 + d) % #songs + 1)
+	end
+	table.insert(conns, musicSnd.Ended:Connect(function()
+		if alive and #songs > 1 and curIdx then stepMusic(1) else musicMsg = "Not playing" end
+	end))
+
 	local function cleanup()
 		alive = false
+		do
+			local m = musicSnd
+			tw(m, 0.8, { Volume = 0 }, Enum.EasingStyle.Linear)
+			task.delay(0.9, function() pcall(function() m:Stop() m:Destroy() end) end)
+		end
 		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 		conns = {}
 		if blur then
@@ -811,7 +890,7 @@ do
 		if g then
 			while g.Parent do task.wait(0.3) end
 		end
-		task.wait(2)
+		task.wait(0.5)
 		AuroraEnv.AuroraXRunning = nil
 	end
 
@@ -976,7 +1055,7 @@ do
 		ag(badge, 0)
 		lb({ Text = "PREMIUM", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = badge
 		badge.Parent = left
-		lb({ Text = "KEY SYSTEM  -  v7.0", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
+		lb({ Text = "KEY SYSTEM  -  v7.1", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
 		local feats = { "Aimbot, ESP & Hitbox", "Fly, Noclip & Teleport", "Custom Sky & Themes" }
 		for i, t in ipairs(feats) do
 			local y = 220 + (i - 1) * 25
@@ -1017,6 +1096,137 @@ do
 		sfxB.MouseEnter:Connect(function() tw(sfxB, 0.15, { BackgroundColor3 = C.line }) play("hover", 0.2) end)
 		sfxB.MouseLeave:Connect(function() tw(sfxB, 0.15, { BackgroundColor3 = C.row2 }) end)
 		sfxB.Parent = card
+
+		------------------------------------------------ MUZIK PANELI
+		local musicB = mk("TextButton", { Text = "MUSIC", Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = C.sub, Size = UDim2.fromOffset(56, 22), Position = UDim2.new(1, -166, 0, 17), BackgroundColor3 = C.row2, AutoButtonColor = false, BorderSizePixel = 0 }, { rc(8), stroke(C.line, 1, 0.3) })
+		musicB.MouseEnter:Connect(function() tw(musicB, 0.15, { BackgroundColor3 = C.line }) play("hover", 0.2) end)
+		musicB.MouseLeave:Connect(function() tw(musicB, 0.15, { BackgroundColor3 = C.row2 }) end)
+		musicB.Parent = card
+
+		local PW = 262
+		local nShow = math.min(math.max(#songs, 1), 4)
+		local LH = nShow * 32
+		local yProg = 34 + LH + 10
+		local yCtl = yProg + 24
+		local yVol = yCtl + 36
+		local PH = yVol + 28
+		local pop = mk("Frame", { Position = UDim2.new(1, -(PW + 14), 0, 48), Size = UDim2.fromOffset(PW, PH), BackgroundColor3 = Color3.fromRGB(15, 15, 24), BorderSizePixel = 0, Visible = false, ZIndex = 30 }, { rc(14), stroke(C.line, 1.2, 0.05) })
+		local popS = mk("UIScale", { Scale = 0.94 })
+		popS.Parent = pop
+		lb({ Text = "MUSIC", Font = Enum.Font.GothamBlack, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(80, 16), Position = UDim2.fromOffset(14, 10) }).Parent = pop
+		local mStatus = lb({ Text = "Not playing", TextSize = 10, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(150, 16), Position = UDim2.fromOffset(PW - 164, 10) })
+		mStatus.Parent = pop
+
+		local list = mk("ScrollingFrame", { Position = UDim2.fromOffset(10, 34), Size = UDim2.fromOffset(PW - 20, LH), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 2, CanvasSize = UDim2.fromOffset(0, math.max(#songs, 1) * 32), AutomaticCanvasSize = Enum.AutomaticSize.None })
+		list.Parent = pop
+		local rows = {}
+		if #songs == 0 then
+			lb({ Text = "No songs. Add some to KEY_CONFIG.Songs", TextSize = 10, TextColor3 = C.dim, Size = UDim2.new(1, 0, 0, 28) }).Parent = list
+		end
+		for i, sg in ipairs(songs) do
+			local row = mk("TextButton", { Text = tostring(sg.Name or ("Song " .. i)), Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -6, 0, 28), Position = UDim2.fromOffset(0, (i - 1) * 32), BackgroundColor3 = C.row2, AutoButtonColor = false, BorderSizePixel = 0 }, { rc(8), mk("UIPadding", { PaddingLeft = UDim.new(0, 22), PaddingRight = UDim.new(0, 8) }) })
+			local dot = mk("Frame", { Position = UDim2.fromOffset(-14, 11), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = C.ok, BorderSizePixel = 0, Visible = false }, { rc(3) })
+			dot.Parent = row
+			row.MouseEnter:Connect(function() if curIdx ~= i then tw(row, 0.12, { BackgroundColor3 = C.line }) end end)
+			row.MouseLeave:Connect(function() if curIdx ~= i then tw(row, 0.12, { BackgroundColor3 = C.row2 }) end end)
+			row.MouseButton1Click:Connect(function() play("click", 0.3) playSong(i) end)
+			row.Parent = list
+			rows[i] = { row = row, dot = dot }
+		end
+
+		local pBar = mk("Frame", { Position = UDim2.fromOffset(14, yProg), Size = UDim2.fromOffset(PW - 28, 3), BackgroundColor3 = C.line, BorderSizePixel = 0 }, { rc(2) })
+		local pFill = mk("Frame", { Size = UDim2.fromScale(0, 1), BorderSizePixel = 0 }, { rc(2) })
+		ac(pFill, "BackgroundColor3", 1)
+		pFill.Parent = pBar
+		pBar.Parent = pop
+		local tL = lb({ Text = "0:00 / 0:00", Font = Enum.Font.Code, TextSize = 9, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(120, 12), Position = UDim2.fromOffset(14, yProg + 7) })
+		tL.Parent = pop
+
+		local function mbtn(txt, x, w)
+			local b = mk("TextButton", { Text = txt, Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = C.text, Size = UDim2.fromOffset(w, 28), Position = UDim2.fromOffset(x, yCtl), BackgroundColor3 = C.row2, AutoButtonColor = false, BorderSizePixel = 0 }, { rc(9), stroke(C.line, 1, 0.3) })
+			b.MouseEnter:Connect(function() tw(b, 0.12, { BackgroundColor3 = C.line }) end)
+			b.MouseLeave:Connect(function() tw(b, 0.12, { BackgroundColor3 = C.row2 }) end)
+			b.Parent = pop
+			return b
+		end
+		local prevB = mbtn("PREV", 14, 58)
+		local playB = mbtn("PLAY", 80, 84)
+		local nextB = mbtn("NEXT", 172, 58)
+		prevB.MouseButton1Click:Connect(function() play("click", 0.3) stepMusic(-1) end)
+		nextB.MouseButton1Click:Connect(function() play("click", 0.3) stepMusic(1) end)
+		playB.MouseButton1Click:Connect(function() play("click", 0.3) toggleMusic() end)
+
+		lb({ Text = "VOL", Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(30, 16), Position = UDim2.fromOffset(14, yVol) }).Parent = pop
+		local volBar = mk("TextButton", { Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Size = UDim2.fromOffset(PW - 70, 16), Position = UDim2.fromOffset(46, yVol) })
+		local vTrack = mk("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = C.line, BorderSizePixel = 0 }, { rc(2) })
+		vTrack.Parent = volBar
+		local vFill = mk("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(0.4, 0, 0, 4), BorderSizePixel = 0 }, { rc(2) })
+		ac(vFill, "BackgroundColor3", 1)
+		vFill.Parent = volBar
+		local vKnob = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.4, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(6) })
+		vKnob.Parent = volBar
+		volBar.Parent = pop
+		local dragging = false
+		local function setVol(x)
+			local rel = math.clamp((x - volBar.AbsolutePosition.X) / math.max(volBar.AbsoluteSize.X, 1), 0, 1)
+			musicSnd.Volume = rel
+			vFill.Size = UDim2.new(rel, 0, 0, 4)
+			vKnob.Position = UDim2.fromScale(rel, 0.5)
+		end
+		volBar.InputBegan:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+				dragging = true
+				setVol(inp.Position.X)
+			end
+		end)
+		table.insert(conns, UIS.InputChanged:Connect(function(inp)
+			if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then setVol(inp.Position.X) end
+		end))
+		table.insert(conns, UIS.InputEnded:Connect(function(inp)
+			if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
+		end))
+
+		local popOpen = false
+		musicB.MouseButton1Click:Connect(function()
+			popOpen = not popOpen
+			play("click", 0.3)
+			if popOpen then
+				pop.Visible = true
+				popS.Scale = 0.94
+				tw(popS, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+			else
+				pop.Visible = false
+			end
+		end)
+		pop.Parent = card
+
+		local function fmtT(sec)
+			sec = math.floor(sec or 0)
+			return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+		end
+		task.spawn(function()
+			while alive and card.Parent do
+				local playing = musicSnd.IsPlaying
+				mStatus.Text = musicMsg
+				playB.Text = playing and "PAUSE" or "PLAY"
+				musicB.TextColor3 = playing and C.ok or C.sub
+				for i, r in ipairs(rows) do
+					local cur = (curIdx == i)
+					r.dot.Visible = cur
+					r.row.TextColor3 = cur and C.text or C.sub
+					r.row.BackgroundColor3 = cur and C.line or C.row2
+				end
+				local len = musicSnd.TimeLength
+				if len and len > 0 then
+					pFill.Size = UDim2.fromScale(math.clamp(musicSnd.TimePosition / len, 0, 1), 1)
+					tL.Text = fmtT(musicSnd.TimePosition) .. " / " .. fmtT(len)
+				else
+					pFill.Size = UDim2.fromScale(0, 1)
+					tL.Text = "0:00 / 0:00"
+				end
+				task.wait(0.25)
+			end
+		end)
 
 		-- key kutusu
 		local box = mk("Frame", { Size = UDim2.new(1, -56, 0, 46), Position = UDim2.fromOffset(28, 76), BackgroundColor3 = C.row, BorderSizePixel = 0 }, { rc(13) })
@@ -1410,7 +1620,7 @@ do
 			if done then return end
 			done = true
 			AuroraKeyOK = ok
-			if not ok then task.delay(2, function() AuroraEnv.AuroraXRunning = nil end) end
+			if not ok then task.delay(0.5, function() AuroraEnv.AuroraXRunning = nil end) end
 			if ok then task.spawn(waitAndWelcome) task.spawn(watchMenu) end
 			curtain.BackgroundTransparency = 1
 			curtain.Visible = true
