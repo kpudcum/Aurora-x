@@ -1,5 +1,5 @@
 --[[
-  AURORA X - PREMIUM KEY SYSTEM (v6 - gercek veriler, key tipi/sure, bildirim)
+  AURORA X - PREMIUM KEY SYSTEM (v6 - gercek veriler, key tipi/sure, bildirim, sunucu modu)
   Kurulum: Ana scriptte  print("[Aurora] script basladi")  satirinin HEMEN ALTINA bu dosyanin tamamini yapistir.
   - Key dogrulanmadan menu acilmaz. Pencere kapatilirsa script durur.
   - Menu acilinca otomatik "Welcome" animasyonu cikar (ana scripte dokunmana gerek yok).
@@ -17,12 +17,24 @@ local KEY_CONFIG = {
 	},
 	-- istege bagli: satir satir key iceren raw link. Satir bicimi:  KEY|TIP|BITIS(YYYY-MM-DD)|HWID  (sadece KEY de olur)
 	KeyListUrl = "",
+	-- SUNUCU MODU (aurora-key-server.js): doluysa keyler SADECE sunucuda kontrol edilir.
+	-- Key tek kullanimlik: ilk giriste o cihaza baglanir, sure o anda baslar, PC/Mobil ayrimi yapilir.
+	-- Bu modda yukaridaki Keys ve KeyListUrl'i bos birak.
+	ServerUrl = "",                 -- ornek: "https://aurora-keys.senin-adin.workers.dev"
+	LoadMainFromServer = false,     -- true: ana script key dogrulaninca sunucudan indirilip calistirilir (en guvenlisi)
 	GetKeyLink = "https://discord.gg/tHUHTVzxxV",       -- GET KEY butonu bunu panoya kopyalar
 	SaveFile = "AuroraX_Key.txt",                       -- dogru key kaydedilir, sonraki acilista otomatik girilir
 	MaxAttempts = 5,
 	LockSeconds = 15,
 	Sound = true,                                       -- varsayilan ses acik/kapali
 }
+
+-- TEK CALISTIRMA KORUMASI: script zaten calisiyorsa ikinci kez acilmaz
+local AuroraEnv = (getgenv and getgenv()) or _G
+if AuroraEnv.AuroraXRunning then
+	return
+end
+AuroraEnv.AuroraXRunning = true
 
 local AuroraKeyOK = false
 do
@@ -34,6 +46,7 @@ do
 	local Stats = game:GetService("Stats")
 	local SoundService = game:GetService("SoundService")
 	local MarketplaceService = game:GetService("MarketplaceService")
+	local HttpService = game:GetService("HttpService")
 	local lp = Players.LocalPlayer
 
 	-- GERCEK OYUN ADI (game.Name bazen "UGC" / "Game" doner, o yuzden PlaceId ile cekiyoruz)
@@ -384,15 +397,35 @@ do
 		local ty = (parts[2] and parts[2] ~= "") and parts[2] or (exp and "Premium" or "Lifetime")
 		return { key = norm(parts[1]), type = ty, exp = exp, hwid = parts[4] }
 	end
+	-- bitis: "YYYY-MM-DD" (o gunun sonu) veya "YYYY-MM-DD HH:MM" (UTC, tam saat)
 	local function parseExpiry(str)
-		local y, m, d = tostring(str):match("^(%d+)-(%d+)-(%d+)$")
+		str = tostring(str)
+		local y, m, d, hh, mm = str:match("^(%d+)-(%d+)-(%d+)[ T](%d+):(%d+)$")
+		if not y then
+			y, m, d = str:match("^(%d+)-(%d+)-(%d+)$")
+			hh, mm = 23, 59
+		end
 		if not y then return nil end
-		return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 23, min = 59, sec = 59 })
+		return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = tonumber(hh), min = tonumber(mm), sec = 59 })
 	end
 	local function getHwid()
 		local ok, id = pcall(function() return game:GetService("RbxAnalyticsService"):GetClientId() end)
 		if ok and type(id) == "string" and id ~= "" then return id end
 		return tostring(lp.UserId)
+	end
+	local function platformName()
+		return (UIS.TouchEnabled and not UIS.KeyboardEnabled) and "mobile" or "pc"
+	end
+	-- sunucu kontrolu (her zaman 200 + JSON doner; ag hatasi = "network")
+	local function serverCheck(key)
+		local base = (tostring(KEY_CONFIG.ServerUrl):gsub("/+$", ""))
+		local url = base .. "/v?key=" .. HttpService:UrlEncode(key) .. "&hwid=" .. HttpService:UrlEncode(getHwid()) .. "&p=" .. platformName()
+		local ok, body = pcall(function() return game:HttpGet(url) end)
+		if not ok or type(body) ~= "string" then return false, nil, "network" end
+		local okj, data = pcall(function() return HttpService:JSONDecode(body) end)
+		if not okj or type(data) ~= "table" then return false, nil, "network" end
+		if data.ok then return true, { type = data.type or "Premium", daysLeft = data.daysLeft, exp = data.expText } end
+		return false, { exp = data.expText, need = data.need }, tostring(data.reason or "invalid")
 	end
 	local localKeys = {}
 	for _, raw in ipairs(KEY_CONFIG.Keys) do
@@ -424,6 +457,7 @@ do
 	local function validate(key)
 		local k = norm(key)
 		if k == "" then return false, nil, "invalid" end
+		if KEY_CONFIG.ServerUrl ~= "" then return serverCheck(k) end
 		local e = localKeys[k]
 		if not e then
 			e = fetchRemote()[k]
@@ -474,12 +508,12 @@ do
 		conns = {}
 		if blur then
 			local b = blur
-			tw(b, 0.5, { Size = 0 })
-			task.delay(0.9, function() pcall(function() b:Destroy() end) end)
+			tw(b, 0.25, { Size = 0 }, Enum.EasingStyle.Linear)
+			task.delay(0.45, function() pcall(function() b:Destroy() end) end)
 		end
 		if gui then
 			local g = gui
-			task.delay(0.9, function() pcall(function() g:Destroy() end) end)
+			task.delay(0.5, function() pcall(function() g:Destroy() end) end)
 		end
 	end
 
@@ -592,18 +626,19 @@ do
 		root.Parent = wgui
 
 		local CX, CY = 118, 135
-		local orb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(400, 400), BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(200) })
+        local orbSize = 200
+        local orb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(orbSize, orbSize), BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(orbSize / 2) })
 		table.insert(wso, { orb, "BackgroundColor3" })
 		orb.Parent = root
 
-		local ring = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(112, 112), BackgroundTransparency = 1 }, { rc(56) })
-		local ringSt = stroke(WHITE, 1.6, 0.5)
+		local ring = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1 }, { rc(49) })
+		local ringSt = stroke(WHITE, 1.3, 0.5)
 		table.insert(wso, { ringSt, "Color" })
 		ringSt.Parent = ring
 		local ringS = mk("UIScale", { Scale = 1 })
 		ringS.Parent = ring
 		ring.Parent = root
-		local ring2 = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(134, 134), BackgroundTransparency = 1 }, { rc(67) })
+		local ring2 = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(112, 112), BackgroundTransparency = 1 }, { rc(56) })
 		local ring2St = stroke(WHITE, 1, 0.8)
 		table.insert(wso, { ring2St, "Color" })
 		ring2St.Parent = ring2
@@ -611,7 +646,7 @@ do
 		ring2S.Parent = ring2
 		ring2.Parent = root
 
-		local av = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = avatarImg }, { rc(49) })
+		local av = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(84, 84), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = avatarImg }, { rc(42) })
 		local avS = mk("UIScale", { Scale = 0 })
 		avS.Parent = av
 		av.Parent = root
@@ -622,7 +657,7 @@ do
 			end)
 		end
 
-		local dotW = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX + 35, CY + 35), Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C.ok, BorderSizePixel = 0 }, { rc(10), stroke(Color3.fromRGB(12, 12, 16), 3, 0) })
+		local dotW = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX + 30, CY + 30), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = C.ok, BorderSizePixel = 0 }, { rc(9), stroke(Color3.fromRGB(12, 12, 16), 3, 0) })
 		local dotWS = mk("UIScale", { Scale = 0 })
 		dotWS.Parent = dotW
 		dotW.Parent = root
@@ -752,12 +787,12 @@ do
 		task.wait(2.4)
 
 		-- cikis
-		fadeTree(root, false, 0.5, wstore, except)
-		tw(orbA, 0.5, { Value = 0 })
-		tw(rs, 0.55, { Scale = wfit() * 1.1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		tw(wdim, 0.6, { BackgroundTransparency = 1 })
-		tw(wblur, 0.6, { Size = 0 })
-		task.wait(0.7)
+		fadeTree(root, false, 0.3, wstore, except)
+		tw(orbA, 0.3, { Value = 0 })
+		tw(rs, 0.3, { Scale = wfit() * 1.06 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tw(wdim, 0.25, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
+		tw(wblur, 0.25, { Size = 0 }, Enum.EasingStyle.Linear)
+		task.wait(0.35)
 		conn:Disconnect()
 		wblur:Destroy()
 		wgui:Destroy()
@@ -863,7 +898,8 @@ do
 		ac(blob2, "BackgroundColor3", 2)
 		blob1.Parent, blob2.Parent = bgLayer, bgLayer
 		local leftBg = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.35, BorderSizePixel = 0 })
-		local lOrb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(LW / 2, 80), Size = UDim2.fromOffset(240, 240), BackgroundTransparency = 0.9, BorderSizePixel = 0 }, { rc(120) })
+        local lOrbSize, lOrbY = 210, 115
+        local lOrb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(LW / 2, lOrbY), Size = UDim2.fromOffset(lOrbSize, lOrbSize), BackgroundTransparency = 0.92, BorderSizePixel = 0 }, { rc(lOrbSize / 2) })
 		ac(lOrb, "BackgroundColor3", 1)
 		lOrb.Parent = leftBg
 		leftBg.Parent = bgLayer
@@ -1367,14 +1403,15 @@ do
 			if done then return end
 			done = true
 			AuroraKeyOK = ok
+			if not ok then AuroraEnv.AuroraXRunning = nil end
 			if ok then task.spawn(waitAndWelcome) end
 			curtain.BackgroundTransparency = 1
 			curtain.Visible = true
 			tw(scale, 0.5, { Scale = fit() * (ok and 1.08 or 0.85) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			tw(curtain, 0.3, { BackgroundTransparency = 0 })
 			tw(bStroke, 0.4, { Transparency = 1 })
-			tw(dim, 0.6, { BackgroundTransparency = 1 })
-			tw(glow, 0.4, { ImageTransparency = 1 })
+			tw(dim, 0.25, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
+			tw(glow, 0.3, { ImageTransparency = 1 })
 			task.delay(0.3, function()
 				card.Visible = false
 				bgLayer.Visible = false
@@ -1386,6 +1423,9 @@ do
 		local function success(key, info, fast)
 			pcall(function() if writefile then writefile(KEY_CONFIG.SaveFile, norm(key)) end end)
 			licenseInfo = info
+			pcall(function()
+				getgenv().AuroraAuth = { key = norm(key), hwid = getHwid(), platform = platformName(), server = KEY_CONFIG.ServerUrl }
+			end)
 			setStatus("Access granted", C.ok)
 			play("success", 0.65)
 			if fast then
@@ -1469,7 +1509,9 @@ do
 				if reason == "expired" then
 					msg = "Key expired" .. ((info and info.exp) and (" on " .. info.exp) or "")
 				elseif reason == "hwid" then
-					msg = "Key is locked to another device"
+					msg = "Key is already used on another device"
+				elseif reason == "platform" then
+					msg = "This key is for " .. ((info and info.need == "mobile") and "mobile" or "PC") .. " only"
 				elseif reason == "network" then
 					msg = "Could not reach key server"
 				else
@@ -1601,6 +1643,7 @@ do
 		warn("[Aurora KeySystem] HATA: " .. tostring(err))
 		pcall(function() (setclipboard or toclipboard)("[Aurora KeySystem error] " .. tostring(err)) end)
 		AuroraKeyOK = false
+		AuroraEnv.AuroraXRunning = nil
 		alive = false
 		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
 		pcall(function() if blur then blur:Destroy() end end)
@@ -1620,4 +1663,23 @@ do
 end
 
 if not AuroraKeyOK then return end
+
+-- SUNUCU MODU: ana script koda gomulu degil, key dogrulaninca sunucudan gelir
+if KEY_CONFIG.ServerUrl ~= "" and KEY_CONFIG.LoadMainFromServer then
+	local A = getgenv and getgenv().AuroraAuth
+	if A then
+		local HS = game:GetService("HttpService")
+		local base = (tostring(A.server):gsub("/+$", ""))
+		local ok, src = pcall(function()
+			return game:HttpGet(base .. "/s?key=" .. HS:UrlEncode(A.key) .. "&hwid=" .. HS:UrlEncode(A.hwid) .. "&p=" .. A.platform)
+		end)
+		if ok and type(src) == "string" and src ~= "" and string.sub(src, 1, 1) ~= "{" then
+			local fn, cerr = loadstring(src)
+			if fn then fn() else warn("[Aurora] script derlenemedi: " .. tostring(cerr)) end
+		else
+			warn("[Aurora] ana script sunucudan alinamadi")
+		end
+	end
+	return
+end
 -- ===================== KEY SYSTEM SONU: asagisi ana script =====================
