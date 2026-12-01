@@ -1,5 +1,5 @@
 --[[
-  AURORA X - PREMIUM KEY SYSTEM (v5 - yatay, net goruntu)
+  AURORA X - PREMIUM KEY SYSTEM (v6 - gercek veriler, key tipi/sure, bildirim)
   Kurulum: Ana scriptte  print("[Aurora] script basladi")  satirinin HEMEN ALTINA bu dosyanin tamamini yapistir.
   - Key dogrulanmadan menu acilmaz. Pencere kapatilirsa script durur.
   - Menu acilinca otomatik "Welcome" animasyonu cikar (ana scripte dokunmana gerek yok).
@@ -8,8 +8,15 @@
 ]]
 
 local KEY_CONFIG = {
-	Keys = { "AURORA-DEMO-0001", "AURORA-DEMO-0002" }, -- gecerli keyler (buyuk/kucuk harf farketmez)
-	KeyListUrl = "",                                    -- istege bagli: satir satir key iceren raw link
+	-- gecerli keyler (buyuk/kucuk harf farketmez). Her key: duz yazi ya da tablo olabilir:
+	--   "KEY"  veya  { Key = "KEY", Type = "Lifetime" }  veya  { Key = "KEY", Type = "Trial", Expires = "2027-06-30" }
+	--   istege bagli HWID = "..." yazarsan key sadece o cihazda calisir
+	Keys = {
+		{ Key = "AURORA-DEMO-0001", Type = "Lifetime" },
+		{ Key = "AURORA-DEMO-0002", Type = "Trial", Expires = "2027-06-30" },
+	},
+	-- istege bagli: satir satir key iceren raw link. Satir bicimi:  KEY|TIP|BITIS(YYYY-MM-DD)|HWID  (sadece KEY de olur)
+	KeyListUrl = "",
 	GetKeyLink = "https://discord.gg/tHUHTVzxxV",       -- GET KEY butonu bunu panoya kopyalar
 	SaveFile = "AuroraX_Key.txt",                       -- dogru key kaydedilir, sonraki acilista otomatik girilir
 	MaxAttempts = 5,
@@ -44,7 +51,31 @@ do
 		gameNameReady = true
 		return gameNameCache
 	end
-	task.spawn(getGameName)
+	local ContentProvider = game:GetService("ContentProvider")
+	local loadState = { name = false, avatar = false, icon = false, sounds = false }
+	local avatarImg = ""
+	local gameIconUrl = (game.GameId and game.GameId ~= 0) and ("rbxthumb://type=GameIcon&id=" .. game.GameId .. "&w=150&h=150") or ""
+	local executorName = nil
+	pcall(function()
+		local n = (identifyexecutor or getexecutorname)()
+		if type(n) == "string" and n ~= "" then executorName = n end
+	end)
+	-- GERCEK yukleme isleri (key dogrulanirken 3. adim bunlarin bitmesini bekler)
+	task.spawn(function() getGameName() loadState.name = true end)
+	task.spawn(function()
+		local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
+		if ok and type(img) == "string" then avatarImg = img end
+		loadState.avatar = true
+	end)
+	task.spawn(function()
+		if gameIconUrl ~= "" then
+			local tmp = Instance.new("ImageLabel")
+			tmp.Image = gameIconUrl
+			pcall(function() ContentProvider:PreloadAsync({ tmp }) end)
+			tmp:Destroy()
+		end
+		loadState.icon = true
+	end)
 
 	------------------------------------------------ renkler (tam siyah tema)
 	local C = {
@@ -293,7 +324,7 @@ do
 	local sfxOn = KEY_CONFIG.Sound ~= false
 	local gca = getcustomasset or getsynasset
 	task.spawn(function()
-		if not (writefile and gca) then return end
+		if not (writefile and gca) then loadState.sounds = true return end
 		for _, name in ipairs(ORDER) do
 			pcall(function()
 				local file = "AuroraKey_" .. name .. ".wav"
@@ -302,6 +333,7 @@ do
 			end)
 			task.wait()
 		end
+		loadState.sounds = true
 	end)
 	local function play(name, vol, speed)
 		if not sfxOn then return end
@@ -333,29 +365,82 @@ do
 
 	------------------------------------------------ key dogrulama
 	local function norm(s) return string.upper((tostring(s or ""):gsub("%s+", ""))) end
-	local remote = nil
+	local function trim(x)
+		x = tostring(x or "")
+		x = x:gsub("^%s+", "")
+		x = x:gsub("%s+$", "")
+		return x
+	end
+	local function parseEntry(raw)
+		if type(raw) == "table" then
+			local exp = raw.Expires
+			return { key = norm(raw.Key or raw[1]), type = raw.Type or (exp and "Premium" or "Lifetime"), exp = exp, hwid = raw.HWID }
+		end
+		local line = trim(raw)
+		if line == "" or string.sub(line, 1, 1) == "#" then return nil end
+		local parts = {}
+		for part in string.gmatch(line .. "|", "([^|]*)|") do parts[#parts + 1] = trim(part) end
+		local exp = (parts[3] and parts[3] ~= "") and parts[3] or nil
+		local ty = (parts[2] and parts[2] ~= "") and parts[2] or (exp and "Premium" or "Lifetime")
+		return { key = norm(parts[1]), type = ty, exp = exp, hwid = parts[4] }
+	end
+	local function parseExpiry(str)
+		local y, m, d = tostring(str):match("^(%d+)-(%d+)-(%d+)$")
+		if not y then return nil end
+		return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = 23, min = 59, sec = 59 })
+	end
+	local function getHwid()
+		local ok, id = pcall(function() return game:GetService("RbxAnalyticsService"):GetClientId() end)
+		if ok and type(id) == "string" and id ~= "" then return id end
+		return tostring(lp.UserId)
+	end
+	local localKeys = {}
+	for _, raw in ipairs(KEY_CONFIG.Keys) do
+		local e = parseEntry(raw)
+		if e and e.key ~= "" then localKeys[e.key] = e end
+	end
+	local remote, remoteFailed = nil, false
 	local function fetchRemote()
 		if remote then return remote end
-		remote = {}
+		local t = {}
+		remoteFailed = false
 		if KEY_CONFIG.KeyListUrl ~= "" then
 			local ok, body = pcall(function() return game:HttpGet(KEY_CONFIG.KeyListUrl) end)
 			if ok and type(body) == "string" then
 				for line in string.gmatch(body, "[^\r\n]+") do
-					local k = norm(line)
-					if k ~= "" then remote[k] = true end
+					local e = parseEntry(line)
+					if e and e.key ~= "" then t[e.key] = e end
 				end
+				remote = t
+			else
+				remoteFailed = true
 			end
+		else
+			remote = t
 		end
-		return remote
+		return t
 	end
+	-- doner: gecerli_mi, bilgi, sebep ("invalid" | "expired" | "hwid" | "network")
 	local function validate(key)
 		local k = norm(key)
-		if k == "" then return false end
-		for _, v in ipairs(KEY_CONFIG.Keys) do
-			if norm(v) == k then return true end
+		if k == "" then return false, nil, "invalid" end
+		local e = localKeys[k]
+		if not e then
+			e = fetchRemote()[k]
+			if not e then return false, nil, remoteFailed and "network" or "invalid" end
 		end
-		return fetchRemote()[k] == true
+		local info = { type = e.type, exp = e.exp }
+		if e.exp then
+			local t = parseExpiry(e.exp)
+			if t then
+				if t < os.time() then return false, info, "expired" end
+				info.daysLeft = math.max(1, math.ceil((t - os.time()) / 86400))
+			end
+		end
+		if e.hwid and e.hwid ~= "" and e.hwid ~= getHwid() then return false, info, "hwid" end
+		return true, info
 	end
+
 	local saved = ""
 	pcall(function()
 		if isfile and isfile(KEY_CONFIG.SaveFile) then saved = readfile(KEY_CONFIG.SaveFile) end
@@ -399,8 +484,45 @@ do
 	end
 
 	------------------------------------------------ MENU ACILINCA WELCOME ANIMASYONU (yatay)
-	local WW, WH = 600, 250
+	local WW, WH = 600, 270
 	local function wfit() return fitFor(WW, WH, 0.92, 0.9) end
+	local licenseInfo = nil
+
+	-- kose bildirimi (toast)
+	local function toast(title, text, col, dur)
+		local g = host:FindFirstChild("AuroraToast")
+		if not g then
+			g = mk("ScreenGui", { Name = "AuroraToast", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2001, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+			local lst = mk("Frame", { Name = "List", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 14), Size = UDim2.fromOffset(260, 400), BackgroundTransparency = 1 })
+			mk("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }).Parent = lst
+			lst.Parent = g
+			g.Parent = host
+		end
+		local lst = g:FindFirstChild("List")
+		if not lst then return end
+		col = col or C.ok
+		local wrap = mk("Frame", { Size = UDim2.fromOffset(260, 56), BackgroundTransparency = 1 })
+		local tc = mk("Frame", { Position = UDim2.fromOffset(300, 0), Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.row, BorderSizePixel = 0 }, { rc(12), stroke(C.line, 1, 0.1) })
+		mk("Frame", { Position = UDim2.fromOffset(0, 10), Size = UDim2.fromOffset(3, 36), BackgroundColor3 = col, BorderSizePixel = 0 }, { rc(2) }).Parent = tc
+		lb({ Text = title, Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -28, 0, 16), Position = UDim2.fromOffset(16, 10) }).Parent = tc
+		lb({ Text = text, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -28, 0, 14), Position = UDim2.fromOffset(16, 30) }).Parent = tc
+		tc.Parent = wrap
+		wrap.Parent = lst
+		play("step", 0.3, 1.1)
+		tw(tc, 0.45, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
+		task.delay(dur or 3.5, function()
+			tw(tc, 0.35, { Position = UDim2.fromOffset(300, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			task.wait(0.4)
+			wrap:Destroy()
+		end)
+	end
+
+	local function licenseText()
+		local lic = licenseInfo or {}
+		if lic.daysLeft then return lic.daysLeft .. (lic.daysLeft == 1 and " DAY LEFT" or " DAYS LEFT") end
+		return string.upper(lic.type or "LIFETIME")
+	end
+
 	local function showWelcome()
 		local name = lp.DisplayName ~= "" and lp.DisplayName or lp.Name
 		local wgui = mk("ScreenGui", { Name = "AuroraWelcome", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
@@ -427,12 +549,11 @@ do
 		rs.Parent = root
 		root.Parent = wgui
 
-		local CX, CY = 118, 125
+		local CX, CY = 118, 135
 		local orb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(400, 400), BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(200) })
 		table.insert(wso, { orb, "BackgroundColor3" })
 		orb.Parent = root
 
-		-- dönen renkli halka yerine: ince, sabit, tek renkli halkalar (nefes alir gibi hafif buyur/kuculur)
 		local ring = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(112, 112), BackgroundTransparency = 1 }, { rc(56) })
 		local ringSt = stroke(WHITE, 1.6, 0.5)
 		table.insert(wso, { ringSt, "Color" })
@@ -448,29 +569,30 @@ do
 		ring2S.Parent = ring2
 		ring2.Parent = root
 
-		local av = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = "" }, { rc(49) })
+		local av = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = avatarImg }, { rc(49) })
 		local avS = mk("UIScale", { Scale = 0 })
 		avS.Parent = av
 		av.Parent = root
-		task.spawn(function()
-			local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
-			if ok and av.Parent then av.Image = img end
-		end)
+		if avatarImg == "" then
+			task.spawn(function()
+				local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
+				if ok and av.Parent then av.Image = img end
+			end)
+		end
 
-		-- Discord tarzi "cevrimici" noktasi (avatarin sag altinda)
 		local dotW = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX + 35, CY + 35), Size = UDim2.fromOffset(20, 20), BackgroundColor3 = C.ok, BorderSizePixel = 0 }, { rc(10), stroke(Color3.fromRGB(12, 12, 16), 3, 0) })
 		local dotWS = mk("UIScale", { Scale = 0 })
 		dotWS.Parent = dotW
 		dotW.Parent = root
 
 		local TX = 232
-		-- saate gore gercek selamlama (sabit "welcome" yerine)
 		local hr = tonumber(os.date("%H")) or 12
 		local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
-		local function spaced(s)
+		if saved ~= "" then greet = greet .. "  -  WELCOME BACK" end
+		local function spaced(str)
 			local out = {}
-			for i = 1, #s do
-				local c = string.sub(s, i, i)
+			for i = 1, #str do
+				local c = string.sub(str, i, i)
 				out[#out + 1] = (c == " ") and "  " or c
 			end
 			return table.concat(out, " ")
@@ -478,64 +600,85 @@ do
 		local t1 = os.clock()
 		while not gameNameReady and os.clock() - t1 < 3 do task.wait(0.05) end
 		local gameName = getGameName()
-		local tag = lb({ Text = spaced(greet), Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 16), Position = UDim2.fromOffset(TX, 62), TextTransparency = 1 })
+
+		local tag = lb({ Text = spaced(greet), Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 16), Position = UDim2.fromOffset(TX, 72), TextTransparency = 1 })
 		table.insert(wso, { tag, "TextColor3" })
 		tag.Parent = root
 
-		local nameL = lb({ Text = name, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(350, 52), Position = UDim2.fromOffset(TX, 82), MaxVisibleGraphemes = 0 })
+		local nameL = lb({ Text = name, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(350, 52), Position = UDim2.fromOffset(TX, 92), MaxVisibleGraphemes = 0 })
 		mk("UITextSizeConstraint", { MaxTextSize = 44, MinTextSize = 18 }).Parent = nameL
 		local nameG = mk("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(165, 168, 190)), ColorSequenceKeypoint.new(0.5, WHITE), ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 168, 190)) }) })
 		nameG.Parent = nameL
 		nameL.Parent = root
 
-		local userL = lb({ Text = "@" .. lp.Name, TextSize = 12, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 16), Position = UDim2.fromOffset(TX, 138), TextTransparency = 1 })
+		local userL = lb({ Text = "@" .. lp.Name, TextSize = 12, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 16), Position = UDim2.fromOffset(TX, 148), TextTransparency = 1 })
 		userL.Parent = root
 
-		local line = mk("Frame", { Position = UDim2.fromOffset(TX, 164), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) })
+		local line = mk("Frame", { Position = UDim2.fromOffset(TX, 174), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) })
 		local lg = wag(line, 0)
 		lg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.7, 0.25), NumberSequenceKeypoint.new(1, 1) })
 		line.Parent = root
 
 		local function chip(txt, x, w, fillMode)
-			local f = mk("Frame", { Position = UDim2.fromOffset(x, 180), Size = UDim2.fromOffset(w, 24), BackgroundColor3 = fillMode == "acc" and WHITE or (fillMode == "ok" and C.ok or C.row2), BackgroundTransparency = fillMode == "ok" and 0.82 or 0, BorderSizePixel = 0 }, { rc(12) })
+			local f = mk("Frame", { Position = UDim2.fromOffset(x, 190), Size = UDim2.fromOffset(w, 24), BackgroundColor3 = fillMode == "acc" and WHITE or (fillMode == "ok" and C.ok or C.row2), BackgroundTransparency = fillMode == "ok" and 0.82 or 0, BorderSizePixel = 0 }, { rc(12) })
 			if fillMode == "acc" then wag(f, 0) end
 			if fillMode == "ok" then stroke(C.ok, 1.2, 0.2).Parent = f end
 			if fillMode == "dim" then stroke(C.line, 1.2, 0.2).Parent = f end
 			lb({ Text = txt, Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = fillMode == "ok" and C.ok or (fillMode == "dim" and C.sub or WHITE), Size = UDim2.fromScale(1, 1) }).Parent = f
-			local s = mk("UIScale", { Scale = 0 })
-			s.Parent = f
+			local sc = mk("UIScale", { Scale = 0 })
+			sc.Parent = f
 			f.Parent = root
-			return s
+			return sc
 		end
+		local licTxt = licenseText()
 		local c1 = chip("PREMIUM", TX, 86, "acc")
 		local c2 = chip("KEY VERIFIED", TX + 94, 108, "ok")
-		local c3 = chip("v2.0", TX + 210, 56, "dim")
+		local c3 = chip(licTxt, TX + 210, math.max(64, #licTxt * 7 + 26), "dim")
 
-		local hint = lb({ Text = (saved ~= "" and "Welcome back" or "Welcome") .. " to Aurora X  -  " .. gameName, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 14), Position = UDim2.fromOffset(TX, 218), TextTransparency = 1 })
-		hint.Parent = root
+		-- oyun kutusu: gercek ikon + ad + canli bilgiler
+		local gIcon = mk("ImageLabel", { Position = UDim2.fromOffset(TX, 226), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = gameIconUrl }, { rc(8), stroke(C.line, 1, 0.3) })
+		gIcon.Parent = root
+		local gName = lb({ Text = gameName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(320, 15), Position = UDim2.fromOffset(TX + 40, 226), TextTransparency = 1 })
+		gName.Parent = root
+		local fps = 60
+		local function statsText()
+			local okp, p = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+			local parts = { okp and (math.floor(p + 0.5) .. " ms") or "-- ms", fps .. " FPS", #Players:GetPlayers() .. "/" .. Players.MaxPlayers .. " players" }
+			if executorName then parts[#parts + 1] = executorName end
+			return table.concat(parts, "  |  ")
+		end
+		local gStats = lb({ Text = statsText(), Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(320, 13), Position = UDim2.fromOffset(TX + 40, 244), TextTransparency = 1 })
+		gStats.Parent = root
 
+		local wFrames, wLast = 0, os.clock()
 		local conn = RunService.Heartbeat:Connect(function()
 			local t = os.clock()
 			local hue = 0.74 + math.sin(t * 0.5) * 0.04
 			local a, b = Color3.fromHSV(hue, 0.6, 1), Color3.fromHSV((hue + 0.09) % 1, 0.66, 1)
 			local seq = ColorSequence.new(a, b)
 			for _, g in ipairs(wgr) do if g.Parent then g.Color = seq end end
-			for _, s in ipairs(wso) do if s[1].Parent then s[1][s[2]] = a end end
+			for _, so in ipairs(wso) do if so[1].Parent then so[1][so[2]] = a end end
 			ringS.Scale = 1 + math.sin(t * 1.6) * 0.02
 			ring2S.Scale = 1 + math.sin(t * 1.6 + 1.5) * 0.03
 			nameG.Offset = Vector2.new(((t * 0.5) % 2) - 1, 0)
 			orb.BackgroundTransparency = 1 - (1 - (0.9 + math.sin(t * 2) * 0.03)) * orbA.Value
+			wFrames = wFrames + 1
+			if t - wLast >= 0.5 then
+				fps = math.floor(wFrames / (t - wLast) + 0.5)
+				wFrames, wLast = 0, t
+				gStats.Text = statsText()
+			end
 		end)
 
 		local function sparks()
 			local cols = { A1, WHITE, WHITE }
-			for _ = 1, 14 do
+			for _ = 1, 6 do
 				local sz = sndRnd:NextInteger(2, 4)
-				local p = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = cols[sndRnd:NextInteger(1, #cols)], BorderSizePixel = 0, ZIndex = 5 }, { rc(3) })
-				p.Parent = root
-				local ang, d, t = sndRnd:NextNumber(0, TAU), sndRnd:NextNumber(70, 170), sndRnd:NextNumber(1.1, 1.8)
-				tw(p, t, { Position = UDim2.fromOffset(CX + math.cos(ang) * d, CY + math.sin(ang) * d * 0.7), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-				task.delay(t + 0.1, function() p:Destroy() end)
+				local pt = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = cols[sndRnd:NextInteger(1, #cols)], BorderSizePixel = 0, ZIndex = 5 }, { rc(3) })
+				pt.Parent = root
+				local ang, d, tt = sndRnd:NextNumber(0, TAU), sndRnd:NextNumber(70, 170), sndRnd:NextNumber(1.1, 1.8)
+				tw(pt, tt, { Position = UDim2.fromOffset(CX + math.cos(ang) * d, CY + math.sin(ang) * d * 0.7), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+				task.delay(tt + 0.1, function() pt:Destroy() end)
 			end
 		end
 
@@ -557,12 +700,13 @@ do
 		tw(line, 0.7, { Size = UDim2.fromOffset(330, 2) })
 		tw(userL, 0.5, { TextTransparency = 0 })
 		task.wait(0.25)
-		for i, s in ipairs({ c1, c2, c3 }) do
-			tw(s, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+		for i, sc in ipairs({ c1, c2, c3 }) do
+			tw(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 			play("step", 0.25, 1 + (i - 1) * 0.15)
 			task.wait(0.12)
 		end
-		tw(hint, 0.5, { TextTransparency = 0 })
+		tw(gName, 0.5, { TextTransparency = 0 })
+		tw(gStats, 0.5, { TextTransparency = 0 })
 		task.wait(2.4)
 
 		-- cikis
@@ -578,13 +722,15 @@ do
 	end
 
 	local function waitAndWelcome()
-		-- ana menu acilirsa onu bekle, ama en fazla 4 sn; acilmasa da karsilama yine gosterilir
+		-- ana menu acilirsa onu bekle (en fazla 4 sn) ve GERCEK acilis suresini olc
 		local t0 = os.clock()
+		local loadTime = nil
 		while os.clock() - t0 < 4 do
-			local g = host:FindFirstChild("AuroraX") or lp:FindFirstChild("PlayerGui") and lp.PlayerGui:FindFirstChild("AuroraX")
+			local pg = lp:FindFirstChild("PlayerGui")
+			local g = host:FindFirstChild("AuroraX") or (pg and pg:FindFirstChild("AuroraX"))
 			local h = g and g:FindFirstChild("Holder")
-			if h and h.Visible then break end
-			task.wait(0.1)
+			if h and h.Visible then loadTime = os.clock() - t0 break end
+			task.wait(0.05)
 		end
 		task.wait(0.3)
 		local ok, err = pcall(showWelcome)
@@ -593,6 +739,18 @@ do
 			pcall(function() local b = Lighting:FindFirstChild("AuroraWelcomeBlur") if b then b:Destroy() end end)
 			pcall(function() local g = host:FindFirstChild("AuroraWelcome") if g then g:Destroy() end end)
 		end
+		pcall(function()
+			if loadTime then
+				toast("Aurora X loaded", string.format("Menu ready in %.1fs", loadTime), C.ok)
+			else
+				toast("Key verified", "License: " .. licenseText():lower(), C.ok)
+			end
+			local lic = licenseInfo
+			if lic and lic.daysLeft and lic.daysLeft <= 3 then
+				task.wait(0.5)
+				toast("License expiring soon", "Your key ends in " .. lic.daysLeft .. " day(s)", C.warn, 5)
+			end
+		end)
 	end
 
 	------------------------------------------------ KEY ARAYUZU (yatay)
@@ -674,7 +832,7 @@ do
 		scan.Parent = bgLayer
 
 		local rnd = Random.new()
-		for i = 1, 22 do
+		for i = 1, 10 do
 			local sz = rnd:NextInteger(2, 4)
 			local p = mk("Frame", { Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(2) })
 			p.Parent = bgLayer
@@ -732,7 +890,7 @@ do
 		ag(badge, 0)
 		lb({ Text = "PREMIUM", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = badge
 		badge.Parent = left
-		lb({ Text = "KEY SYSTEM  -  v5.0", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
+		lb({ Text = "KEY SYSTEM  -  v6.0", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
 		local feats = { "Aimbot, ESP & Hitbox", "Fly, Noclip & Teleport", "Custom Sky & Themes" }
 		for i, t in ipairs(feats) do
 			local y = 220 + (i - 1) * 25
@@ -770,6 +928,8 @@ do
 			tw(sfxB, 0.2, { TextColor3 = sfxOn and C.ok or C.dim })
 			play("click", 0.35)
 		end)
+		sfxB.MouseEnter:Connect(function() tw(sfxB, 0.15, { BackgroundColor3 = C.line }) play("hover", 0.2) end)
+		sfxB.MouseLeave:Connect(function() tw(sfxB, 0.15, { BackgroundColor3 = C.row2 }) end)
 		sfxB.Parent = card
 
 		-- key kutusu
@@ -972,6 +1132,16 @@ do
 			play("click", 0.4)
 			local ok = pcall(function() (setclipboard or toclipboard)(KEY_CONFIG.GetKeyLink) end)
 			setStatus(ok and "Key link copied to clipboard" or KEY_CONFIG.GetKeyLink, ok and C.ok or C.warn)
+			if ok then
+				getL.Text = "COPIED!"
+				getL.TextColor3 = C.ok
+				task.delay(1.6, function()
+					if getL.Parent then
+						getL.Text = "GET KEY"
+						getL.TextColor3 = C.sub
+					end
+				end)
+			end
 		end)
 		pasteB.MouseButton1Click:Connect(function()
 			play("click", 0.35)
@@ -1043,14 +1213,18 @@ do
 		ovTrack.Parent = ovC
 		ovC.Parent = ov
 		ov.Parent = card
-		task.spawn(function()
-			local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
-			if ok and av.Parent then av.Image = img end
-		end)
+		if avatarImg ~= "" then
+			av.Image = avatarImg
+		else
+			task.spawn(function()
+				local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
+				if ok and av.Parent then av.Image = img end
+			end)
+		end
 
 		local function confetti()
 			-- renkli konfeti yerine: yumusak dalga halkalari + birkac ince parcacik
-			for k = 1, 2 do
+			for k = 1, 1 do
 				task.delay((k - 1) * 0.3, function()
 					if not ovC.Parent then return end
 					local r = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(100, 100), BackgroundTransparency = 1, ZIndex = 24 }, { rc(200) })
@@ -1064,7 +1238,7 @@ do
 				end)
 			end
 			local cols = { A1, WHITE, WHITE }
-			for _ = 1, 12 do
+			for _ = 1, 5 do
 				local sz = rnd:NextInteger(2, 4)
 				local p = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = cols[rnd:NextInteger(1, #cols)], BorderSizePixel = 0, ZIndex = 25 }, { rc(3) })
 				p.Parent = ovC
@@ -1167,15 +1341,22 @@ do
 			cleanup()
 		end
 
-		local function success(key)
+		local function success(key, info, fast)
 			pcall(function() if writefile then writefile(KEY_CONFIG.SaveFile, norm(key)) end end)
+			licenseInfo = info
 			setStatus("Access granted", C.ok)
 			play("success", 0.65)
-			task.wait(0.3)
+			if fast then
+				-- kayitli key: uzun animasyon yok, hemen gec
+				task.wait(0.35)
+				finish(true)
+				return
+			end
+			task.wait(0.25)
 			ov.Visible = true
 			tw(ov, 0.4, { BackgroundTransparency = 0 })
 			tw(bStroke, 0.4, { Color = C.ok })
-			task.wait(0.4)
+			task.wait(0.35)
 			ovC.Visible = true
 			tw(avScale, 0.7, { Scale = 1 }, Enum.EasingStyle.Back)
 			tw(avRingScale, 0.8, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -1184,16 +1365,31 @@ do
 			confetti()
 			typeText(ovTitle, "ACCESS GRANTED", 0.045, 0.18)
 			typeText(ovSub1, "Key verified successfully", 0.022, nil)
+			ovSub.Text = "License: " .. ((info and info.daysLeft) and (info.daysLeft .. " day(s) left") or (info and info.type or "Lifetime"))
 			tw(ovSub, 0.4, { TextTransparency = 0 })
-			tw(ovFill, 1.3, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Sine)
-			task.wait(1.4)
-			ovSub.Text = "Ready!"
+			tw(ovFill, 0.7, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Sine)
+			task.wait(1.0)
 			ovSub.TextColor3 = C.ok
-			task.wait(0.9)
+			ovSub.Text = "Ready!"
+			task.wait(0.5)
 			finish(true)
 		end
 
-		local function verify(key)
+		-- 3. adim: gercek yukleme (oyun adi, avatar, oyun ikonu, sesler) bitene kadar bekler
+		local function loadAll(fast)
+			local keys = { "name", "avatar", "icon", "sounds" }
+			local t0 = os.clock()
+			while os.clock() - t0 < 6 do
+				local n = 0
+				for _, k in ipairs(keys) do if loadState[k] then n = n + 1 end end
+				setProg(0.7 + 0.3 * n / #keys, 0.2)
+				if n == #keys then break end
+				task.wait(0.1)
+			end
+			if not fast and os.clock() - t0 < 0.25 then task.wait(0.25 - (os.clock() - t0)) end
+		end
+
+		local function verify(key, fast)
 			if busy or done then return end
 			if os.clock() < lockedUntil then return end
 			key = norm(key)
@@ -1210,35 +1406,54 @@ do
 			setStep(1, "active")
 			dots("Connecting to server")
 			setProg(0.15)
-			task.wait(0.4 + rnd:NextNumber() * 0.35)
+			-- gercek ag istegi (KeyListUrl varsa); en az kisa bir sure gorunsun
+			local tNet = os.clock()
 			fetchRemote()
+			local minNet = fast and 0.15 or 0.35
+			if os.clock() - tNet < minNet then task.wait(minNet - (os.clock() - tNet)) end
 			setStep(1, "done")
 			fillLine(1, true)
 			setStep(2, "active")
 			dots("Validating key")
-			setProg(0.5)
-			task.wait(0.55 + rnd:NextNumber() * 0.45)
-			if not validate(key) then
+			setProg(0.45)
+			task.wait(fast and 0.1 or 0.3)
+			local valid, info, reason = validate(key)
+			if not valid then
 				setStep(2, "fail")
 				statusTok = statusTok + 1
 				pgOverride = ColorSequence.new(C.err, C.err)
 				setProg(0.5, 0.2)
-				attempts = attempts + 1
-				local leftTry = KEY_CONFIG.MaxAttempts - attempts
-				if leftTry <= 0 then
-					attempts = 0
-					lockedUntil = os.clock() + KEY_CONFIG.LockSeconds
-					setStatus("Too many attempts", C.err)
-					task.spawn(function()
-						while alive and os.clock() < lockedUntil do
-							verifyL.Text = "LOCKED " .. math.ceil(lockedUntil - os.clock()) .. "s"
-							task.wait(0.25)
-						end
-						verifyL.Text = "VERIFY KEY"
-					end)
+				local msg
+				if reason == "expired" then
+					msg = "Key expired" .. ((info and info.exp) and (" on " .. info.exp) or "")
+				elseif reason == "hwid" then
+					msg = "Key is locked to another device"
+				elseif reason == "network" then
+					msg = "Could not reach key server"
 				else
-					setStatus("Invalid key - " .. leftTry .. " attempt(s) left", C.err)
+					msg = "Invalid key"
+				end
+				if reason == "network" then
 					verifyL.Text = "VERIFY KEY"
+					setStatus(msg .. " - try again", C.err)
+				else
+					attempts = attempts + 1
+					local leftTry = KEY_CONFIG.MaxAttempts - attempts
+					if leftTry <= 0 then
+						attempts = 0
+						lockedUntil = os.clock() + KEY_CONFIG.LockSeconds
+						setStatus("Too many attempts", C.err)
+						task.spawn(function()
+							while alive and os.clock() < lockedUntil do
+								verifyL.Text = "LOCKED " .. math.ceil(lockedUntil - os.clock()) .. "s"
+								task.wait(0.25)
+							end
+							verifyL.Text = "VERIFY KEY"
+						end)
+					else
+						setStatus(msg .. " - " .. leftTry .. " attempt(s) left", C.err)
+						verifyL.Text = "VERIFY KEY"
+					end
 				end
 				shake()
 				task.wait(1)
@@ -1251,14 +1466,14 @@ do
 			setStep(2, "done")
 			fillLine(2, true)
 			setStep(3, "active")
-			dots("Loading modules")
-			setProg(0.85)
-			task.wait(0.45 + rnd:NextNumber() * 0.4)
+			dots("Loading assets")
+			setProg(0.7)
+			loadAll(fast)
 			setStep(3, "done")
 			setProg(1, 0.3)
 			pgOverride = ColorSequence.new(C.ok, Color3.fromRGB(52, 214, 168))
 			verifyL.Text = "SUCCESS"
-			success(key)
+			success(key, info, fast)
 		end
 
 		verifyB.MouseButton1Click:Connect(function()
@@ -1332,7 +1547,7 @@ do
 				input.Text = saved
 				setStatus("Saved key found", C.sub)
 				task.wait(0.5)
-				verify(saved)
+				verify(saved, true)
 			end)
 		end
 
