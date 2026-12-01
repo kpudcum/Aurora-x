@@ -627,9 +627,8 @@ do
 
 		local CX, CY = 118, 135
         local orbSize = 200
-		local orb = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(orbSize * 1.5, orbSize * 1.5), BackgroundTransparency = 1, BorderSizePixel = 0,
-			Image = "rbxassetid://6014261993", ImageTransparency = 1, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), SliceScale = 3 })
-		table.insert(wso, { orb, "ImageColor3" })
+		local orb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(orbSize, orbSize), BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(orbSize / 2) })
+		table.insert(wso, { orb, "BackgroundColor3" })
 		orb.Parent = root
 
 		local ring = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1 }, { rc(49) })
@@ -739,7 +738,7 @@ do
 			ringS.Scale = 1 + math.sin(t * 1.1) * 0.02
 			ring2S.Scale = 1 + math.sin(t * 1.1 + 1.5) * 0.03
 			nameG.Offset = Vector2.new(((t * 0.5) % 2) - 1, 0)
-			orb.ImageTransparency = 1 - (1 - (0.84 + math.sin(t * 0.9) * 0.03)) * orbA.Value
+			orb.BackgroundTransparency = 1 - (1 - (0.9 + math.sin(t * 2) * 0.03)) * orbA.Value
 			wFrames = wFrames + 1
 			if t - wLast >= 0.5 then
 				fps = math.floor(wFrames / (t - wLast) + 0.5)
@@ -812,6 +811,7 @@ do
 		if g then
 			while g.Parent do task.wait(0.3) end
 		end
+		task.wait(2)
 		AuroraEnv.AuroraXRunning = nil
 	end
 
@@ -919,14 +919,14 @@ do
 			end
 			return g
 		end
-		local blob1 = radialGlow(400, 14, 0.975, 1)
-		local blob2 = radialGlow(360, 14, 0.98, 2)
+		local blob1 = radialGlow(340, 26, 0.99, 1)
+		local blob2 = radialGlow(300, 26, 0.992, 2)
 		blob1.Parent, blob2.Parent = bgLayer, bgLayer
 
 
 		local leftBg = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundColor3 = Color3.fromRGB(7, 7, 13), BackgroundTransparency = 0.4, BorderSizePixel = 0 })
 		local lOrbSize, lOrbY = 210, 115
-		local lOrb = radialGlow(lOrbSize * 1.1, 12, 0.975, 1)
+		local lOrb = radialGlow(lOrbSize * 1.1, 22, 0.99, 1)
 		lOrb.AnchorPoint = Vector2.new(0.5, 0.5)
 		lOrb.Position = UDim2.fromOffset(LW / 2, lOrbY)
 		lOrb.Parent = leftBg
@@ -1355,8 +1355,8 @@ do
 			sRingG.Rotation = (t * 90) % 360
 			hRingG.Rotation = (t * 60) % 360
 			titleG.Offset = Vector2.new(((t * 0.45) % 2) - 1, 0)
-			blob1.Position = UDim2.fromOffset(-140 + math.sin(t * 0.13) * 45, -150 + math.cos(t * 0.11) * 35)
-			blob2.Position = UDim2.new(1, -230 + math.cos(t * 0.12) * 45, 1, -220 + math.sin(t * 0.10) * 35)
+			blob1.Position = UDim2.fromOffset(-110 + math.sin(t * 0.13) * 40, -130 + math.cos(t * 0.11) * 30)
+			blob2.Position = UDim2.new(1, -190 + math.cos(t * 0.12) * 40, 1, -180 + math.sin(t * 0.10) * 30)
 			frames = frames + 1
 			if t - last >= 0.5 then
 				local fps = frames / (t - last)
@@ -1410,7 +1410,7 @@ do
 			if done then return end
 			done = true
 			AuroraKeyOK = ok
-			if not ok then AuroraEnv.AuroraXRunning = nil end
+			if not ok then task.delay(2, function() AuroraEnv.AuroraXRunning = nil end) end
 			if ok then task.spawn(waitAndWelcome) task.spawn(watchMenu) end
 			curtain.BackgroundTransparency = 1
 			curtain.Visible = true
