@@ -37,6 +37,7 @@ local KEY_CONFIG = {
 
 -- Tek calistirma engeli KALDIRILDI: script istedigin kadar tekrar calistirilip acilabilir
 local AuroraEnv = (getgenv and getgenv()) or _G
+AuroraEnv.AuroraWelcomeDone = nil -- ana menu bunu bekler (false = Welcome ekrani suruyor)
 
 local AuroraKeyOK = false
 do
@@ -329,7 +330,50 @@ do
 			return b
 		end,
 	}
-	local ORDER = { "whoosh", "open", "click", "tick", "hover", "step", "error", "success", "welcome" }
+	-- ANA MENU SESLERI (toggle, sekme, bildirim, kapanis)
+	SYN.ui_on = function()
+		local b = newBuf(0.2)
+		addNote(b, 0, 0.14, 880, 0.32, 0.2, 0.05)
+		addNote(b, 0.05, 0.14, 1318.5, 0.28, 0.2, 0.05)
+		return b
+	end
+	SYN.ui_off = function()
+		local b = newBuf(0.2)
+		addNote(b, 0, 0.14, 1174.7, 0.28, 0.2, 0.05)
+		addNote(b, 0.05, 0.14, 784, 0.26, 0.2, 0.05)
+		return b
+	end
+	SYN.ui_tab = function()
+		local b = newBuf(0.24)
+		local y = 0
+		for i = 1, #b do
+			local p = (i / SR) / 0.24
+			y = y + 0.2 * ((sndRnd:NextNumber() * 2 - 1) - y)
+			b[i] = y * math.sin(math.pi * p) ^ 2 * 0.55
+		end
+		addNote(b, 0.03, 0.2, 1046.5, 0.14, 0.2, 0.05)
+		return b
+	end
+	SYN.ui_pop = function()
+		local b = newBuf(0.32)
+		for i = 1, #b do
+			local t = i / SR
+			local f = 600 + 900 * math.min(1, t * 12)
+			b[i] = math.sin(TAU * f * t) * math.exp(-t * 18) * 0.32
+		end
+		addNote(b, 0.05, 0.26, 1568, 0.12)
+		return b
+	end
+	SYN.ui_close = function()
+		local b = newBuf(0.36)
+		for i = 1, #b do
+			local t = i / SR
+			local p = t / 0.36
+			b[i] = math.sin(TAU * (900 - 500 * p) * t) * math.sin(math.pi * p) ^ 2 * 0.2
+		end
+		return b
+	end
+	local ORDER = { "whoosh", "open", "click", "tick", "hover", "step", "error", "success", "welcome", "ui_on", "ui_off", "ui_tab", "ui_pop", "ui_close" }
 	local FALLBACK = {
 		click = "rbxasset://sounds/electronicpingshort.wav", step = "rbxasset://sounds/electronicpingshort.wav",
 		open = "rbxasset://sounds/electronicpingshort.wav", success = "rbxasset://sounds/electronicpingshort.wav",
@@ -363,6 +407,13 @@ do
 			s:Play()
 			task.delay(6, function() s:Destroy() end)
 		end)
+	end
+
+	-- ses motoru ana menuyle paylasilir (ayni sesler, ayarlardan acilip kapatilabilir)
+	AuroraEnv.AuroraSFX = play
+	AuroraEnv.AuroraSFXEnabled = function(v)
+		if v ~= nil then sfxOn = v and true or false end
+		return sfxOn
 	end
 
 	-- harf harf yazma efekti (tamamlanana kadar bekler)
@@ -817,29 +868,19 @@ do
 	end
 
 	local function waitAndWelcome()
-		-- ana menu acilirsa onu bekle (en fazla 4 sn) ve GERCEK acilis suresini olc
-		local t0 = os.clock()
-		local loadTime = nil
-		while os.clock() - t0 < 4 do
-			local pg = lp:FindFirstChild("PlayerGui")
-			local g = host:FindFirstChild("AuroraX") or (pg and pg:FindFirstChild("AuroraX"))
-			local h = g and g:FindFirstChild("Holder")
-			if h and h.Visible then loadTime = os.clock() - t0 break end
-			task.wait(0.05)
-		end
-		task.wait(0.3)
+		-- ONCE Welcome ekrani oynar; ana menu bu bitene kadar ACILMAZ (AuroraWelcomeDone bayragi)
+		AuroraEnv.AuroraWelcomeDone = false
+		task.wait(0.2)
 		local ok, err = pcall(showWelcome)
 		if not ok then
 			warn("[Aurora Welcome] " .. tostring(err))
 			pcall(function() local b = Lighting:FindFirstChild("AuroraWelcomeBlur") if b then b:Destroy() end end)
 			pcall(function() local g = host:FindFirstChild("AuroraWelcome") if g then g:Destroy() end end)
 		end
+		AuroraEnv.AuroraWelcomeDone = true
+		task.wait(0.9)
 		pcall(function()
-			if loadTime then
-				toast("Aurora X loaded", string.format("Menu ready in %.1fs", loadTime), C.ok)
-			else
-				toast("Key verified", "License: " .. licenseText():lower(), C.ok)
-			end
+			toast("Aurora X ready", "License: " .. licenseText():lower(), C.ok)
 			local lic = licenseInfo
 			if lic and lic.daysLeft and lic.daysLeft <= 3 then
 				task.wait(0.5)
@@ -1532,7 +1573,7 @@ do
 			done = true
 			AuroraKeyOK = ok
 			if not ok then AuroraEnv.AuroraXRunning = nil end
-			if ok then task.spawn(waitAndWelcome) task.spawn(watchMenu) end
+			if ok then AuroraEnv.AuroraWelcomeDone = false task.spawn(waitAndWelcome) task.spawn(watchMenu) end
 			curtain.BackgroundTransparency = 1
 			curtain.Visible = true
 			tw(scale, 0.5, { Scale = fit() * (ok and 1.08 or 0.85) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -2037,6 +2078,90 @@ local function accentGrad(parent, rot)
 	return g
 end
 
+-- ALTIN PREMIUM ROZETI
+local GOLD1, GOLD2 = Color3.fromRGB(255, 218, 110), Color3.fromRGB(255, 152, 58)
+local function goldChip(parent, w, h, txt, ts, pos)
+	local c = new("Frame", { Size = UDim2.fromOffset(w, h), Position = pos, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(math.floor(h / 2)) })
+	new("UIGradient", { Rotation = 0, Color = ColorSequence.new(GOLD1, GOLD2) }).Parent = c
+	label({ Text = txt, Font = Enum.Font.GothamBlack, TextSize = ts, TextColor3 = Color3.fromRGB(46, 28, 0), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = c
+	c.Parent = parent
+	return c
+end
+
+-- PREMIUM LOGO: sekillerden cizilen A (kirpmasiz), kivilcim ve gecen parilti. Vurgu rengine uyar.
+local function logoMark(base, sz)
+	local k = sz / 62
+	local inner = new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -math.max(2, math.floor(6 * k)), 1, -math.max(2, math.floor(6 * k))), BackgroundColor3 = Color3.fromRGB(11, 11, 20), BorderSizePixel = 0 }, { corner(math.max(4, math.floor(16 * k))) })
+	local tint = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.86, BorderSizePixel = 0 })
+	accentGrad(tint, 90)
+	tint.Parent = inner
+	local gloss = new("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.84), NumberSequenceKeypoint.new(1, 1) }) }).Parent = gloss
+	gloss.Parent = inner
+	local function bar(w, h, x, y, rot, rad)
+		local b = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x * k, 0.5, y * k), Size = UDim2.fromOffset(w * k, h * k), Rotation = rot, BackgroundColor3 = accent, BorderSizePixel = 0 }, { corner(math.floor(rad * k)) })
+		onAccent(function(a) b.BackgroundColor3 = a end)
+		b.Parent = inner
+	end
+	bar(7.5, 38, -9.2, 0, 20, 2)
+	bar(7.5, 38, 9.2, 0, -20, 2)
+	bar(12.4, 5, 0, -16.7, 0, 2)
+	bar(17, 5, 0, 7, 0, 0)
+	local spk = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17 * k, 0.5, -17 * k), Size = UDim2.fromOffset(11 * k, 11 * k), BackgroundTransparency = 1 })
+	local spkS = new("UIScale", { Scale = 1 })
+	spkS.Parent = spk
+	new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, math.max(1, 2 * k), 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }).Parent = spk
+	new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, math.max(1, 2 * k)), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }).Parent = spk
+	spk.Parent = inner
+	local shine = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.3, 0, 0.5, 0), Size = UDim2.fromOffset(12 * k, 90 * k), Rotation = 25, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0 })
+	shine.Parent = inner
+	inner.Parent = base
+	task.spawn(function()
+		while spk.Parent do
+			tween(spkS, 0.9, { Scale = 1.25 }, Enum.EasingStyle.Sine)
+			task.wait(0.9)
+			tween(spkS, 0.9, { Scale = 0.7 }, Enum.EasingStyle.Sine)
+			task.wait(0.9)
+		end
+	end)
+	task.spawn(function()
+		task.wait(0.8)
+		while shine.Parent do
+			shine.Position = UDim2.new(-0.3, 0, 0.5, 0)
+			tween(shine, 0.9, { Position = UDim2.new(1.3, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+			task.wait(4.2)
+		end
+	end)
+end
+
+-- SES + BASMA EFEKTI (key system ses motorunu kullanir; yoksa sessiz calisir)
+local sfxLast = {}
+local function sfx(name, vol, speed, gap)
+	local now = os.clock()
+	if gap and sfxLast[name] and now - sfxLast[name] < gap then return end
+	sfxLast[name] = now
+	local p = AuroraEnv and AuroraEnv.AuroraSFX
+	if type(p) == "function" then pcall(p, name, vol, speed) end
+end
+local function pressFx(obj)
+	local sc = obj:FindFirstChild("AuroraPress")
+	if not sc then
+		sc = new("UIScale", { Name = "AuroraPress", Scale = 1 })
+		sc.Parent = obj
+	end
+	tween(sc, 0.08, { Scale = 0.965 }, Enum.EasingStyle.Quad).Completed:Connect(function()
+		tween(sc, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
+	end)
+end
+local function ripple(r, col)
+	local mp = UIS:GetMouseLocation()
+	local rel = Vector2.new(mp.X - r.AbsolutePosition.X, mp.Y - r.AbsolutePosition.Y)
+	if rel.X < 0 or rel.Y < 0 or rel.X > r.AbsoluteSize.X or rel.Y > r.AbsoluteSize.Y then rel = r.AbsoluteSize / 2 end
+	local rip = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(rel.X, rel.Y), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = col or accent, BackgroundTransparency = 0.6, BorderSizePixel = 0, ZIndex = 4 }, { corner(999) })
+	rip.Parent = r
+	tween(rip, 0.6, { Size = UDim2.fromOffset(340, 340), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad).Completed:Connect(function() rip:Destroy() end)
+end
+
 local function makeDrag(track, fn)
 	local dragging = false
 	local sf = nil
@@ -2090,6 +2215,7 @@ function Aurora:Notify(title, body, duration, kind)
 	title = T_(tostring(title)); body = T_(tostring(body))
 	duration = duration or 4
 	notifN = notifN + 1
+	sfx("ui_pop", 0.3, kind == "error" and 0.8 or kind == "warn" and 0.92 or 1.05, 0.08)
 	local col = ({ success = T.ok, warn = T.warn, error = T.err })[kind]
 	local glyph = ({ success = "+", warn = "!", error = "X" })[kind] or "i"
 
@@ -2164,6 +2290,7 @@ end
 function Aurora:CreateWindow(titleText, subtitle)
 	local Window = {}
 	local tabs, tabBtns, rows = {}, {}, {}
+	local tabOrder, tabCards = {}, {}
 	local W, H = 760, 500
 	local TOP, STATUS, SIDE = 54, 28, 184
 
@@ -2224,6 +2351,34 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local blob2 = new("Frame", { Size = UDim2.fromOffset(340, 340), Position = UDim2.new(1, -180, 1, -150), BackgroundTransparency = 0.92, BorderSizePixel = 0 }, { corner(170) })
 	onAccent(function(a, b) blob1.BackgroundColor3 = a blob2.BackgroundColor3 = b end)
 	blob1.Parent, blob2.Parent = bgLayer, bgLayer
+	-- isik toplari cok yavas yer degistirir (canli arka plan)
+	task.spawn(function()
+		local a = false
+		while blob1.Parent do
+			a = not a
+			tween(blob1, 8, { Position = a and UDim2.fromOffset(-90, -120) or UDim2.fromOffset(-140, -170) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			tween(blob2, 8, { Position = a and UDim2.new(1, -230, 1, -190) or UDim2.new(1, -180, 1, -150) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(8)
+		end
+	end)
+	-- yavas yukari suzulen toz parcaciklari
+	local dustRnd = Random.new()
+	for _ = 1, 12 do
+		local sz = dustRnd:NextInteger(2, 3)
+		local dp = new("Frame", { Size = UDim2.fromOffset(sz, sz), Position = UDim2.new(dustRnd:NextNumber(), 0, dustRnd:NextNumber(), 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0 }, { corner(2) })
+		dp.Parent = bgLayer
+		task.spawn(function()
+			while dp.Parent do
+				local dur = dustRnd:NextNumber(9, 16)
+				local x = dustRnd:NextNumber()
+				dp.Position = UDim2.new(x, 0, 1.02, 0)
+				dp.BackgroundTransparency = 1
+				tween(dp, 1.2, { BackgroundTransparency = 0.78 })
+				tween(dp, dur, { Position = UDim2.new(x + dustRnd:NextNumber(-0.06, 0.06), 0, -0.02, 0) }, Enum.EasingStyle.Linear)
+				task.wait(dur)
+			end
+		end)
+	end
 
 	local sideBar = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundColor3 = T.side, BackgroundTransparency = 0.25, BorderSizePixel = 0 })
 	sideBar.Parent = bgLayer
@@ -2248,6 +2403,11 @@ function Aurora:CreateWindow(titleText, subtitle)
 	bGrad.Parent = bStroke
 	bStroke.Parent = border
 	border.Parent = holder
+	local glowRing = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 9 }, { corner(18) })
+	local glowSt = stroke(Color3.new(1, 1, 1), 7, 0.9)
+	accentGrad(glowSt, 45)
+	glowSt.Parent = glowRing
+	glowRing.Parent = holder
 	table.insert(conns, RunService.Heartbeat:Connect(function()
 		bGrad.Rotation = (os.clock() * 45) % 360
 		if isRainbowAccent then
@@ -2262,12 +2422,23 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local topDivider = new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 })
 	topDivider.Parent = top
 	onThemeChange(function(k, c) if k == "line" then topDivider.BackgroundColor3 = c end end)
+	local topAccent = new("Frame", { Size = UDim2.new(1, 0, 0, 2), Position = UDim2.new(0, 0, 1, -2), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+	local topAccentG = accentGrad(topAccent, 0)
+	topAccentG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	topAccent.Parent = top
+	-- vurgu cizgisi yavasca soldan saga akar
+	table.insert(conns, RunService.Heartbeat:Connect(function()
+		topAccentG.Offset = Vector2.new(math.sin(os.clock() * 0.8) * 0.35, 0)
+	end))
 
 	local logo = new("Frame", { Size = UDim2.fromOffset(32, 32), Position = UDim2.fromOffset(18, 11), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(10) })
 	accentGrad(logo, 45)
-	label({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 17, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = logo
+	logoMark(logo, 32)
 	logo.Parent = top
 	label({ Text = titleText or "Aurora X", Font = Enum.Font.GothamBold, TextSize = 16, Size = UDim2.fromOffset(180, 20), Position = UDim2.fromOffset(60, 9), TextColor3 = T.text }).Parent = top
+	local titleW = 75
+	pcall(function() titleW = game:GetService("TextService"):GetTextSize(titleText or "Aurora X", 16, Enum.Font.GothamBold, Vector2.new(400, 20)).X end)
+	goldChip(top, 60, 15, "PREMIUM", 8, UDim2.fromOffset(60 + titleW + 8, 11))
 	local subtitleLabel = label({ Text = subtitle or "v2.0", TextSize = 11, TextColor3 = T.dim, Size = UDim2.fromOffset(180, 14), Position = UDim2.fromOffset(60, 29) })
 	subtitleLabel.Parent = top
 	onThemeChange(function(k, c) if k == "dim" then subtitleLabel.TextColor3 = c end end)
@@ -2330,10 +2501,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		if ok then av.Image = img end
 	end)
 	label({ Text = lp.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.text, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -60, 0, 16), Position = UDim2.fromOffset(54, 10) }).Parent = prof
-	local badge = new("Frame", { Size = UDim2.fromOffset(62, 16), Position = UDim2.fromOffset(54, 29), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(8) })
-	accentGrad(badge, 0)
-	label({ Text = "PREMIUM", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = badge
-	badge.Parent = prof
+	goldChip(prof, 62, 16, "PREMIUM", 9, UDim2.fromOffset(54, 29))
 	prof.Parent = side
 
 	------------------------------------------------ SAYFALAR
@@ -2362,6 +2530,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local clockL = label({ Text = os.date("%H:%M"), Font = Enum.Font.Code, TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(60, STATUS), Position = UDim2.new(1, -76, 0, 0) })
 	label({ Text = "RightShift / Mobile  -  hide", Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(160, STATUS), Position = UDim2.new(1, -240, 0, 0) }).Parent = sb
 	fpsL.Parent, pingL.Parent, clockL.Parent = sb, sb, sb
+	goldChip(sb, 112, 16, "PREMIUM ACTIVE", 8, UDim2.fromOffset(292, 6))
 	sb.Parent = win
 	do
 		local frames, last = 0, os.clock()
@@ -2406,10 +2575,32 @@ function Aurora:CreateWindow(titleText, subtitle)
 	lScale.Parent = launcher
 	local lLogo = new("Frame", { Size = UDim2.fromOffset(34, 34), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 21 }, { corner(11) })
 	accentGrad(lLogo, 45)
-	label({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 22 }).Parent = lLogo
+	logoMark(lLogo, 34)
 	lLogo.Parent = launcher
 	launcher.Parent = gui
-	launcher.MouseEnter:Connect(function() tween(lScale, 0.15, { Scale = lBase * 1.1 }) end)
+	launcher.MouseEnter:Connect(function()
+		tween(lScale, 0.15, { Scale = lBase * 1.1 })
+		sfx("hover", 0.15, 1.1, 0.1)
+	end)
+	do
+		-- kapaliyken dikkat cekmeyen nabiz halkasi
+		local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 19 }, { corner(18) })
+		local rs = stroke(accent, 2, 1)
+		onAccent(function(a) rs.Color = a end)
+		rs.Parent = ring
+		ring.Parent = launcher
+		task.spawn(function()
+			while ring.Parent do
+				if launcher.Visible then
+					ring.Size = UDim2.fromScale(1, 1)
+					rs.Transparency = 0.35
+					tween(ring, 1.4, { Size = UDim2.new(1, 22, 1, 22) }, Enum.EasingStyle.Quad)
+					tween(rs, 1.4, { Transparency = 1 }, Enum.EasingStyle.Quad)
+				end
+				task.wait(2.4)
+			end
+		end)
+	end
 	launcher.MouseLeave:Connect(function() tween(lScale, 0.15, { Scale = lBase }) end)
 
 	-- kutuyu basili tutup surukle (mouse ve dokunmatik)
@@ -2437,7 +2628,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end))
 	end
 
-	local isOpen, snapped = false, false
+	local isOpen, snapped, introPlayed = false, false, false
+	local introAnim = nil -- asagida (sekmeler kurulduktan sonra) tanimlanir
 	local function setOpen(v)
 		isOpen = v
 		if v then
@@ -2447,10 +2639,17 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local vp = workspace.CurrentCamera.ViewportSize
 				holder.Position = UDim2.fromOffset(math.floor(vp.X / 2), math.floor(vp.Y / 2))
 			end
+			if not holder.Visible then uiscale.Scale = targetScale() * 0.86 end
 			holder.Visible = true
-			tween(uiscale, 0.5, { Scale = targetScale() }, Enum.EasingStyle.Back)
-			tween(bgLayer, 0.35, { GroupTransparency = 0 })
+			sfx("open", 0.4)
+			tween(uiscale, 0.6, { Scale = targetScale() }, Enum.EasingStyle.Back)
+			tween(bgLayer, 0.4, { GroupTransparency = 0 })
+			if not introPlayed and introAnim then
+				introPlayed = true
+				task.spawn(introAnim)
+			end
 		else
+			sfx("ui_close", 0.35)
 			tween(uiscale, 0.25, { Scale = targetScale() * 0.88 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			tween(bgLayer, 0.25, { GroupTransparency = 1 })
 			task.delay(0.26, function() if not isOpen then holder.Visible = false end end)
@@ -2506,7 +2705,17 @@ function Aurora:CreateWindow(titleText, subtitle)
 	------------------------------------------------ SEKMELER
 	local current, firstName
 	local function selectTab(name)
+		if current ~= nil and current ~= name then sfx("ui_tab", 0.35) end
 		current = name
+		local cards = tabCards[name]
+		if cards then
+			for i, sc in ipairs(cards) do
+				if i > 10 then sc.Scale = 1 else
+					sc.Scale = 0.94
+					task.delay((i - 1) * 0.045, function() tween(sc, 0.5, { Scale = 1 }, Enum.EasingStyle.Back) end)
+				end
+			end
+		end
 		for n, p in pairs(tabs) do
 			if n ~= name then p.Visible = false end
 		end
@@ -2649,9 +2858,23 @@ function Aurora:CreateWindow(titleText, subtitle)
 		tx.Parent = btn
 		regT(tx, name)
 		onAccent(function(a) if current == name then g.TextColor3 = a end end)
-		btn.MouseEnter:Connect(function() if current ~= name then tween(bg, 0.15, { BackgroundTransparency = 0.93 }) end end)
-		btn.MouseLeave:Connect(function() if current ~= name then tween(bg, 0.15, { BackgroundTransparency = 1 }) end end)
-		btn.MouseButton1Click:Connect(function() selectTab(name) end)
+		btn.MouseEnter:Connect(function()
+			tween(tx, 0.2, { Position = UDim2.fromOffset(44, 0) })
+			if current ~= name then
+				tween(bg, 0.15, { BackgroundTransparency = 0.93 })
+				sfx("hover", 0.1, 1.25, 0.06)
+			end
+		end)
+		btn.MouseLeave:Connect(function()
+			tween(tx, 0.2, { Position = UDim2.fromOffset(40, 0) })
+			if current ~= name then tween(bg, 0.15, { BackgroundTransparency = 1 }) end
+		end)
+		btn.MouseButton1Click:Connect(function()
+			pressFx(btn)
+			selectTab(name)
+		end)
+		table.insert(tabOrder, name)
+		tabCards[name] = {}
 		btn.Parent = tabList
 		tabBtns[name] = { bg = bg, text = tx, glyph = g, bar = bar }
 
@@ -2687,6 +2910,9 @@ function Aurora:CreateWindow(titleText, subtitle)
 			local wrap = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 1 })
 			content.Parent = wrap
 			wrap.Parent = card
+			local cardScale = new("UIScale", { Scale = 1 })
+			cardScale.Parent = card
+			table.insert(tabCards[name], cardScale)
 			card.Parent = scroll
 			-- kategori acma/kapama: her karede kirpici yuksekligi = ease * icerigin GERCEK yuksekligi (sabit bir olcuye bagli degil)
 			local isOpen = not collapsed
@@ -2713,6 +2939,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				anim = anim + 1
 				local my = anim
 				local opening = isOpen
+				sfx("click", 0.22, opening and 1.15 or 0.85)
 				tween(arrow, 0.22, { Rotation = opening and 0 or -90 }, Enum.EasingStyle.Quad)
 				task.spawn(function()
 					-- AbsoluteSize ekran pikselidir; menu UIScale ile kucultuldugu icin yerel birime cevrilir (yoksa son satir kirpilir)
@@ -2808,6 +3035,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 					local my = token
 					if ok then
 						pillL.Text = "COPIED"
+						sfx("ui_on", 0.4)
+						pressFx(pill)
 						Aurora:Notify("Discord", "Invite link copied.", 3, "success")
 					else
 						pillL.Text = "LINK"
@@ -2846,12 +3075,14 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local b = new("TextButton", { Text = T_(t), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = T.text, AutoButtonColor = false })
 				b.Parent = r
 				regT(b, t)
-				label({ Text = ">", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(30, 40), Position = UDim2.new(1, -34, 0, 0) }).Parent = r
+				local arrowB = label({ Text = ">", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(30, 40), Position = UDim2.new(1, -34, 0, 0) })
+				arrowB.Parent = r
+				r.MouseEnter:Connect(function() tween(arrowB, 0.2, { Position = UDim2.new(1, -28, 0, 0), TextColor3 = accent }) end)
+				r.MouseLeave:Connect(function() tween(arrowB, 0.2, { Position = UDim2.new(1, -34, 0, 0), TextColor3 = T.dim }) end)
 				b.MouseButton1Click:Connect(function()
-					local mp = UIS:GetMouseLocation()
-					local rip = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(mp.X - r.AbsolutePosition.X, mp.Y - r.AbsolutePosition.Y), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = accent, BackgroundTransparency = 0.6, BorderSizePixel = 0 }, { corner(200) })
-					rip.Parent = r
-					tween(rip, 0.55, { Size = UDim2.fromOffset(300, 300), BackgroundTransparency = 1 }).Completed:Connect(function() rip:Destroy() end)
+					ripple(r)
+					pressFx(r)
+					sfx("click", 0.4)
 					if cb then task.spawn(cb) end
 				end)
 			end
@@ -2869,17 +3100,33 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local knob = new("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(8) })
 				knob.Parent = pill
 				pill.Parent = r
+				local glowT = stroke(accent, 2, 1)
+				glowT.Parent = pill
+				onAccent(function(a) glowT.Color = a end)
 				local function paint(anim)
-					local d = anim and 0.2 or 0
+					local d = anim and 0.25 or 0
 					pg.Color = state and ColorSequence.new(accent, accent2) or ColorSequence.new(T.row2, T.row2)
 					tween(knob, d, { Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Back)
+					tween(glowT, d, { Transparency = state and 0.55 or 1 })
+					tween(__trTg, d, { TextColor3 = state and T.text or T.sub })
+					if anim then
+						knob.Size = UDim2.fromOffset(20, 14)
+						tween(knob, 0.3, { Size = UDim2.fromOffset(16, 16) }, Enum.EasingStyle.Back)
+					end
 				end
 				onAccent(function() paint(false) end)
-				pill.MouseButton1Click:Connect(function()
+				local function flip()
 					state = not state
 					paint(true)
+					pressFx(pill)
+					sfx(state and "ui_on" or "ui_off", 0.4)
 					if cb then task.spawn(cb, state) end
-				end)
+				end
+				pill.MouseButton1Click:Connect(flip)
+				-- satirin bos kismina dokunmak da acip kapatir (mobilde kolaylik)
+				local rowBtn = new("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), AutoButtonColor = false, ZIndex = 0 })
+				rowBtn.MouseButton1Click:Connect(flip)
+				rowBtn.Parent = r
 				local obj = {
 					Set = function(v) state = v and true or false paint(true) if cb then task.spawn(cb, state) end end,
 					Get = function() return state end,
@@ -2912,12 +3159,23 @@ function Aurora:CreateWindow(titleText, subtitle)
 				ks.Parent = knob
 				knob.Parent = fill
 				track.Parent = r
+				local kS = new("UIScale", { Scale = 1 })
+				kS.Parent = knob
+				local kTok = 0
 				local function setRel(rel, fire)
+					local prev = value
 					value = math.floor((min + (max - min) * rel) / step + 0.5) * step
 					value = math.clamp(value, min, max)
 					local shown = step < 1 and string.format("%.2f", value) or tostring(value)
 					val.Text = shown
 					tween(fill, 0.08, { Size = UDim2.new((value - min) / (max - min), 0, 1, 0) })
+					if fire then
+						if value ~= prev then sfx("tick", 0.16, 0.8 + 0.7 * ((value - min) / math.max(1e-9, max - min)), 0.035) end
+						kTok = kTok + 1
+						local my = kTok
+						tween(kS, 0.12, { Scale = 1.3 }, Enum.EasingStyle.Quad)
+						task.delay(0.3, function() if my == kTok then tween(kS, 0.35, { Scale = 1 }, Enum.EasingStyle.Back) end end)
+					end
 					if fire and cb then cb(value) end
 				end
 				makeDrag(track, function(rel) setRel(rel, true) end)
@@ -2957,6 +3215,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 					local ob = new("TextButton", { Text = o, Size = UDim2.new(1, 0, 0, itemH), BackgroundColor3 = accent, BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.sub, AutoButtonColor = false }, { corner(8) })
 					onAccent(function(a) ob.BackgroundColor3 = a end)
 					ob.MouseButton1Click:Connect(function()
+						sfx("ui_on", 0.3, 1.1)
 						current = o
 						cur.Text = o
 						paintSel()
@@ -2969,6 +3228,16 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local open = false
 				head.MouseButton1Click:Connect(function()
 					open = not open
+					sfx("click", 0.3, open and 1.1 or 0.9)
+					if open then
+						for i, o in ipairs(options) do
+							local b = btns[o]
+							if b and i <= 14 then
+								b.TextTransparency = 1
+								task.delay(0.03 * i, function() tween(b, 0.2, { TextTransparency = 0 }) end)
+							end
+						end
+					end
 					tween(r, 0.3, { Size = UDim2.new(1, 0, 0, open and openH or 40) })
 					tween(arr, 0.25, { Rotation = open and 180 or 0 })
 				end)
@@ -3339,38 +3608,35 @@ function Aurora:CreateWindow(titleText, subtitle)
 		return Tab
 	end
 
-	function Window:Open()
-		local splash = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 170), BackgroundColor3 = T.bg0, BorderSizePixel = 0 }, { corner(20), stroke(accent, 1.5, 0.2) })
-		onThemeChange(function(k, c) if k == "bg0" then splash.BackgroundColor3 = c end end)
-		local sScale = new("UIScale", { Scale = 0.6 })
-		sScale.Parent = splash
-		local sl = new("Frame", { Size = UDim2.fromOffset(52, 52), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(16) })
-		accentGrad(sl, 45)
-		label({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 28, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = sl
-		sl.Parent = splash
-		label({ Text = string.upper(titleText or "Aurora X"), Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 84) }).Parent = splash
-		local st = label({ Text = "Loading modules...", TextSize = 11, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 106) })
-		st.Parent = splash
-		local tr = new("Frame", { Size = UDim2.new(1, -56, 0, 5), Position = UDim2.fromOffset(28, 136), BackgroundColor3 = T.bg1, BorderSizePixel = 0 }, { corner(3) })
-		onThemeChange(function(k, c) if k == "bg1" then tr.BackgroundColor3 = c end end)
-		local fl = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(3) })
-		accentGrad(fl, 0)
-		fl.Parent = tr
-		tr.Parent = splash
-		splash.Parent = gui
-
-		tween(sScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
-		task.spawn(function()
-			local steps = { { "Loading modules...", 0.35 }, { "Applying theme...", 0.7 }, { "Almost there...", 1 } }
-			for _, s in ipairs(steps) do
-				st.Text = s[1]
-				tween(fl, 0.4, { Size = UDim2.fromScale(s[2], 1) })
-				task.wait(0.45)
+	-- ilk acilis animasyonu: pencereden isik suzulur, sekmeler sirayla kayarak gelir
+	introAnim = function()
+		local sweep = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.25, 0, 0.5, 0), Size = UDim2.new(0, 140, 2, 0), Rotation = 18, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.88), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sweep
+		sweep.Parent = bgLayer
+		tween(sweep, 1.2, { Position = UDim2.new(1.25, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+		task.delay(1.3, function() sweep:Destroy() end)
+		for i, n in ipairs(tabOrder) do
+			local tb = tabBtns[n]
+			if tb then
+				local tx = tb.text
+				tx.Position = UDim2.fromOffset(60, 0)
+				tx.TextTransparency = 1
+				task.delay(0.1 + i * 0.055, function()
+					tween(tx, 0.5, { Position = UDim2.fromOffset(40, 0), TextTransparency = 0 })
+				end)
 			end
-			tween(sScale, 0.3, { Scale = 0.8 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			tween(splash, 0.3, { BackgroundTransparency = 1 })
-			task.wait(0.25)
-			splash:Destroy()
+		end
+		if current then selectTab(current) end
+	end
+
+	function Window:Open()
+		-- Yukleme ekrani kaldirildi. Key system Welcome ekrani oynarken menu ACILMAZ, bitince acilir.
+		task.spawn(function()
+			local t0 = os.clock()
+			while AuroraEnv and AuroraEnv.AuroraWelcomeDone == false and gui.Parent and os.clock() - t0 < 25 do
+				task.wait(0.05)
+			end
+			if not gui.Parent then return end
 			setOpen(true)
 			if Window.AfterOpen then task.spawn(Window.AfterOpen) end
 		end)
@@ -4942,6 +5208,10 @@ s1:AddToggle("Rainbow Accent", false, function(on)
 	if not on then
 		Aurora:SetAccent(savedAccent, false)
 	end
+end)
+s1:AddToggle("UI Sounds", true, function(on)
+	local f = AuroraEnv and AuroraEnv.AuroraSFXEnabled
+	if type(f) == "function" then f(on) end
 end)
 s1:AddSlider("Menu Scale (Size)", 0.4, 1.5, ((UIS.TouchEnabled and not UIS.MouseEnabled) and 0.65 or 0.85), function(v)
 	Aurora:SetMenuScale(v)
