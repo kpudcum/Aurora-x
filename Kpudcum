@@ -1869,27 +1869,28 @@ local Aurora = {}
 
 ------------------------------------------------------------------ TEMA & RENKLER
 local DEFAULT_T = {
-	bg0 = Color3.fromRGB(20, 22, 33),
-	bg1 = Color3.fromRGB(9, 10, 15),
-	side = Color3.fromRGB(11, 12, 18),
-	card = Color3.fromRGB(21, 24, 34),
-	row = Color3.fromRGB(28, 32, 45),
-	row2 = Color3.fromRGB(36, 41, 57),
-	line = Color3.fromRGB(42, 47, 64),
-	text = Color3.fromRGB(238, 241, 249),
-	sub = Color3.fromRGB(152, 160, 184),
-	dim = Color3.fromRGB(100, 108, 132),
+	-- key system paleti: derin gece siyahi, mor alt ton
+	bg0 = Color3.fromRGB(14, 12, 22),
+	bg1 = Color3.fromRGB(0, 0, 0),
+	side = Color3.fromRGB(7, 6, 12),
+	card = Color3.fromRGB(14, 13, 21),
+	row = Color3.fromRGB(19, 18, 28),
+	row2 = Color3.fromRGB(28, 26, 41),
+	line = Color3.fromRGB(42, 39, 60),
+	text = Color3.fromRGB(240, 242, 250),
+	sub = Color3.fromRGB(150, 156, 178),
+	dim = Color3.fromRGB(96, 102, 124),
 	ok = Color3.fromRGB(74, 222, 155),
 	warn = Color3.fromRGB(245, 185, 76),
-	err = Color3.fromRGB(255, 107, 122),
-	scroll = Color3.fromRGB(42, 47, 64),
+	err = Color3.fromRGB(255, 96, 112),
+	scroll = Color3.fromRGB(60, 54, 88),
 }
 
 local T = {}
 for k, v in pairs(DEFAULT_T) do T[k] = v end
 
 local ACCENTS = {
-	Violet = Color3.fromRGB(139, 108, 255),
+	Violet = Color3.fromHSV(0.74, 0.6, 1), -- key system ile ayni mor
 	Ocean = Color3.fromRGB(64, 160, 255),
 	Mint = Color3.fromRGB(52, 214, 168),
 	Rose = Color3.fromRGB(255, 94, 145),
@@ -1918,7 +1919,7 @@ local function shift(c)
 end
 
 local accent = ACCENTS.Violet
-local accent2 = shift(accent)
+local accent2 = Color3.fromHSV(0.83, 0.66, 1) -- key system ikinci rengi (mor-pembe)
 local savedAccent = accent
 local hooks = {}
 local themeHooks = {}
@@ -2081,9 +2082,23 @@ end
 -- ALTIN PREMIUM ROZETI
 local GOLD1, GOLD2 = Color3.fromRGB(255, 218, 110), Color3.fromRGB(255, 152, 58)
 local function goldChip(parent, w, h, txt, ts, pos)
-	local c = new("Frame", { Size = UDim2.fromOffset(w, h), Position = pos, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(math.floor(h / 2)) })
-	new("UIGradient", { Rotation = 0, Color = ColorSequence.new(GOLD1, GOLD2) }).Parent = c
-	label({ Text = txt, Font = Enum.Font.GothamBlack, TextSize = ts, TextColor3 = Color3.fromRGB(46, 28, 0), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = c
+	-- adi ayni kaldi; artik altin degil, secili tema/vurgu rengine gore boyanir
+	local c = new("Frame", { Size = UDim2.fromOffset(w, h), Position = pos, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClipsDescendants = true }, { corner(math.floor(h / 2)) })
+	accentGrad(c, 0)
+	local cs = stroke(Color3.new(1, 1, 1), 1, 0.55)
+	cs.Parent = c
+	label({ Text = txt, Font = Enum.Font.GothamBlack, TextSize = ts, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3 }).Parent = c
+	local sh = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -20, 0.5, 0), Size = UDim2.fromOffset(math.max(14, h), h * 3), Rotation = 20, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 2 })
+	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sh
+	sh.Parent = c
+	task.spawn(function()
+		task.wait(math.random() * 2)
+		while c.Parent do
+			sh.Position = UDim2.new(0, -20, 0.5, 0)
+			tween(sh, 0.9, { Position = UDim2.new(1, 20, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+			task.wait(3.2)
+		end
+	end)
 	c.Parent = parent
 	return c
 end
@@ -2363,8 +2378,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 	bgBase.Parent = bgLayer
 	win.Parent = holder
 
-	local blob1 = new("Frame", { Size = UDim2.fromOffset(380, 380), Position = UDim2.fromOffset(-140, -170), BackgroundTransparency = 0.9, BorderSizePixel = 0 }, { corner(190) })
-	local blob2 = new("Frame", { Size = UDim2.fromOffset(340, 340), Position = UDim2.new(1, -180, 1, -150), BackgroundTransparency = 0.92, BorderSizePixel = 0 }, { corner(170) })
+	local blob1 = new("Frame", { Size = UDim2.fromOffset(420, 420), Position = UDim2.fromOffset(-140, -170), BackgroundTransparency = 0.86, BorderSizePixel = 0 }, { corner(190) })
+	local blob2 = new("Frame", { Size = UDim2.fromOffset(380, 380), Position = UDim2.new(1, -180, 1, -150), BackgroundTransparency = 0.88, BorderSizePixel = 0 }, { corner(170) })
 	onAccent(function(a, b) blob1.BackgroundColor3 = a blob2.BackgroundColor3 = b end)
 	blob1.Parent, blob2.Parent = bgLayer, bgLayer
 	-- isik toplari cok yavas yer degistirir (canli arka plan)
@@ -2457,7 +2472,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end)
 	end
 
-	local sideBar = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundColor3 = T.side, BackgroundTransparency = 0.25, BorderSizePixel = 0 })
+	local sideBar = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundColor3 = T.side, BackgroundTransparency = 0.12, BorderSizePixel = 0 })
+	new("UIGradient", { Rotation = 0, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 195, 220)) }).Parent = sideBar
 	sideBar.Parent = bgLayer
 	onThemeChange(function(k, c)
 		if k == "side" then sideBar.BackgroundColor3 = c end
@@ -2571,6 +2587,15 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local side = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 })
 	side.Parent = win
 	local sideDivider = new("Frame", { Size = UDim2.new(0, 1, 1, -TOP - STATUS), Position = UDim2.fromOffset(SIDE, TOP), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 2 })
+	do
+		local sdG = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+		local g = accentGrad(sdG, 90)
+		g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) })
+		sdG.Parent = sideDivider
+		table.insert(conns, RunService.Heartbeat:Connect(function()
+			if holder.Visible then g.Offset = Vector2.new(0, math.sin(os.clock() * 0.7) * 0.4) end
+		end))
+	end
 	sideDivider.Parent = win
 	onThemeChange(function(k, c) if k == "line" then sideDivider.BackgroundColor3 = c end end)
 
@@ -3015,9 +3040,9 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 		function Tab:AddSection(title, collapsed)
 			local sid = name .. "/" .. title
-			local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.card, BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = #scroll:GetChildren() }, { corner(14), stroke(T.line, 1, 0.35), list(0) })
+			local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.card, BackgroundTransparency = 0.04, BorderSizePixel = 0, LayoutOrder = #scroll:GetChildren() }, { corner(16), stroke(T.line, 1, 0.2), list(0) })
 			onThemeChange(function(k, c) if k == "card" then card.BackgroundColor3 = c end end)
-			new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 190, 205)) }).Parent = card
+			new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 145, 175)) }).Parent = card
 			do
 				local cst = card:FindFirstChildOfClass("UIStroke")
 				if cst then
@@ -3029,7 +3054,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 						tween(cst, 0.25, { Transparency = 0.25, Thickness = 1.4 })
 					end)
 					card.MouseLeave:Connect(function()
-						tween(cst, 0.3, { Transparency = 0.35, Thickness = 1 })
+						tween(cst, 0.3, { Transparency = 0.2, Thickness = 1 })
 						task.delay(0.3, function() cg.Enabled = false cst.Color = T.line end)
 					end)
 				end
@@ -3043,6 +3068,14 @@ function Aurora:CreateWindow(titleText, subtitle)
 			regT(__trSec, title, upperL)
 			local arrow = label({ Text = "v", TextSize = 13, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(30, 38), Position = UDim2.new(1, -38, 0, 0) })
 			arrow.Parent = head
+			local hLine = new("Frame", { Size = UDim2.new(1, -40, 0, 1), Position = UDim2.fromOffset(20, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+			local hLineG = accentGrad(hLine, 0)
+			hLineG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.15), NumberSequenceKeypoint.new(1, 1) })
+			hLine.Parent = head
+			local hGlow = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 0 }, { corner(16) })
+			local hGlowG = accentGrad(hGlow, 90)
+			hGlowG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 1) })
+			hGlow.Parent = head
 			head.Parent = card
 			local content = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 }, { pad(10, 0, 10, 10), list(6) })
 			-- icerik, yuksekligi canli olculen bir kirpici (wrap) icinde durur: satirlar sonradan uzasa/gec yerlesse bile kirpilmaz
@@ -3112,7 +3145,13 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 			local function row(h, name, class)
 				order = order + 1
-				local r = new(class or "Frame", { Size = UDim2.new(1, 0, 0, h or 40), BackgroundColor3 = T.row, BorderSizePixel = 0, LayoutOrder = order }, { corner(10) })
+				local r = new(class or "Frame", { Size = UDim2.new(1, 0, 0, h or 40), BackgroundColor3 = T.row, BorderSizePixel = 0, LayoutOrder = order }, { corner(11) })
+				if (h or 40) > 0 then
+					local rs0 = stroke(T.line, 1, 0.55)
+					rs0.Parent = r
+					onThemeChange(function(k, c) if k == "line" and rs0:GetAttribute("hot") ~= true then rs0.Color = c end end)
+					new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(175, 170, 195)) }).Parent = r
+				end
 				onThemeChange(function(k, c) if k == "row" then r.BackgroundColor3 = c end end)
 				r.Parent = content
 				table.insert(rows, { frame = r, name = string.lower(name or "") })
@@ -3122,18 +3161,29 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local strip = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0, 20), Size = UDim2.fromOffset(3, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }, { corner(2) })
 				accentGrad(strip, 90)
 				strip.Parent = r
-				local rst = stroke(Color3.new(1, 1, 1), 1, 1)
-				accentGrad(rst, 0)
+				local rst = r:FindFirstChildOfClass("UIStroke") or stroke(T.line, 1, 0.55)
 				rst.Parent = r
+				local rstG = accentGrad(rst, 0)
+				rstG.Enabled = false
 				r.MouseEnter:Connect(function()
 					tween(r, 0.18, { BackgroundColor3 = T.row2 })
 					tween(strip, 0.25, { Size = UDim2.fromOffset(3, 20) }, Enum.EasingStyle.Back)
-					tween(rst, 0.2, { Transparency = 0.55 })
+					rst:SetAttribute("hot", true)
+					rstG.Enabled = true
+					rst.Color = Color3.new(1, 1, 1)
+					tween(rst, 0.2, { Transparency = 0.3 })
 				end)
 				r.MouseLeave:Connect(function()
 					tween(r, 0.2, { BackgroundColor3 = T.row })
 					tween(strip, 0.2, { Size = UDim2.fromOffset(3, 0) })
-					tween(rst, 0.25, { Transparency = 1 })
+					tween(rst, 0.25, { Transparency = 0.55 })
+					task.delay(0.25, function()
+						if rst:GetAttribute("hot") then
+							rst:SetAttribute("hot", false)
+							rstG.Enabled = false
+							rst.Color = T.line
+						end
+					end)
 				end)
 			end
 
