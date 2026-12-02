@@ -2876,10 +2876,10 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local vp = workspace.CurrentCamera.ViewportSize
 				holder.Position = UDim2.fromOffset(math.floor(vp.X / 2), math.floor(vp.Y / 2))
 			end
-			if not holder.Visible then uiscale.Scale = targetScale() * 0.86 end
+			if not holder.Visible then uiscale.Scale = targetScale() * 0.9 end
 			holder.Visible = true
 			sfx("open", 0.4)
-			tween(uiscale, 0.6, { Scale = targetScale() }, Enum.EasingStyle.Back)
+			tween(uiscale, 0.55, { Scale = targetScale() }, Enum.EasingStyle.Quint)
 			tween(bgLayer, 0.4, { GroupTransparency = 0 })
 			if not introPlayed and introAnim then
 				introPlayed = true
@@ -3079,76 +3079,20 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end
 	end
 
-	-- sidebar kategori basligi (animasyonlu): donen elmas + yayilan halka + isik suzmeli baslik + akan kivilcimli cizgi
+	-- sidebar kategori basligi: elmas nokta + etiket + solan cizgi
 	function Window:AddCategory(title)
-		local h = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = #tabList:GetChildren() })
+		local h = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = #tabList:GetChildren() })
 		local txt = string.upper(title)
 		local w = 40
 		pcall(function() w = game:GetService("TextService"):GetTextSize(txt, 9, Enum.Font.GothamBold, Vector2.new(300, 14)).X end)
-		local WHc = Color3.new(1, 1, 1)
-		local phase = math.random() * 4
-
-		-- yayilan halka (elmasin arkasinda nabiz gibi buyur ve solar)
-		local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 8, 0.5, 3), Size = UDim2.fromOffset(4, 4), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		local ringSt = new("UIStroke", { Color = accent, Thickness = 1, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-		ringSt.Parent = ring
-		ring.Parent = h
-		-- donen elmas
-		local dm = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 8, 0.5, 3), Size = UDim2.fromOffset(5, 5), Rotation = 45, BackgroundColor3 = accent, BorderSizePixel = 0 })
+		local dm = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 6, 0.5, 3), Size = UDim2.fromOffset(4, 4), Rotation = 45, BackgroundColor3 = accent, BorderSizePixel = 0 })
+		onAccent(function(a) dm.BackgroundColor3 = a end)
 		dm.Parent = h
-
-		-- baslik: soldan saga gecen isik suzmesi
-		local tl = label({ Text = txt, Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = WHc, Size = UDim2.fromOffset(w + 6, 14), Position = UDim2.new(0, 20, 0.5, -4) })
-		local tg = new("UIGradient", {})
-		tg.Parent = tl
-		tl.Parent = h
-		local baseC, hiC = T.dim, accent
-		local function paintTxt()
-			tg.Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, baseC), ColorSequenceKeypoint.new(0.36, baseC),
-				ColorSequenceKeypoint.new(0.5, hiC), ColorSequenceKeypoint.new(0.64, baseC), ColorSequenceKeypoint.new(1, baseC),
-			})
-		end
-
-		-- cizgi + uzerinde kayan kivilcim
-		local ln = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20 + w + 12, 0.5, 3), Size = UDim2.new(1, -(20 + w + 18), 0, 1), BackgroundColor3 = WHc, BorderSizePixel = 0 })
+		label({ Text = txt, Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = T.dim, Size = UDim2.fromOffset(w + 6, 14), Position = UDim2.new(0, 16, 0.5, -4) }).Parent = h
+		local ln = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16 + w + 12, 0.5, 3), Size = UDim2.new(1, -(16 + w + 16), 0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
 		local lg = accentGrad(ln, 0)
 		lg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-		local spark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(26, 3), BackgroundColor3 = WHc, BorderSizePixel = 0, Visible = false, ZIndex = 2 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }).Parent = spark
-		spark.Parent = ln
 		ln.Parent = h
-
-		onAccent(function(a)
-			dm.BackgroundColor3 = a
-			ringSt.Color = a
-			hiC = a:Lerp(WHc, 0.5)
-			spark.BackgroundColor3 = a:Lerp(WHc, 0.6)
-			paintTxt()
-		end)
-		onThemeChange(function(k, c) if k == "dim" then baseC = c paintTxt() end end)
-
-		table.insert(conns, RunService.Heartbeat:Connect(function()
-			if not holder.Visible or not h.Parent then return end
-			local t = os.clock() + phase
-			dm.Rotation = 45 + (t * 70) % 360
-			local pz = 4.6 + math.sin(t * 3) * 1
-			dm.Size = UDim2.fromOffset(pz, pz)
-			local rt = (t * 0.7) % 1
-			local rs = 4 + rt * 16
-			ring.Size = UDim2.fromOffset(rs, rs)
-			ringSt.Transparency = 0.15 + rt * 0.85
-			-- baslik parlamasi: 1.8 sn suzulur, sonra bekler
-			tg.Offset = Vector2.new(-1 + 2 * math.min((t % 4.4) / 1.8, 1), 0)
-			-- kivilcim: cizgi boyunca kayar
-			local sp = (t % 3.8) / 2.2
-			if sp <= 1 then
-				spark.Visible = true
-				spark.Position = UDim2.new(sp, 0, 0.5, 0)
-			else
-				spark.Visible = false
-			end
-		end))
 		h.Parent = tabList
 	end
 
@@ -4077,10 +4021,10 @@ function Aurora:CreateWindow(titleText, subtitle)
 			accentGrad(lgBox, 45)
 			pcall(function() logoMark(lgBox, 24) end)
 			lgBox.Parent = hero
-			local brand = label({ Text = "AURORA X  /  SLAP", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
+			local brand = label({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
 			brand.Parent = hero
 			local brandW = 112
-			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X  /  SLAP", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
+			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
 
 			local hr = tonumber(os.date("%H")) or 12
 			local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
@@ -4225,7 +4169,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 			bustS.Scale = 0
 			task.spawn(function()
 				while hero.Parent and not holder.Visible do task.wait(0.1) end
-				task.wait(1.5)
+				task.wait(2.5)
 				if not hero.Parent then return end
 				tween(bustS, 0.7, { Scale = 1 }, Enum.EasingStyle.Back)
 				local str = lp.DisplayName
@@ -4377,35 +4321,83 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 	-- ilk acilis animasyonu: pencereden isik suzulur, sekmeler sirayla kayarak gelir
 	introAnim = function()
-		-- ortada parlayan bir cizgi yayilir, sonra pencereyi kapatan iki kapak yukari/asagi acilir
-		local shut = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 40 })
-		local topH = new("Frame", { Size = UDim2.new(1, 0, 0.5, 1), Position = UDim2.fromScale(0, 0), BackgroundColor3 = T.bg1, BorderSizePixel = 0, ZIndex = 40 }, { corner(18) })
-		local botH = new("Frame", { AnchorPoint = Vector2.new(0, 1), Size = UDim2.new(1, 0, 0.5, 1), Position = UDim2.fromScale(0, 1), BackgroundColor3 = T.bg1, BorderSizePixel = 0, ZIndex = 40 }, { corner(18) })
-		topH.Parent, botH.Parent = shut, shut
-		local ln = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 0, 0, 2), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 42 })
-		local lnG = accentGrad(ln, 0)
-		lnG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
-		ln.Parent = shut
-		local lnGlow = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 0, 0, 60), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = accent, ImageTransparency = 0.4, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 41 })
-		lnGlow.Parent = shut
-		local mark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 43 }, { corner(18) })
+		-- yukleme perdesi: ortada logo + donen halka + ilerleme cubugu, sonra perde yumusakca erir
+		local WHc = Color3.new(1, 1, 1)
+		for _, n in ipairs(tabOrder) do
+			local tb = tabBtns[n]
+			if tb then tb.text.Position = UDim2.fromOffset(60, 0) tb.text.TextTransparency = 1 end
+		end
+		local shut = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.bg1, BorderSizePixel = 0, ZIndex = 40 }, { corner(18) })
+		new("UIGradient", { Rotation = 35, Color = ColorSequence.new(T.bg0, T.bg1) }).Parent = shut
+		local ctr = new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(240, 200), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 41 })
+		local ctrS = new("UIScale", { Scale = 1 })
+		ctrS.Parent = ctr
+		-- ince sabit halka + donen yay
+		local ring0 = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(120, 62), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1, ZIndex = 42 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		new("UIStroke", { Color = WHc, Thickness = 1, Transparency = 0.88, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }).Parent = ring0
+		ring0.Parent = ctr
+		local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(120, 62), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1, ZIndex = 42 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		local rSt = new("UIStroke", { Color = WHc, Thickness = 2.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		local rG = accentGrad(rSt, 0)
+		rG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.42, 0.1), NumberSequenceKeypoint.new(0.58, 1), NumberSequenceKeypoint.new(1, 1) })
+		rSt.Parent = ring
+		local ringS = new("UIScale", { Scale = 0 })
+		ringS.Parent = ring
+		ring.Parent = ctr
+		local mark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(120, 62), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = WHc, BorderSizePixel = 0, ZIndex = 43 }, { corner(18) })
 		accentGrad(mark, 45)
 		local markS = new("UIScale", { Scale = 0 })
 		markS.Parent = mark
 		pcall(function() logoMark(mark, 64) end)
-		mark.Parent = shut
+		mark.Parent = ctr
+		local title = label({ Text = "A U R O R A   X", Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = WHc, TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Size = UDim2.fromOffset(240, 18), Position = UDim2.fromOffset(0, 126), ZIndex = 43 })
+		title.Parent = ctr
+		local status = label({ Text = "Initializing", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Size = UDim2.fromOffset(240, 14), Position = UDim2.fromOffset(0, 148), ZIndex = 43 })
+		status.Parent = ctr
+		local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(120, 172), Size = UDim2.fromOffset(180, 4), BackgroundColor3 = WHc, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 43 }, { corner(2) })
+		local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHc, BorderSizePixel = 0, ZIndex = 44 }, { corner(2) })
+		accentGrad(fill, 0)
+		fill.Parent = track
+		track.Parent = ctr
+		ctr.Parent = shut
 		shut.Parent = holder
-		tween(markS, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
-		task.wait(0.4)
+		local spin = RunService.Heartbeat:Connect(function() rG.Rotation = (os.clock() * 320) % 360 end)
+
+		-- giris
+		tween(ringS, 0.55, { Scale = 1 }, Enum.EasingStyle.Back)
+		tween(markS, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
+		task.wait(0.22)
+		tween(title, 0.5, { TextTransparency = 0 })
+		tween(status, 0.5, { TextTransparency = 0 })
+		tween(track, 0.5, { BackgroundTransparency = 0.9 })
+		task.wait(0.25)
+
+		-- yukleme: ilerleme cubugu yavaslayarak dolar
+		local msgs = { { 0, "Initializing" }, { 28, "Loading modules" }, { 62, "Syncing settings" }, { 88, "Almost ready" } }
+		local steps, total, mi = 26, 0.9, 1
+		for i = 1, steps do
+			local p = i / steps
+			local e = 1 - (1 - p) ^ 3
+			local pct = math.floor(e * 100)
+			fill.Size = UDim2.new(e, 0, 1, 0)
+			while msgs[mi + 1] and pct >= msgs[mi + 1][1] do
+				mi = mi + 1
+				sfx("tick", 0.12, 1 + mi * 0.12, 0.02)
+			end
+			status.Text = msgs[mi][2] .. "   " .. pct .. "%"
+			task.wait(total / steps)
+		end
+		fill.Size = UDim2.fromScale(1, 1)
+		status.Text = "Ready"
 		sfx("whoosh", 0.35, 1.3)
-		tween(ln, 0.4, { Size = UDim2.new(1, -40, 0, 2) }, Enum.EasingStyle.Quint)
-		tween(lnGlow, 0.4, { Size = UDim2.new(1, 0, 0, 60) }, Enum.EasingStyle.Quint)
-		tween(markS, 0.3, { Scale = 0 }, Enum.EasingStyle.Back, Enum.EasingDirection.In)
-		task.wait(0.32)
-		tween(topH, 0.6, { Position = UDim2.fromScale(0, -0.45), BackgroundTransparency = 1 }, Enum.EasingStyle.Quint)
-		tween(botH, 0.6, { Position = UDim2.fromScale(0, 1.45), BackgroundTransparency = 1 }, Enum.EasingStyle.Quint)
-		tween(ln, 0.5, { BackgroundTransparency = 1, Size = UDim2.new(1, 60, 0, 1) })
-		tween(lnGlow, 0.5, { ImageTransparency = 1 })
+		tween(markS, 0.16, { Scale = 1.14 }, Enum.EasingStyle.Quad)
+		task.wait(0.16)
+
+		-- acilis: logo buyuyerek solar, perde erir
+		tween(ctrS, 0.5, { Scale = 1.3 }, Enum.EasingStyle.Quint)
+		tween(ctr, 0.4, { GroupTransparency = 1 })
+		tween(shut, 0.6, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
+		spin:Disconnect()
 		task.delay(0.7, function() shut:Destroy() end)
 		local sweep = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.25, 0, 0.5, 0), Size = UDim2.new(0, 140, 2, 0), Rotation = 18, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
 		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.88), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sweep
