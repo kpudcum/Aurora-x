@@ -576,7 +576,7 @@ do
 	local licenseInfo = nil
 
 	-- kose bildirimi (toast): ikonlu, geri sayim cubuklu, tiklayinca kapanir
-	local function toast(title, text, col, dur, kind)
+	local function toastOld(title, text, col, dur, kind)
 		col = col or C.ok
 		kind = kind or ((col == C.warn) and "warn" or (col == C.err) and "err" or "ok")
 		dur = dur or 3.8
@@ -644,6 +644,20 @@ do
 		task.delay(0.45, function() tw(sh, 0.7, { Position = UDim2.new(1, 40, 0.5, 0) }, Enum.EasingStyle.Quad) end)
 		tw(fill, dur, { Size = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Linear)
 		task.delay(dur, dismiss)
+	end
+
+	-- TUM BILDIRIMLER AYNI: key sistemi de ana menunun premium bildirimini (Aurora:Notify) kullanir
+	local function toast(title, text, col, dur, kind)
+		kind = kind or ((col == C.warn) and "warn" or (col == C.err) and "err" or "ok")
+		local map = { ok = "success", warn = "warn", err = "error" }
+		local t0 = os.clock()
+		while not AuroraEnv.AuroraNotify and os.clock() - t0 < 4 do task.wait(0.1) end
+		local nf = AuroraEnv.AuroraNotify
+		if nf then
+			local ok = pcall(nf, title, text, dur or 3.8, map[kind] or "success")
+			if ok then return end
+		end
+		toastOld(title, text, col, dur, kind)
 	end
 
 	local function licenseText()
@@ -2332,6 +2346,7 @@ function Aurora:Notify(title, body, duration, kind)
 	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 	task.delay(duration, close)
 end
+AuroraEnv.AuroraNotify = function(title, body, duration, kind) Aurora:Notify(title, body, duration, kind) end
 
 ------------------------------------------------------------------ KONTROL KAYIT DEFTERI (config kaydet/yukle icin)
 local CTL = { list = {}, map = {} }
