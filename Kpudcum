@@ -28,12 +28,8 @@ local KEY_CONFIG = {
 	Sound = true,                                       -- varsayilan ses acik/kapali
 }
 
--- TEK CALISTIRMA KORUMASI: script zaten calisiyorsa ikinci kez acilmaz
+-- Tek calistirma engeli KALDIRILDI: script istedigin kadar tekrar calistirilip acilabilir
 local AuroraEnv = (getgenv and getgenv()) or _G
-if AuroraEnv.AuroraXRunning then
-	return
-end
-AuroraEnv.AuroraXRunning = true
 
 local AuroraKeyOK = false
 do
