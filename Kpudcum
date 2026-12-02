@@ -575,53 +575,66 @@ do
 	local function wfit() return fitFor(WW, WH, 0.92, 0.9) end
 	local licenseInfo = nil
 
-	-- kose bildirimi (toast): ikonlu, geri sayim cubuklu, tiklayinca kapanir
+	-- kose bildirimi (toast): premium kart, gradyanli ikon + cerceve + sayac, tiklayinca kapanir
 	local function toast(title, text, col, dur, kind)
 		col = col or C.ok
 		kind = kind or ((col == C.warn) and "warn" or (col == C.err) and "err" or "ok")
 		dur = dur or 3.8
+		local col2 = col:Lerp(WHITE, 0.3)
 		local g = host:FindFirstChild("AuroraToast")
 		if not g then
 			g = mk("ScreenGui", { Name = "AuroraToast", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2001, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-			local lst0 = mk("Frame", { Name = "List", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 14), Size = UDim2.fromOffset(300, 400), BackgroundTransparency = 1 })
+			local lst0 = mk("Frame", { Name = "List", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 14), Size = UDim2.fromOffset(340, 400), BackgroundTransparency = 1 })
 			mk("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }).Parent = lst0
 			lst0.Parent = g
 			g.Parent = host
 		end
 		local lst = g:FindFirstChild("List")
 		if not lst then return end
-		local TW, TH = 290, 66
+		local TW, TH = 322, 78
 		local wrap = mk("Frame", { Size = UDim2.fromOffset(TW, TH), BackgroundTransparency = 1 })
-		local tc = mk("Frame", { Position = UDim2.fromOffset(TW + 40, 0), Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ClipsDescendants = true }, { rc(14) })
-		mk("UIGradient", { Rotation = 20, Color = ColorSequence.new(Color3.fromRGB(24, 24, 35), Color3.fromRGB(9, 9, 14)) }).Parent = tc
-		stroke(col, 1.2, 0.55).Parent = tc
+		local tc = mk("Frame", { Position = UDim2.fromOffset(TW + 40, 0), Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ClipsDescendants = true }, { rc(16) })
+		mk("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(27, 25, 40), Color3.fromRGB(9, 8, 15)) }).Parent = tc
+		local edge = stroke(WHITE, 1.4, 0.1)
+		mk("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, col), ColorSequenceKeypoint.new(0.55, C.line), ColorSequenceKeypoint.new(1, col2) }) }).Parent = edge
+		edge.Parent = tc
 
-		-- ikon
-		local ic = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(32, 31), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = col, BackgroundTransparency = 0.82, BorderSizePixel = 0 }, { rc(17), stroke(col, 1.4, 0.2) })
+		-- sol vurgu seridi
+		local sd = mk("Frame", { Position = UDim2.fromOffset(7, 14), Size = UDim2.fromOffset(3, TH - 28), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(2) })
+		mk("UIGradient", { Rotation = 90, Color = ColorSequence.new(col, col2) }).Parent = sd
+		sd.Parent = tc
+
+		-- ikon karosu (gradyanli, sekillerden cizilmis simge)
+		local ic = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(40, TH / 2 - 3), Size = UDim2.fromOffset(40, 40), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(13), stroke(WHITE, 1, 0.6) })
+		mk("UIGradient", { Rotation = 45, Color = ColorSequence.new(col, col2) }).Parent = ic
+		local function piece(ox, oy, w, h, rot, r)
+			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, ox, 0.5, oy), Size = UDim2.fromOffset(w, h), Rotation = rot or 0, BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 2 }, { rc(r or 1) }).Parent = ic
+		end
+		if kind == "ok" then
+			piece(-4.5, 3.5, 3, 9, -45) piece(3.5, 0, 3, 17, 45)
+		elseif kind == "warn" then
+			piece(0, -3.5, 3.4, 13, 0, 2) piece(0, 9, 4, 4, 0, 2)
+		else
+			piece(0, 0, 3, 18, 45) piece(0, 0, 3, 18, -45)
+		end
 		local ics = mk("UIScale", { Scale = 0 })
 		ics.Parent = ic
-		if kind == "ok" then
-			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -4, 0.5, 2), Size = UDim2.fromOffset(2.4, 7), Rotation = -45, BackgroundColor3 = col, BorderSizePixel = 0 }).Parent = ic
-			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 2.5, 0.5, 0), Size = UDim2.fromOffset(2.4, 13), Rotation = 45, BackgroundColor3 = col, BorderSizePixel = 0 }).Parent = ic
-		else
-			lb({ Text = (kind == "warn") and "!" or "X", Font = Enum.Font.GothamBlack, TextSize = 17, TextColor3 = col, Size = UDim2.fromScale(1, 1) }).Parent = ic
-		end
 		ic.Parent = tc
 
 		-- yazilar
-		lb({ Text = title, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(TW - 58 - 78, 16), Position = UDim2.fromOffset(58, 12) }).Parent = tc
-		lb({ Text = text, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(TW - 58 - 14, 14), Position = UDim2.fromOffset(58, 32) }).Parent = tc
-		lb({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 8, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(70, 10), Position = UDim2.fromOffset(TW - 82, 14) }).Parent = tc
+		lb({ Text = title, Font = Enum.Font.GothamBlack, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(TW - 72 - 84, 18), Position = UDim2.fromOffset(72, 12) }).Parent = tc
+		lb({ Text = text, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(TW - 72 - 16, 28), Position = UDim2.fromOffset(72, 33) }).Parent = tc
+		lb({ Text = (kind == "ok") and "SUCCESS" or (kind == "warn") and "WARNING" or "ERROR", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = col2, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(74, 12), Position = UDim2.fromOffset(TW - 90, 14) }).Parent = tc
 
-		-- geri sayim cubugu
-		local bar = mk("Frame", { Position = UDim2.fromOffset(14, TH - 8), Size = UDim2.fromOffset(TW - 28, 2), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(1) })
-		local fill = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) })
-		mk("UIGradient", { Color = ColorSequence.new(col, A1) }).Parent = fill
+		-- geri sayim cubugu (gradyanli)
+		local bar = mk("Frame", { Position = UDim2.fromOffset(20, TH - 10), Size = UDim2.fromOffset(TW - 40, 3), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(2) })
+		local fill = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(2) })
+		mk("UIGradient", { Color = ColorSequence.new(col, col2) }).Parent = fill
 		fill.Parent = bar
 		bar.Parent = tc
 
 		-- bir kez gecen parilti
-		local sh = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -40, 0.5, 0), Size = UDim2.fromOffset(34, 120), Rotation = 20, BackgroundColor3 = WHITE, BorderSizePixel = 0 })
+		local sh = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -40, 0.5, 0), Size = UDim2.fromOffset(34, 130), Rotation = 20, BackgroundColor3 = WHITE, BorderSizePixel = 0 })
 		mk("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sh
 		sh.Parent = tc
 
@@ -4038,8 +4051,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				return TAGS[i]
 			end
 			local tagText = pickTag()
-			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 126), ZIndex = 3 })
-			onAccent(function(a) tagL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.55) end)
+			local tagL = label({ Text = tagText, Font = Enum.Font.GothamBlack, TextSize = 22, TextColor3 = Color3.new(1, 1, 1), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -240, 0, 58), Position = UDim2.fromOffset(22, 78), ZIndex = 3 })
 			tagL.Parent = hero
 			local typeTok = 0
 			local function typeTag(txt)
@@ -4051,12 +4063,11 @@ function Aurora:CreateWindow(titleText, subtitle)
 				for i = 1, n do
 					if my ~= typeTok or not tagL.Parent then return end
 					tagL.MaxVisibleGraphemes = i
-					task.wait(0.03)
+					sfx("tick", 0.1, 1 + i * 0.03, 0.02)
+					task.wait(0.04)
 				end
 				tagL.MaxVisibleGraphemes = -1
 			end
-			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.sub, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 70), ZIndex = 3 }).Parent = hero
-			local nameL = label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = Color3.new(1, 1, 1), TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 38), Position = UDim2.fromOffset(22, 86), ZIndex = 3 })
 			local nameG = new("UIGradient", {})
 			onAccent(function(a, b)
 				nameG.Color = ColorSequence.new({
@@ -4064,8 +4075,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 					ColorSequenceKeypoint.new(0.5, a:Lerp(Color3.new(1, 1, 1), 0.2)), ColorSequenceKeypoint.new(0.58, b:Lerp(Color3.new(1, 1, 1), 0.3)), ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
 				})
 			end)
-			nameG.Parent = nameL
-			nameL.Parent = hero
+			nameG.Parent = tagL
 
 			-- cipler: cevrimici, lisans, oturum suresi
 			local chipScales = {}
@@ -4140,7 +4150,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 			end))
 
 			------------------------------------------------ ILK GORUNUM ANIMASYONU (sinematik acilistan sonra)
-			nameL.MaxVisibleGraphemes = 0
 			tagL.MaxVisibleGraphemes = 0
 			for _, sc in ipairs(chipScales) do sc.Scale = 0 end
 			bustS.Scale = 0
@@ -4149,22 +4158,13 @@ function Aurora:CreateWindow(titleText, subtitle)
 				task.wait(1.5)
 				if not hero.Parent then return end
 				tween(bustS, 0.7, { Scale = 1 }, Enum.EasingStyle.Back)
-				local str = lp.DisplayName
-				local n = utf8.len(str) or #str
-				for i = 1, n do
-					nameL.MaxVisibleGraphemes = i
-					sfx("tick", 0.1, 1 + i * 0.04, 0.02)
-					task.wait(0.045)
-				end
-				nameL.MaxVisibleGraphemes = -1
+				typeTag(tagText)
 				for i, sc in ipairs(chipScales) do
 					task.delay((i - 1) * 0.1, function()
 						tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
 						sfx("hover", 0.15, 1 + i * 0.12)
 					end)
 				end
-				task.wait(0.5)
-				typeTag(tagText)
 				-- menu sonraki acilislarda her seferinde yeni bir yazi gelir
 				holder:GetPropertyChangedSignal("Visible"):Connect(function()
 					if holder.Visible and tagL.Parent then
