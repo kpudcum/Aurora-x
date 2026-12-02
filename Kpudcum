@@ -2612,7 +2612,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 	end))
 	local titleW = 80
 	pcall(function() titleW = game:GetService("TextService"):GetTextSize(titleText or "Aurora X", 16, Enum.Font.GothamBlack, Vector2.new(400, 20)).X end)
-	goldChip(top, 60, 15, "PREMIUM", 8, UDim2.fromOffset(60 + titleW + 8, 11))
 	local subtitleLabel = label({ Text = subtitle or "v2.0", TextSize = 11, TextColor3 = T.dim, Size = UDim2.fromOffset(180, 14), Position = UDim2.fromOffset(60, 29) })
 	subtitleLabel.Parent = top
 	onThemeChange(function(k, c) if k == "dim" then subtitleLabel.TextColor3 = c end end)
@@ -3486,9 +3485,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 				accentGrad(tag, 0)
 				label({ Text = "TEAM", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3 }).Parent = tag
 				tag.Parent = r
-				if num then
-					label({ Text = string.format("%02d", num), Font = Enum.Font.GothamBlack, TextSize = 22, TextColor3 = T.dim, TextTransparency = 0.7, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(40, 26), Position = UDim2.new(1, -128, 0.5, -13), ZIndex = 2 }).Parent = r
-				end
 			end
 
 			-- Emegi gecen kisi satiri (avatar rozeti + isim + etiket)
@@ -4029,8 +4025,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 			brand.Parent = hero
 			local brandW = 112
 			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X  /  SLAP", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
-			local pc = goldChip(hero, 64, 16, "PREMIUM", 8, UDim2.fromOffset(56 + brandW + 10, 22))
-			pc.ZIndex = 3
 
 			local hr = tonumber(os.date("%H")) or 12
 			local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
@@ -4043,6 +4037,20 @@ function Aurora:CreateWindow(titleText, subtitle)
 				"Smooth. Fast. Yours.", "Built for the bold.", "Your edge is online.", "Light up the game.",
 				"Ready when you are.", "Precision, delivered.", "Power at your fingertips.", "Another day, another win.",
 				"Shine brighter, play harder.", "Calm mind, sharp aim.", "Welcome home, champion.",
+				"Aurora is simply the best.", "Fun fact: Aurora is the best.", "No cap, Aurora is the best.",
+				"Aurora X > everything else. Math checks.", "Other scripts wish they were this smooth.",
+				"Warning: may cause excessive winning.", "Plot twist: you're the main character.",
+				"Lag? Never heard of her.", "Slapping responsibly since day one.", "You have unlocked: unfair advantage.",
+				"Coffee not included. Wins are.", "Skill issue? Not today.", "Your opponents just felt a disturbance.",
+				"Loading confidence... 100%.", "Certified menace since 2026.", "Side effects: random victory dances.",
+				"May the slaps be ever in your favor.", "Speed: yes. Style: also yes.", "Breaking news: you're unstoppable.",
+				"Keep hands, feet and slaps inside.", "Built different. Literally.", "Your future self says thanks.",
+				"Ping low, spirits high.", "This script runs on pure vibes.", "Gravity is optional here.",
+				"Making the lobby nervous...", "Aurora approves this gameplay.", "Today's forecast: 100% slaps.",
+				"Not a bug, it's a flex.", "Respawn? Couldn't be me.", "Hello, future leaderboard legend.",
+				"Touch grass later. Win now.", "Your enemies called. They're scared.", "Aurora never loses. Aurora vibes.",
+				"Please remain humble. Or don't.", "99% skill, 1% Aurora. Okay, 100%.", "Sit back, relax, dominate.",
+				"Warming up the victory lap...", "Main character energy: detected.", "Even the ping respects you.",
 			}
 			local tagRnd = Random.new(math.floor(os.clock() * 1000) + os.time())
 			local function pickTag()
