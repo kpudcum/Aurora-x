@@ -874,10 +874,10 @@ do
 				b.Parent = inner
 				return b
 			end
-			bar(7.5, 35, -8.6, 1.5, 20, 4, 90)   -- sol bacak
-			bar(7.5, 35, 8.6, 1.5, -20, 4, 90)   -- sag bacak
-			bar(17, 4.5, 0, 9, 0, 2, 0)          -- capraz cubuk
-			local spk = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 15 * k, 0.5, -15 * k), Size = UDim2.fromOffset(12 * k, 12 * k), BackgroundTransparency = 1 })
+			bar(7.5, 38, -9.2, 0, 20, 4, 90)     -- sol bacak (dikeyde tam ortada)
+			bar(7.5, 38, 9.2, 0, -20, 4, 90)     -- sag bacak
+			bar(17, 4.5, 0, 7, 0, 2, 0)          -- capraz cubuk
+			local spk = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17 * k, 0.5, -17 * k), Size = UDim2.fromOffset(11 * k, 11 * k), BackgroundTransparency = 1 })
 			local spkS = mk("UIScale", { Scale = 1 })
 			spkS.Parent = spk
 			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 2 * k, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) }).Parent = spk
