@@ -3079,20 +3079,76 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end
 	end
 
-	-- sidebar kategori basligi: elmas nokta + etiket + solan cizgi
+	-- sidebar kategori basligi (animasyonlu): donen elmas + yayilan halka + isik suzmeli baslik + akan kivilcimli cizgi
 	function Window:AddCategory(title)
-		local h = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = #tabList:GetChildren() })
+		local h = new("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundTransparency = 1, LayoutOrder = #tabList:GetChildren() })
 		local txt = string.upper(title)
 		local w = 40
 		pcall(function() w = game:GetService("TextService"):GetTextSize(txt, 9, Enum.Font.GothamBold, Vector2.new(300, 14)).X end)
-		local dm = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 6, 0.5, 3), Size = UDim2.fromOffset(4, 4), Rotation = 45, BackgroundColor3 = accent, BorderSizePixel = 0 })
-		onAccent(function(a) dm.BackgroundColor3 = a end)
+		local WHc = Color3.new(1, 1, 1)
+		local phase = math.random() * 4
+
+		-- yayilan halka (elmasin arkasinda nabiz gibi buyur ve solar)
+		local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 8, 0.5, 3), Size = UDim2.fromOffset(4, 4), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		local ringSt = new("UIStroke", { Color = accent, Thickness = 1, Transparency = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		ringSt.Parent = ring
+		ring.Parent = h
+		-- donen elmas
+		local dm = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 8, 0.5, 3), Size = UDim2.fromOffset(5, 5), Rotation = 45, BackgroundColor3 = accent, BorderSizePixel = 0 })
 		dm.Parent = h
-		label({ Text = txt, Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = T.dim, Size = UDim2.fromOffset(w + 6, 14), Position = UDim2.new(0, 16, 0.5, -4) }).Parent = h
-		local ln = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16 + w + 12, 0.5, 3), Size = UDim2.new(1, -(16 + w + 16), 0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+
+		-- baslik: soldan saga gecen isik suzmesi
+		local tl = label({ Text = txt, Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = WHc, Size = UDim2.fromOffset(w + 6, 14), Position = UDim2.new(0, 20, 0.5, -4) })
+		local tg = new("UIGradient", {})
+		tg.Parent = tl
+		tl.Parent = h
+		local baseC, hiC = T.dim, accent
+		local function paintTxt()
+			tg.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, baseC), ColorSequenceKeypoint.new(0.36, baseC),
+				ColorSequenceKeypoint.new(0.5, hiC), ColorSequenceKeypoint.new(0.64, baseC), ColorSequenceKeypoint.new(1, baseC),
+			})
+		end
+
+		-- cizgi + uzerinde kayan kivilcim
+		local ln = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 20 + w + 12, 0.5, 3), Size = UDim2.new(1, -(20 + w + 18), 0, 1), BackgroundColor3 = WHc, BorderSizePixel = 0 })
 		local lg = accentGrad(ln, 0)
 		lg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+		local spark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(26, 3), BackgroundColor3 = WHc, BorderSizePixel = 0, Visible = false, ZIndex = 2 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }).Parent = spark
+		spark.Parent = ln
 		ln.Parent = h
+
+		onAccent(function(a)
+			dm.BackgroundColor3 = a
+			ringSt.Color = a
+			hiC = a:Lerp(WHc, 0.5)
+			spark.BackgroundColor3 = a:Lerp(WHc, 0.6)
+			paintTxt()
+		end)
+		onThemeChange(function(k, c) if k == "dim" then baseC = c paintTxt() end end)
+
+		table.insert(conns, RunService.Heartbeat:Connect(function()
+			if not holder.Visible or not h.Parent then return end
+			local t = os.clock() + phase
+			dm.Rotation = 45 + (t * 70) % 360
+			local pz = 4.6 + math.sin(t * 3) * 1
+			dm.Size = UDim2.fromOffset(pz, pz)
+			local rt = (t * 0.7) % 1
+			local rs = 4 + rt * 16
+			ring.Size = UDim2.fromOffset(rs, rs)
+			ringSt.Transparency = 0.15 + rt * 0.85
+			-- baslik parlamasi: 1.8 sn suzulur, sonra bekler
+			tg.Offset = Vector2.new(-1 + 2 * math.min((t % 4.4) / 1.8, 1), 0)
+			-- kivilcim: cizgi boyunca kayar
+			local sp = (t % 3.8) / 2.2
+			if sp <= 1 then
+				spark.Visible = true
+				spark.Position = UDim2.new(sp, 0, 0.5, 0)
+			else
+				spark.Visible = false
+			end
+		end))
 		h.Parent = tabList
 	end
 
