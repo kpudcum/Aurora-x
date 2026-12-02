@@ -868,23 +868,15 @@ do
 			local gloss = mk("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
 			mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.84), NumberSequenceKeypoint.new(1, 1) }) }).Parent = gloss
 			gloss.Parent = inner
-			-- A harfi: bacaklar uzun cizilir, ClipsDescendants ile ust/alt duz kesilir (sivri/centikli uc kalmaz)
-			local glyph = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(36 * k, 38 * k), BackgroundTransparency = 1, ClipsDescendants = true, BorderSizePixel = 0 })
 			local function bar(w, h, x, y, rot, rad, gradRot)
 				local b = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x * k, 0.5, y * k), Size = UDim2.fromOffset(w * k, h * k), Rotation = rot, BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(math.floor(rad * k)) })
 				if gradRot then ag(b, gradRot) end
-				b.Parent = glyph
+				b.Parent = inner
 				return b
 			end
-			bar(8, 52, -8.31, 0, 17, 0, 90)      -- sol bacak
-			bar(8, 52, 8.31, 0, -17, 0, 90)      -- sag bacak
-			-- capraz cubuk: bacaklarla AYNI dikey gradyani kullanir (ayni 52 birimlik aralikta), renk gecisi birebir uyar
-			local barClip = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 7 * k), Size = UDim2.fromOffset(17 * k, 6 * k), BackgroundTransparency = 1, ClipsDescendants = true, BorderSizePixel = 0 })
-			local barFill = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -7 * k), Size = UDim2.fromOffset(17 * k, 52 * k), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-			ag(barFill, 90)
-			barFill.Parent = barClip
-			barClip.Parent = glyph
-			glyph.Parent = inner
+			bar(7.5, 38, -9.2, 0, 20, 4, 90)     -- sol bacak (dikeyde tam ortada)
+			bar(7.5, 38, 9.2, 0, -20, 4, 90)     -- sag bacak
+			bar(17, 4.5, 0, 7, 0, 2, 0)          -- capraz cubuk
 			local spk = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17 * k, 0.5, -17 * k), Size = UDim2.fromOffset(11 * k, 11 * k), BackgroundTransparency = 1 })
 			local spkS = mk("UIScale", { Scale = 1 })
 			spkS.Parent = spk
