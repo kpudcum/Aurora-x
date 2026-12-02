@@ -878,7 +878,12 @@ do
 			end
 			bar(8, 52, -8.31, 0, 17, 0, 90)      -- sol bacak
 			bar(8, 52, 8.31, 0, -17, 0, 90)      -- sag bacak
-			bar(17, 5, 0, 7, 0, 0, 0)            -- capraz cubuk
+			-- capraz cubuk: bacaklarla AYNI dikey gradyani kullanir (ayni 52 birimlik aralikta), renk gecisi birebir uyar
+			local barClip = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 7 * k), Size = UDim2.fromOffset(17 * k, 6 * k), BackgroundTransparency = 1, ClipsDescendants = true, BorderSizePixel = 0 })
+			local barFill = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -7 * k), Size = UDim2.fromOffset(17 * k, 52 * k), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
+			ag(barFill, 90)
+			barFill.Parent = barClip
+			barClip.Parent = glyph
 			glyph.Parent = inner
 			local spk = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17 * k, 0.5, -17 * k), Size = UDim2.fromOffset(11 * k, 11 * k), BackgroundTransparency = 1 })
 			local spkS = mk("UIScale", { Scale = 1 })
