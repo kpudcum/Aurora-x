@@ -12,7 +12,7 @@ local KEY_CONFIG = {
 	--   "KEY"  veya  { Key = "KEY", Type = "Lifetime" }  veya  { Key = "KEY", Type = "Trial", Expires = "2027-06-30" }
 	--   istege bagli HWID = "..." yazarsan key sadece o cihazda calisir
 	Keys = {
-		{ Key = "AuroraX", Type = "Lifetime" },
+		{ Key = "AuroraXplus", Type = "Lifetime" },
 	},
 	-- istege bagli: satir satir key iceren raw link. Satir bicimi:  KEY|TIP|BITIS(YYYY-MM-DD)|HWID  (sadece KEY de olur)
 	KeyListUrl = "",
