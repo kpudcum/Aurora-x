@@ -2378,88 +2378,59 @@ function Aurora:CreateWindow(titleText, subtitle)
 	bgBase.Parent = bgLayer
 	win.Parent = holder
 
-	-- ===== ARKA PLAN EFEKTI: yumusak radyal isik kureleri (kutu / sert kenar yok) =====
-	-- ic ice dairelerden olusan radyal parlama: merkezde yogun, kenarda tamamen seffaf
-	local function softOrb(size, strength)
-		local box = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1, BorderSizePixel = 0 })
-		local layers, n = {}, 16
-		local alpha = 1 - (1 - strength) ^ (1 / n)
-		for i = 1, n do
-			local d = size * (1 - (i - 1) / n)
-			local c = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(d, d), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1 - alpha, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-			c.Parent = box
-			layers[i] = c
+	local blob1 = new("Frame", { Size = UDim2.fromOffset(420, 420), Position = UDim2.fromOffset(-140, -170), BackgroundTransparency = 0.86, BorderSizePixel = 0 }, { corner(190) })
+	local blob2 = new("Frame", { Size = UDim2.fromOffset(380, 380), Position = UDim2.new(1, -180, 1, -150), BackgroundTransparency = 0.88, BorderSizePixel = 0 }, { corner(170) })
+	onAccent(function(a, b) blob1.BackgroundColor3 = a blob2.BackgroundColor3 = b end)
+	blob1.Parent, blob2.Parent = bgLayer, bgLayer
+	-- isik toplari cok yavas yer degistirir (canli arka plan)
+	task.spawn(function()
+		local a = false
+		while blob1.Parent do
+			a = not a
+			tween(blob1, 8, { Position = a and UDim2.fromOffset(-90, -120) or UDim2.fromOffset(-140, -170) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			tween(blob2, 8, { Position = a and UDim2.new(1, -230, 1, -190) or UDim2.new(1, -180, 1, -150) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+			task.wait(8)
 		end
-		return box, function(col) for _, c in ipairs(layers) do c.BackgroundColor3 = col end end
-	end
-	local orbA, setOrbA = softOrb(520, 0.26)
-	local orbB, setOrbB = softOrb(460, 0.22)
-	local orbC, setOrbC = softOrb(340, 0.12)
-	onAccent(function(a, b)
-		setOrbA(a) setOrbB(b) setOrbC(a:Lerp(b, 0.5):Lerp(Color3.new(1, 1, 1), 0.25))
 	end)
-	orbA.Parent, orbB.Parent, orbC.Parent = bgLayer, bgLayer, bgLayer
+	-- aurora seritleri: arka planda yavasca dalgalanan renkli isik bantlari
+	local ribbons = {}
+	for i = 1, 2 do
+		local rb = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, i == 1 and 0.32 or 0.72), Size = UDim2.new(1.8, 0, 0, i == 1 and 150 or 110), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
+		local g = new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, i == 1 and 0.86 or 0.9), NumberSequenceKeypoint.new(1, 1) }) })
+		g.Parent = rb
+		local g2 = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
+		g2.Parent = rb
+		onAccent(function(a, b) rb.BackgroundColor3 = (i == 1) and a or b end)
+		rb.Parent = bgLayer
+		ribbons[i] = rb
+	end
 	table.insert(conns, RunService.Heartbeat:Connect(function()
 		if not holder.Visible then return end
 		local t = os.clock()
-		orbA.Position = UDim2.fromOffset(W * 0.16 + math.sin(t * 0.21) * W * 0.12, H * 0.14 + math.cos(t * 0.27) * H * 0.16)
-		orbB.Position = UDim2.fromOffset(W * 0.88 + math.cos(t * 0.17 + 1) * W * 0.09, H * 0.9 + math.sin(t * 0.23) * H * 0.13)
-		orbC.Position = UDim2.fromOffset(W * 0.55 + math.sin(t * 0.13 + 2) * W * 0.22, H * 0.5 + math.cos(t * 0.19) * H * 0.22)
+		ribbons[1].Rotation = -14 + math.sin(t * 0.25) * 10
+		ribbons[2].Rotation = 12 + math.sin(t * 0.21 + 1.7) * 9
+		ribbons[1].Position = UDim2.new(0.5, math.sin(t * 0.17) * 60, 0.32, math.cos(t * 0.3) * 18)
+		ribbons[2].Position = UDim2.new(0.5, math.cos(t * 0.15) * 70, 0.72, math.sin(t * 0.27) * 16)
 	end))
-	-- ince diyagonal isik huzmesi: kenarlari yumusak, birkac saniyede bir suzulur
-	local beam = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(-200, H / 2), Size = UDim2.fromOffset(170, H * 2), Rotation = 22, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.945), NumberSequenceKeypoint.new(1, 1) }) }).Parent = beam
-	beam.Parent = bgLayer
-	task.spawn(function()
-		while beam.Parent do
-			task.wait(8)
-			if holder.Visible then
-				beam.Position = UDim2.fromOffset(-200, H / 2)
-				tween(beam, 3.2, { Position = UDim2.fromOffset(W + 200, H / 2) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-				task.wait(3.3)
-			end
-		end
-	end)
-	-- goz kirpan yildizlar (yuvarlak)
+	-- goz kirpan yildizlar
 	local starRnd = Random.new()
-	for _ = 1, 20 do
-		local st = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), Position = UDim2.fromScale(starRnd:NextNumber(), starRnd:NextNumber()), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	for _ = 1, 22 do
+		local st = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), Position = UDim2.fromScale(starRnd:NextNumber(), starRnd:NextNumber()), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { corner(1) })
 		st.Parent = bgLayer
 		task.spawn(function()
 			task.wait(starRnd:NextNumber(0, 4))
 			while st.Parent do
-				local d = starRnd:NextNumber(0.9, 1.9)
-				tween(st, d, { BackgroundTransparency = starRnd:NextNumber(0.25, 0.6), Size = UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Sine)
+				local d = starRnd:NextNumber(0.8, 1.8)
+				tween(st, d, { BackgroundTransparency = starRnd:NextNumber(0.2, 0.6), Size = UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Sine)
 				task.wait(d)
 				tween(st, d, { BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Sine)
 				task.wait(d + starRnd:NextNumber(0.5, 3))
 			end
 		end)
 	end
-	-- yukari suzulen yuvarlak bokeh parcaciklari
-	local dustRnd = Random.new()
-	for _ = 1, 9 do
-		local sz = dustRnd:NextInteger(4, 9)
-		local dp = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(sz, sz), Position = UDim2.new(dustRnd:NextNumber(), 0, 1.05, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		onAccent(function(a) dp.BackgroundColor3 = a:Lerp(Color3.new(1, 1, 1), 0.55) end)
-		dp.Parent = bgLayer
-		task.spawn(function()
-			task.wait(dustRnd:NextNumber(0, 8))
-			while dp.Parent do
-				local dur = dustRnd:NextNumber(12, 20)
-				local x = dustRnd:NextNumber(0.05, 0.95)
-				dp.Position = UDim2.new(x, 0, 1.05, 0)
-				dp.BackgroundTransparency = 1
-				tween(dp, 2, { BackgroundTransparency = 0.88 }, Enum.EasingStyle.Sine)
-				tween(dp, dur, { Position = UDim2.new(x + dustRnd:NextNumber(-0.08, 0.08), 0, -0.05, 0) }, Enum.EasingStyle.Linear)
-				task.delay(dur - 2, function() if dp.Parent then tween(dp, 2, { BackgroundTransparency = 1 }, Enum.EasingStyle.Sine) end end)
-				task.wait(dur)
-			end
-		end)
-	end
 	-- fareyi takip eden yumusak isik (mobilde kendi kendine dolasir)
-	local spot, setSpot = softOrb(280, 0.1)
-	onAccent(function(a) setSpot(a:Lerp(Color3.new(1, 1, 1), 0.2)) end)
+	local spot = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 300), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = accent, ImageTransparency = 0.8, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450) })
+	onAccent(function(a) spot.ImageColor3 = a end)
 	spot.Parent = bgLayer
 	do
 		local sx, sy = W / 2, H / 2
@@ -2481,6 +2452,24 @@ function Aurora:CreateWindow(titleText, subtitle)
 			sy = sy + (ty - sy) * a
 			spot.Position = UDim2.fromOffset(sx, sy)
 		end))
+	end
+	-- yavas yukari suzulen toz parcaciklari
+	local dustRnd = Random.new()
+	for _ = 1, 12 do
+		local sz = dustRnd:NextInteger(2, 3)
+		local dp = new("Frame", { Size = UDim2.fromOffset(sz, sz), Position = UDim2.new(dustRnd:NextNumber(), 0, dustRnd:NextNumber(), 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0 }, { corner(2) })
+		dp.Parent = bgLayer
+		task.spawn(function()
+			while dp.Parent do
+				local dur = dustRnd:NextNumber(9, 16)
+				local x = dustRnd:NextNumber()
+				dp.Position = UDim2.new(x, 0, 1.02, 0)
+				dp.BackgroundTransparency = 1
+				tween(dp, 1.2, { BackgroundTransparency = 0.78 })
+				tween(dp, dur, { Position = UDim2.new(x + dustRnd:NextNumber(-0.06, 0.06), 0, -0.02, 0) }, Enum.EasingStyle.Linear)
+				task.wait(dur)
+			end
+		end)
 	end
 
 	local sideBar = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundColor3 = T.side, BackgroundTransparency = 0.12, BorderSizePixel = 0 })
@@ -3969,20 +3958,50 @@ function Aurora:CreateWindow(titleText, subtitle)
 			accentGrad(lgBox, 45)
 			pcall(function() logoMark(lgBox, 24) end)
 			lgBox.Parent = hero
-			local brand = label({ Text = "AURORA X  /  SLAP", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
+			local brand = label({ Text = "AURORA X  V2", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
 			brand.Parent = hero
 			local brandW = 112
-			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X  /  SLAP", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
+			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X  V2", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
 			local pc = goldChip(hero, 64, 16, "PREMIUM", 8, UDim2.fromOffset(56 + brandW + 10, 22))
 			pc.ZIndex = 3
 
-			local hr = tonumber(os.date("%H")) or 12
-			local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
-			local gL = label({ Text = string.gsub(greet, "(.)", "%1 "), Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = accent, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 54), ZIndex = 3 })
+			-- imza satiri + her giriste degisen karsilama yazisi
+			local TAGS = {
+				"Aurora X is ready.", "Everything is set. Let's go.", "Locked, loaded, ready.", "Welcome to the aurora.",
+				"Smooth. Fast. Yours.", "Built for the bold.", "Your edge is online.", "Light up the game.",
+				"Ready when you are.", "Precision, delivered.", "Power at your fingertips.", "Another day, another win.",
+				"Shine brighter, play harder.", "Calm mind, sharp aim.", "Welcome home, champion.",
+			}
+			local tagRnd = Random.new(math.floor(os.clock() * 1000) + os.time())
+			local function pickTag()
+				local i = tagRnd:NextInteger(1, #TAGS)
+				local last = AuroraEnv and AuroraEnv.AuroraLastTag
+				if i == last then i = i % #TAGS + 1 end
+				pcall(function() AuroraEnv.AuroraLastTag = i end)
+				return TAGS[i]
+			end
+			local gL = label({ Text = string.gsub("BY UMUTFXRCE", "(.)", "%1 "), Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = accent, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 44), ZIndex = 3 })
 			onAccent(function(a) gL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.25) end)
 			gL.Parent = hero
-			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.sub, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 70), ZIndex = 3 }).Parent = hero
-			local nameL = label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = Color3.new(1, 1, 1), TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 38), Position = UDim2.fromOffset(22, 86), ZIndex = 3 })
+			local tagText = pickTag()
+			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 60), ZIndex = 3 })
+			tagL.Parent = hero
+			local typeTok = 0
+			local function typeTag(txt)
+				typeTok = typeTok + 1
+				local my = typeTok
+				tagL.Text = txt
+				tagL.MaxVisibleGraphemes = 0
+				local n = utf8.len(txt) or #txt
+				for i = 1, n do
+					if my ~= typeTok or not tagL.Parent then return end
+					tagL.MaxVisibleGraphemes = i
+					task.wait(0.03)
+				end
+				tagL.MaxVisibleGraphemes = -1
+			end
+			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.sub, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 78), ZIndex = 3 }).Parent = hero
+			local nameL = label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = Color3.new(1, 1, 1), TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 38), Position = UDim2.fromOffset(22, 92), ZIndex = 3 })
 			local nameG = new("UIGradient", {})
 			onAccent(function(a, b)
 				nameG.Color = ColorSequence.new({
@@ -3992,7 +4011,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 			end)
 			nameG.Parent = nameL
 			nameL.Parent = hero
-			label({ Text = "@" .. lp.Name .. "   -   ID " .. tostring(lp.UserId), Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.dim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 126), ZIndex = 3 }).Parent = hero
+			label({ Text = "@" .. lp.Name .. "   -   ID " .. tostring(lp.UserId), Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.dim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 132), ZIndex = 3 }).Parent = hero
 
 			-- cipler: cevrimici, lisans, oturum suresi
 			local chipScales = {}
@@ -4024,18 +4043,17 @@ function Aurora:CreateWindow(titleText, subtitle)
 				return l
 			end
 			chip("ONLINE", 24, 82, T.ok)
-			local licL = chip("LIFETIME", 112, 104)
-			local sesL = chip("SESSION 00:00", 222, 112)
-			local t0s = os.clock()
+			local licL = chip("KEY: LIFETIME", 114, 132)
 			task.spawn(function()
-				while sesL.Parent do
+				while licL.Parent do
 					local lic = AuroraEnv and AuroraEnv.AuroraLicense
 					if type(lic) == "table" then
-						licL.Text = lic.daysLeft and (tostring(lic.daysLeft) .. (lic.daysLeft == 1 and " DAY LEFT" or " DAYS LEFT")) or string.upper(tostring(lic.type or "LIFETIME"))
+						if lic.daysLeft then
+							licL.Text = "KEY: " .. tostring(lic.daysLeft) .. (lic.daysLeft == 1 and " DAY LEFT" or " DAYS LEFT")
+						else
+							licL.Text = "KEY: " .. string.upper(tostring(lic.type or "LIFETIME"))
+						end
 					end
-					local e = math.floor(os.clock() - t0s)
-					local h = math.floor(e / 3600)
-					sesL.Text = h > 0 and string.format("SESSION %d:%02d:%02d", h, math.floor(e / 60) % 60, e % 60) or string.format("SESSION %02d:%02d", math.floor(e / 60), e % 60)
 					task.wait(1)
 				end
 			end)
@@ -4068,6 +4086,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 			------------------------------------------------ ILK GORUNUM ANIMASYONU (sinematik acilistan sonra)
 			nameL.MaxVisibleGraphemes = 0
+			tagL.MaxVisibleGraphemes = 0
 			for _, sc in ipairs(chipScales) do sc.Scale = 0 end
 			bustS.Scale = 0
 			task.spawn(function()
@@ -4089,6 +4108,14 @@ function Aurora:CreateWindow(titleText, subtitle)
 						sfx("hover", 0.15, 1 + i * 0.12)
 					end)
 				end
+				task.wait(0.5)
+				typeTag(tagText)
+				-- menu sonraki acilislarda her seferinde yeni bir yazi gelir
+				holder:GetPropertyChangedSignal("Visible"):Connect(function()
+					if holder.Visible and tagL.Parent then
+						task.spawn(function() typeTag(pickTag()) end)
+					end
+				end)
 			end)
 
 			local statsRow = new("Frame", { Size = UDim2.new(1, 0, 0, 92), BackgroundTransparency = 1, LayoutOrder = -99 }, {
