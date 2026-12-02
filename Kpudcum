@@ -21,18 +21,7 @@ local Aurora = {}
 -- Asagidaki isimli kontroller Free surumde kilitli (PRO). Kilidi acmak icin satiri sil.
 -- Kontrol adi, menudeki yazisiyla birebir ayni olmali.
 local FREE_LOCKED = {
-	["Enable All"] = true,
-	["Kill"] = true,
-	["Rapid Hit"] = true,
-	["Rapid Hit Count"] = true,
-	["Rapid Hit Speed (per sec)"] = true,
-	["Star Count"] = true,
-	["Atmosphere Density"] = true,
-	["Atmosphere Color"] = true,
-	["Horizon Color"] = true,
-	["Rainbow Accent"] = true,
-	["Custom accent"] = true,
-	["Theme Pack (color + background)"] = true,
+	-- ornek: ["Kill"] = true,
 }
 -- ===== Discord kartindaki ozel resim (araba) =====
 -- Resim scriptin icine gomulu (base64). Calisirken diske yazilir ve getcustomasset ile gosterilir:
@@ -291,8 +280,7 @@ end
 
 -- Komple kilitli bolumler (icindeki her sey kilitlenir):
 local FREE_LOCKED_SECTIONS = {
-	["Theme Backgrounds"] = true,
-	["Config"] = true,
+	-- ornek: ["Config"] = true,
 }
 
 ------------------------------------------------------------------ TEMA & RENKLER
@@ -1245,14 +1233,20 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 			-- Tiklayinca verilen metni panoya kopyalayan kart (Discord daveti vb.)
 			function Section:AddCopyCard(title, sub, copyText)
-				local r = row(66, title .. " " .. sub)
+				local compact = UIS.TouchEnabled and not UIS.MouseEnabled
+				local rowH = compact and 64 or 72
+				local icS = compact and 44 or 52
+				local pillW = compact and 62 or 76
+				local r = row(rowH, title .. " " .. sub)
 				r.ClipsDescendants = true
 				hover(r)
-				local ic = new("Frame", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(12, 9), BackgroundColor3 = Color3.fromRGB(88, 101, 242), BorderSizePixel = 0 }, { corner(14) })
-				new("Frame", { Size = UDim2.fromOffset(22, 15), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(7) }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(7, 7), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -6, 0.45, 9), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(4, 4), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -4, 0.45, 0), BackgroundColor3 = Color3.fromRGB(88, 101, 242), BorderSizePixel = 0, ZIndex = 2 }, { corner(2) }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(4, 4), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 4, 0.45, 0), BackgroundColor3 = Color3.fromRGB(88, 101, 242), BorderSizePixel = 0, ZIndex = 2 }, { corner(2) }).Parent = ic
+				-- ikon kutusu: dikeyde ortali, kare, oransal sekiller
+				local ic = new("Frame", { Size = UDim2.fromOffset(icS, icS), AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 12, 0.5, 0), BackgroundColor3 = Color3.fromRGB(88, 101, 242), BorderSizePixel = 0 }, { corner(14) })
+				new("UIAspectRatioConstraint", { AspectRatio = 1 }).Parent = ic
+				new("Frame", { Size = UDim2.fromScale(0.46, 0.31), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(7) }).Parent = ic
+				new("Frame", { Size = UDim2.fromScale(0.15, 0.15), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.4, 0.66), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }).Parent = ic
+				new("Frame", { Size = UDim2.fromScale(0.085, 0.085), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.4, 0.45), BackgroundColor3 = Color3.fromRGB(88, 101, 242), BorderSizePixel = 0, ZIndex = 2 }, { corner(2) }).Parent = ic
+				new("Frame", { Size = UDim2.fromScale(0.085, 0.085), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.6, 0.45), BackgroundColor3 = Color3.fromRGB(88, 101, 242), BorderSizePixel = 0, ZIndex = 2 }, { corner(2) }).Parent = ic
 				-- araba resmi: varsa Discord balonunun yerine gecer, 4 sn icinde yuklenmezse eski ikon geri gelir
 				local carId = getCarAsset()
 				local function showShapes(v)
@@ -1262,22 +1256,27 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end
 				if carId then
 					showShapes(false)
+					ic.BackgroundTransparency = 1
 					local img = new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = carId, ScaleType = Enum.ScaleType.Crop, ZIndex = 3 }, { corner(14) })
 					new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.75, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }).Parent = img
 					img.Parent = ic
 					task.delay(4, function()
 						if img.Parent and not img.IsLoaded then
 							img:Destroy()
+							ic.BackgroundTransparency = 0
 							showShapes(true)
 						end
 					end)
 				end
 				ic.Parent = r
-				label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 14, Size = UDim2.new(1, -180, 0, 20), Position = UDim2.fromOffset(72, 14) }).Parent = r
-				label({ Text = sub, TextSize = 11, TextColor3 = T.dim, Size = UDim2.new(1, -180, 0, 16), Position = UDim2.fromOffset(72, 35) }).Parent = r
-				local pill = new("Frame", { Size = UDim2.fromOffset(76, 26), Position = UDim2.new(1, -90, 0.5, -13), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(13) })
+				-- yazilar: ikon ile pill arasini doldurur, tasarsa "..." ile kesilir
+				local textX = 12 + icS + 12
+				local textW = textX + pillW + 22
+				label({ Text = title, Font = Enum.Font.GothamBold, TextSize = compact and 13 or 14, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -textW, 0, 20), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, textX, 0.5, 1) }).Parent = r
+				label({ Text = sub, TextSize = compact and 10 or 11, TextColor3 = T.dim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -textW, 0, 16), Position = UDim2.new(0, textX, 0.5, 3) }).Parent = r
+				local pill = new("Frame", { Size = UDim2.fromOffset(pillW, 26), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(13) })
 				accentGrad(pill, 0)
-				local pillL = label({ Text = "COPY", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+				local pillL = label({ Text = "COPY", Font = Enum.Font.GothamBlack, TextSize = compact and 10 or 11, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
 				pillL.Parent = pill
 				pill.Parent = r
 				local b = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 5 })
