@@ -857,6 +857,53 @@ do
 		dim.Parent = gui
 		tw(dim, 0.6, { BackgroundTransparency = 0.32 })
 
+		------------------------------------------------ LOGO (sekillerden cizilir, gorsel dosyasi yok)
+		-- base: gradyan kenarli kare. Icine koyu cam panel, canli renkli "A", kivilcim ve ara sira gecen parilti cizilir
+		local function buildLogo(base, sz)
+			local k = sz / 62
+			local inner = mk("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -6 * k, 1, -6 * k), BackgroundColor3 = Color3.fromRGB(11, 11, 20), BorderSizePixel = 0 }, { rc(math.floor(16 * k)) })
+			local tint = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.86, BorderSizePixel = 0 })
+			ag(tint, 90)
+			tint.Parent = inner
+			local gloss = mk("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
+			mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.84), NumberSequenceKeypoint.new(1, 1) }) }).Parent = gloss
+			gloss.Parent = inner
+			local function bar(w, h, x, y, rot, rad, gradRot)
+				local b = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x * k, 0.5, y * k), Size = UDim2.fromOffset(w * k, h * k), Rotation = rot, BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(math.floor(rad * k)) })
+				if gradRot then ag(b, gradRot) end
+				b.Parent = inner
+				return b
+			end
+			bar(7.5, 35, -8.6, 1.5, 20, 4, 90)   -- sol bacak
+			bar(7.5, 35, 8.6, 1.5, -20, 4, 90)   -- sag bacak
+			bar(17, 4.5, 0, 9, 0, 2, 0)          -- capraz cubuk
+			local spk = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 15 * k, 0.5, -15 * k), Size = UDim2.fromOffset(12 * k, 12 * k), BackgroundTransparency = 1 })
+			local spkS = mk("UIScale", { Scale = 1 })
+			spkS.Parent = spk
+			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 2 * k, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) }).Parent = spk
+			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 2 * k), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) }).Parent = spk
+			spk.Parent = inner
+			local shine = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.3, 0, 0.5, 0), Size = UDim2.fromOffset(12 * k, 90 * k), Rotation = 25, BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, BorderSizePixel = 0 })
+			shine.Parent = inner
+			inner.Parent = base
+			task.spawn(function()
+				while alive and spk:IsDescendantOf(game) do
+					tw(spkS, 0.9, { Scale = 1.25 }, Enum.EasingStyle.Sine)
+					task.wait(0.9)
+					tw(spkS, 0.9, { Scale = 0.7 }, Enum.EasingStyle.Sine)
+					task.wait(0.9)
+				end
+			end)
+			task.spawn(function()
+				task.wait(0.8)
+				while alive and shine:IsDescendantOf(game) do
+					shine.Position = UDim2.new(-0.3, 0, 0.5, 0)
+					tw(shine, 0.9, { Position = UDim2.new(1.3, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
+					task.wait(4.2)
+				end
+			end)
+		end
+
 		------------------------------------------------ SPLASH (yatay, CanvasGroup yok)
 		local SPW, SPH = 440, 150
 		local splash = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(SPW, SPH), BackgroundTransparency = 1 })
@@ -870,7 +917,7 @@ do
 		sRing.Parent = splash
 		local sLogo = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(62, 75), Size = UDim2.fromOffset(62, 62), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(19) })
 		ag(sLogo, 45)
-		lb({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = sLogo
+		buildLogo(sLogo, 62)
 		sLogo.Parent = splash
 		lb({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(290, 34), Position = UDim2.fromOffset(136, 34) }).Parent = splash
 		local sStatus = lb({ Text = "Initializing", TextSize = 11, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(290, 14), Position = UDim2.fromOffset(136, 74) })
@@ -972,9 +1019,13 @@ do
 		local hRingG = ag(hRingStroke, 0)
 		hRingG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.8), NumberSequenceKeypoint.new(1, 1) })
 		hRing.Parent = left
+		local logoGlow = radialGlow(140, 16, 0.985, 1)
+		logoGlow.AnchorPoint = Vector2.new(0.5, 0.5)
+		logoGlow.Position = UDim2.fromOffset(LW / 2, 70)
+		logoGlow.Parent = left
 		local logo = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(LW / 2, 70), Size = UDim2.fromOffset(62, 62), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(19) })
 		ag(logo, 45)
-		lb({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = logo
+		buildLogo(logo, 62)
 		local logoScale = mk("UIScale", { Scale = 1 })
 		logoScale.Parent = logo
 		logo.Parent = left
