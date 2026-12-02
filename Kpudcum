@@ -1,1873 +1,9 @@
 --[[
-  AURORA X - SLAP PREMIUM (PlaceId 106683702021527: Player + Custom Sky + Settings)
+  AURORA X - SLAP FREE (PlaceId 106683702021527: Player + Custom Sky + Settings)
   - Mobil cihazlar icin ekran olceklendirmesi ve baslangic boyutu optimize edildi.
 ]]
 
 print("[Aurora] script basladi")
-
---[[
-  AURORA X - PREMIUM KEY SYSTEM (v6 - gercek veriler, key tipi/sure, bildirim, sunucu modu)
-  Kurulum: Ana scriptte  print("[Aurora] script basladi")  satirinin HEMEN ALTINA bu dosyanin tamamini yapistir.
-  - Key dogrulanmadan menu acilmaz. Pencere kapatilirsa script durur.
-  - Menu acilinca otomatik "Welcome" animasyonu cikar (ana scripte dokunmana gerek yok).
-  - Yazilar CanvasGroup disinda cizilir (keskin / 4K gorunum), boyut ekrana gore otomatik.
-  - Sesler kodla uretilir (writefile + getcustomasset gerekir; yoksa sessiz / basit sesle devam eder).
-]]
-
-local KEY_CONFIG = {
-	-- gecerli keyler (buyuk/kucuk harf farketmez). Her key: duz yazi ya da tablo olabilir:
-	--   "KEY"  veya  { Key = "KEY", Type = "Lifetime" }  veya  { Key = "KEY", Type = "Trial", Expires = "2027-06-30" }
-	--   istege bagli HWID = "..." yazarsan key sadece o cihazda calisir
-	Keys = {
-		{ Key = "AURORAADMIN", Type = "Lifetime" },
-	},
-	-- istege bagli: satir satir key iceren raw link. Satir bicimi:  KEY|TIP|BITIS(YYYY-MM-DD)|HWID  (sadece KEY de olur)
-	KeyListUrl = "",
-	-- SUNUCU MODU (aurora-key-server.js): doluysa keyler SADECE sunucuda kontrol edilir.
-	-- Key tek kullanimlik: ilk giriste o cihaza baglanir, sure o anda baslar, PC/Mobil ayrimi yapilir.
-	-- Bu modda yukaridaki Keys ve KeyListUrl'i bos birak.
-	ServerUrl = "",                 -- ornek: "https://aurora-keys.senin-adin.workers.dev"
-	LoadMainFromServer = false,     -- true: ana script key dogrulaninca sunucudan indirilip calistirilir (en guvenlisi)
-	GetKeyLink = "https://discord.gg/tHUHTVzxxV",       -- GET KEY butonu bunu panoya kopyalar
-	SaveFile = "AuroraX_Key.txt",                       -- dogru key kaydedilir, sonraki acilista otomatik girilir
-	MaxAttempts = 5,
-	LockSeconds = 15,
-	Sound = true,                                       -- varsayilan ses acik/kapali
-}
-
--- Tek calistirma engeli KALDIRILDI: script istedigin kadar tekrar calistirilip acilabilir
-local AuroraEnv = (getgenv and getgenv()) or _G
-AuroraEnv.AuroraWelcomeDone = nil -- ana menu bunu bekler (false = Welcome ekrani suruyor)
-
-local AuroraKeyOK = false
-do
-	local Players = game:GetService("Players")
-	local UIS = game:GetService("UserInputService")
-	local TweenService = game:GetService("TweenService")
-	local RunService = game:GetService("RunService")
-	local Lighting = game:GetService("Lighting")
-	local Stats = game:GetService("Stats")
-	local SoundService = game:GetService("SoundService")
-	local MarketplaceService = game:GetService("MarketplaceService")
-	local HttpService = game:GetService("HttpService")
-	local lp = Players.LocalPlayer
-
-	-- GERCEK OYUN ADI (game.Name bazen "UGC" / "Game" doner, o yuzden PlaceId ile cekiyoruz)
-	local gameNameCache, gameNameReady = nil, false
-	local function badName(n)
-		return (not n) or n == "" or n == "UGC" or n == "Game" or n == "game" or n == "Place" or n == "Place1"
-	end
-	local function getGameName()
-		if gameNameCache then return gameNameCache end
-		local n
-		local ok, info = pcall(function() return MarketplaceService:GetProductInfo(game.PlaceId) end)
-		if ok and type(info) == "table" and not badName(info.Name) then n = info.Name end
-		if not n and not badName(game.Name) then n = game.Name end
-		gameNameCache = n or "Unknown experience"
-		gameNameReady = true
-		return gameNameCache
-	end
-	local ContentProvider = game:GetService("ContentProvider")
-	local loadState = { name = false, avatar = false, icon = false, sounds = false }
-	local avatarImg = ""
-	local gameIconUrl = (game.GameId and game.GameId ~= 0) and ("rbxthumb://type=GameIcon&id=" .. game.GameId .. "&w=150&h=150") or ""
-	local executorName = nil
-	pcall(function()
-		local n = (identifyexecutor or getexecutorname)()
-		if type(n) == "string" and n ~= "" then executorName = n end
-	end)
-	-- GERCEK yukleme isleri (key dogrulanirken 3. adim bunlarin bitmesini bekler)
-	task.spawn(function() getGameName() loadState.name = true end)
-	task.spawn(function()
-		local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
-		if ok and type(img) == "string" then avatarImg = img end
-		loadState.avatar = true
-	end)
-	task.spawn(function()
-		if gameIconUrl ~= "" then
-			local tmp = Instance.new("ImageLabel")
-			tmp.Image = gameIconUrl
-			pcall(function() ContentProvider:PreloadAsync({ tmp }) end)
-			tmp:Destroy()
-		end
-		loadState.icon = true
-	end)
-
-	------------------------------------------------ renkler (tam siyah tema)
-	local C = {
-		bg0 = Color3.fromRGB(13, 13, 19), bg1 = Color3.fromRGB(0, 0, 0),
-		row = Color3.fromRGB(15, 15, 22), row2 = Color3.fromRGB(24, 24, 34), line = Color3.fromRGB(40, 40, 56),
-		text = Color3.fromRGB(240, 242, 250), sub = Color3.fromRGB(150, 156, 178), dim = Color3.fromRGB(96, 102, 124),
-		ok = Color3.fromRGB(74, 222, 155), warn = Color3.fromRGB(245, 185, 76), err = Color3.fromRGB(255, 96, 112),
-	}
-	local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
-	local A1, A2 = Color3.fromHSV(0.74, 0.6, 1), Color3.fromHSV(0.83, 0.66, 1)
-	local grads, solids, skip = {}, {}, {}
-	local pgOverride = nil
-
-	local function mk(class, props, kids)
-		local o = Instance.new(class)
-		for k, v in pairs(props or {}) do o[k] = v end
-		for _, c in ipairs(kids or {}) do c.Parent = o end
-		return o
-	end
-	local function rc(r) return mk("UICorner", { CornerRadius = UDim.new(0, r) }) end
-	local function stroke(c, t, tr) return mk("UIStroke", { Color = c, Thickness = t or 1, Transparency = tr or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) end
-	local function tw(o, t, p, s, d)
-		local x = TweenService:Create(o, TweenInfo.new(t, s or Enum.EasingStyle.Quint, d or Enum.EasingDirection.Out), p)
-		x:Play()
-		return x
-	end
-	local function ag(parent, rot)
-		local g = mk("UIGradient", { Rotation = rot or 0, Color = ColorSequence.new(A1, A2) })
-		g.Parent = parent
-		table.insert(grads, g)
-		return g
-	end
-	local function ac(obj, prop, which)
-		table.insert(solids, { obj, prop, which or 1 })
-		obj[prop] = (which == 2) and A2 or A1
-	end
-	local function lb(p)
-		p.BackgroundTransparency = 1
-		p.Font = p.Font or Enum.Font.GothamMedium
-		p.TextColor3 = p.TextColor3 or C.text
-		p.TextSize = p.TextSize or 13
-		p.TextXAlignment = p.TextXAlignment or Enum.TextXAlignment.Center
-		p.TextYAlignment = p.TextYAlignment or Enum.TextYAlignment.Center
-		return mk("TextLabel", p)
-	end
-
-	-- ekrana gore otomatik olcek (telefon icin kucuk, tablet/PC icin buyuk)
-	local function fitFor(w, h, mobMul, pcMax)
-		local cam = workspace.CurrentCamera
-		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		local mobile = UIS.TouchEnabled and not UIS.MouseEnabled
-		local s = math.min((vp.X - 24) / w, (vp.Y - 24) / h)
-		if mobile then
-			local cap = math.clamp(vp.Y / 570, 0.5, 1.0) * (mobMul or 1)
-			return math.clamp(s, 0.35, cap)
-		end
-		return math.clamp(s, 0.45, pcMax or 1.0)
-	end
-
-	-- CanvasGroup kullanmadan fade (yazilar keskin kalir)
-	local function fadeProps(d)
-		if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then return { "TextTransparency", "BackgroundTransparency" }
-		elseif d:IsA("ImageLabel") or d:IsA("ImageButton") then return { "ImageTransparency", "BackgroundTransparency" }
-		elseif d:IsA("Frame") then return { "BackgroundTransparency" }
-		elseif d:IsA("UIStroke") then return { "Transparency" } end
-		return nil
-	end
-	local function fadeTree(root, show, t, store, except)
-		for _, d in ipairs(root:GetDescendants()) do
-			local props = fadeProps(d)
-			if props and not (except and except[d]) then
-				local rec = store[d]
-				local fresh = false
-				if not rec then
-					rec = {}
-					for _, p in ipairs(props) do rec[p] = d[p] end
-					store[d] = rec
-					fresh = true
-				end
-				local goal = {}
-				for _, p in ipairs(props) do
-					if show then
-						goal[p] = rec[p]
-						if fresh then d[p] = 1 end
-					else
-						goal[p] = 1
-					end
-				end
-				tw(d, t, goal)
-			end
-		end
-	end
-
-	------------------------------------------------ SES MOTORU (sesler kodla uretilir)
-	local SR = 22050
-	local TAU = math.pi * 2
-	local sndRnd = Random.new(7)
-	local function newBuf(sec)
-		local n = math.floor(sec * SR)
-		return table.create(n, 0)
-	end
-	local function addNote(b, start, dur, f, vol, h2, h3)
-		local n0 = math.floor(start * SR)
-		local cnt = math.floor(dur * SR)
-		for i = 0, cnt - 1 do
-			local idx = n0 + i + 1
-			if idx > #b then break end
-			local t = i / SR
-			local env = math.exp(-5 * t / dur) * math.min(1, t * 250)
-			local ph = TAU * f * t
-			b[idx] = b[idx] + (math.sin(ph) + (h2 or 0.3) * math.sin(2 * ph) + (h3 or 0.1) * math.sin(3 * ph)) * env * vol
-		end
-	end
-	local function addPad(b, start, dur, f, vol)
-		local n0 = math.floor(start * SR)
-		local cnt = math.floor(dur * SR)
-		for i = 0, cnt - 1 do
-			local idx = n0 + i + 1
-			if idx > #b then break end
-			local t = i / SR
-			local p = t / dur
-			local env = math.sin(math.pi * p) ^ 2
-			b[idx] = b[idx] + (math.sin(TAU * f * t) + 0.5 * math.sin(TAU * f * 1.005 * t)) * env * vol
-		end
-	end
-	local function toWav(b)
-		local n = #b
-		local parts = table.create(n)
-		for i = 1, n do
-			local v = b[i]
-			local tail = n - i
-			if tail < 400 then v = v * (tail / 400) end
-			if v > 1 then v = 1 elseif v < -1 then v = -1 end
-			parts[i] = string.pack("<i2", math.floor(v * 30000))
-		end
-		local data = table.concat(parts)
-		return "RIFF" .. string.pack("<I4", 36 + #data) .. "WAVE" .. "fmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, SR, SR * 2, 2, 16) .. "data" .. string.pack("<I4", #data) .. data
-	end
-
-	local SYN = {
-		whoosh = function()
-			local b = newBuf(1.1)
-			local y = 0
-			for i = 1, #b do
-				local p = (i / SR) / 1.1
-				local amp = math.sin(math.pi * p) ^ 2
-				local a = 0.04 + 0.45 * p
-				y = y + a * ((sndRnd:NextNumber() * 2 - 1) - y)
-				b[i] = y * amp * 2.4
-			end
-			addNote(b, 0.6, 0.45, 1568, 0.07)
-			addNote(b, 0.7, 0.4, 2093, 0.05)
-			return b
-		end,
-		open = function()
-			local b = newBuf(0.8)
-			for i = 1, #b do
-				local t = i / SR
-				local p = t / 0.8
-				local f = 300 + 700 * p
-				b[i] = math.sin(TAU * f * t) * math.sin(math.pi * p) ^ 2 * 0.18
-			end
-			addNote(b, 0.25, 0.5, 1318, 0.12)
-			addNote(b, 0.32, 0.45, 1760, 0.09)
-			return b
-		end,
-		click = function()
-			local b = newBuf(0.07)
-			for i = 1, #b do
-				local t = i / SR
-				local f = 1500 - 9000 * t
-				b[i] = math.sin(TAU * f * t) * math.exp(-t * 60) * 0.7
-			end
-			return b
-		end,
-		tick = function()
-			local b = newBuf(0.04)
-			for i = 1, #b do
-				local t = i / SR
-				b[i] = math.sin(TAU * 2200 * t) * math.exp(-t * 130) * 0.5
-			end
-			return b
-		end,
-		hover = function()
-			local b = newBuf(0.06)
-			for i = 1, #b do
-				local t = i / SR
-				b[i] = math.sin(TAU * 1000 * t) * math.exp(-t * 70) * 0.3
-			end
-			return b
-		end,
-		step = function()
-			local b = newBuf(0.3)
-			addNote(b, 0, 0.3, 880, 0.5, 0.4, 0.15)
-			addNote(b, 0.06, 0.24, 1320, 0.2)
-			return b
-		end,
-		error = function()
-			local b = newBuf(0.45)
-			for _, st in ipairs({ 0, 0.2 }) do
-				local n0 = math.floor(st * SR)
-				for i = 0, math.floor(0.2 * SR) - 1 do
-					local idx = n0 + i + 1
-					local t = i / SR
-					local env = math.exp(-t * 9) * math.min(1, t * 300)
-					local s = math.sin(TAU * 150 * t) + math.sin(TAU * 158 * t) + 0.5 * math.sin(TAU * 450 * t)
-					b[idx] = b[idx] + math.max(-0.8, math.min(0.8, s * 0.7)) * env * 0.55
-				end
-			end
-			return b
-		end,
-		success = function()
-			local b = newBuf(2.0)
-			local notes = { 523.25, 659.25, 783.99, 1046.5, 1318.5 }
-			for i, f in ipairs(notes) do
-				addNote(b, (i - 1) * 0.11, 1.0, f, 0.26, 0.35, 0.12)
-			end
-			addNote(b, 0.55, 1.3, 523.25, 0.2)
-			addNote(b, 0.55, 1.3, 659.25, 0.18)
-			addNote(b, 0.55, 1.3, 783.99, 0.18)
-			for k = 0, 6 do addNote(b, 0.7 + k * 0.07, 0.4, 2093 + k * 220, 0.05) end
-			return b
-		end,
-		welcome = function()
-			local b = newBuf(3.2)
-			addPad(b, 0, 2.6, 130.81, 0.16)
-			addPad(b, 0.1, 2.6, 196.0, 0.12)
-			addPad(b, 0.2, 2.6, 261.63, 0.1)
-			for i, f in ipairs({ 659.25, 783.99, 987.77, 1174.7, 1318.5, 1567.98 }) do
-				addNote(b, 0.35 + (i - 1) * 0.15, 0.7, f, 0.2, 0.3, 0.1)
-			end
-			for _, f in ipairs({ 523.25, 659.25, 783.99, 1046.5 }) do
-				addNote(b, 1.35, 1.7, f, 0.17, 0.3, 0.1)
-			end
-			for k = 0, 9 do addNote(b, 1.4 + k * 0.06, 0.35, 2093 + k * 180, 0.045) end
-			return b
-		end,
-	}
-	-- ANA MENU SESLERI (toggle, sekme, bildirim, kapanis)
-	SYN.ui_on = function()
-		local b = newBuf(0.2)
-		addNote(b, 0, 0.14, 880, 0.32, 0.2, 0.05)
-		addNote(b, 0.05, 0.14, 1318.5, 0.28, 0.2, 0.05)
-		return b
-	end
-	SYN.ui_off = function()
-		local b = newBuf(0.2)
-		addNote(b, 0, 0.14, 1174.7, 0.28, 0.2, 0.05)
-		addNote(b, 0.05, 0.14, 784, 0.26, 0.2, 0.05)
-		return b
-	end
-	SYN.ui_tab = function()
-		local b = newBuf(0.24)
-		local y = 0
-		for i = 1, #b do
-			local p = (i / SR) / 0.24
-			y = y + 0.2 * ((sndRnd:NextNumber() * 2 - 1) - y)
-			b[i] = y * math.sin(math.pi * p) ^ 2 * 0.55
-		end
-		addNote(b, 0.03, 0.2, 1046.5, 0.14, 0.2, 0.05)
-		return b
-	end
-	SYN.ui_pop = function()
-		local b = newBuf(0.32)
-		for i = 1, #b do
-			local t = i / SR
-			local f = 600 + 900 * math.min(1, t * 12)
-			b[i] = math.sin(TAU * f * t) * math.exp(-t * 18) * 0.32
-		end
-		addNote(b, 0.05, 0.26, 1568, 0.12)
-		return b
-	end
-	SYN.ui_close = function()
-		local b = newBuf(0.36)
-		for i = 1, #b do
-			local t = i / SR
-			local p = t / 0.36
-			b[i] = math.sin(TAU * (900 - 500 * p) * t) * math.sin(math.pi * p) ^ 2 * 0.2
-		end
-		return b
-	end
-	local ORDER = { "whoosh", "open", "click", "tick", "hover", "step", "error", "success", "welcome", "ui_on", "ui_off", "ui_tab", "ui_pop", "ui_close" }
-	local FALLBACK = {
-		click = "rbxasset://sounds/electronicpingshort.wav", step = "rbxasset://sounds/electronicpingshort.wav",
-		open = "rbxasset://sounds/electronicpingshort.wav", success = "rbxasset://sounds/electronicpingshort.wav",
-		welcome = "rbxasset://sounds/electronicpingshort.wav",
-	}
-	local sounds = {}
-	local sfxOn = KEY_CONFIG.Sound ~= false
-	local gca = getcustomasset or getsynasset
-	task.spawn(function()
-		if not (writefile and gca) then loadState.sounds = true return end
-		for _, name in ipairs(ORDER) do
-			pcall(function()
-				local file = "AuroraKey_" .. name .. ".wav"
-				writefile(file, toWav(SYN[name]()))
-				sounds[name] = gca(file)
-			end)
-			task.wait()
-		end
-		loadState.sounds = true
-	end)
-	local function play(name, vol, speed)
-		if not sfxOn then return end
-		local id = sounds[name] or FALLBACK[name]
-		if not id then return end
-		pcall(function()
-			local s = Instance.new("Sound")
-			s.SoundId = id
-			s.Volume = vol or 0.5
-			s.PlaybackSpeed = speed or 1
-			s.Parent = SoundService
-			s:Play()
-			task.delay(6, function() s:Destroy() end)
-		end)
-	end
-
-	-- ses motoru ana menuyle paylasilir (ayni sesler, ayarlardan acilip kapatilabilir)
-	AuroraEnv.AuroraSFX = play
-	AuroraEnv.AuroraSFXEnabled = function(v)
-		if v ~= nil then sfxOn = v and true or false end
-		return sfxOn
-	end
-
-	-- harf harf yazma efekti (tamamlanana kadar bekler)
-	local function typeText(l, str, delay, vol)
-		l.Text = str
-		l.MaxVisibleGraphemes = 0
-		local n = utf8.len(str) or #str
-		for i = 1, n do
-			l.MaxVisibleGraphemes = i
-			if vol then play("tick", vol, math.min(2, 0.9 + i * 0.04)) end
-			task.wait(delay)
-		end
-		l.MaxVisibleGraphemes = -1
-	end
-
-	------------------------------------------------ key dogrulama
-	local function norm(s) return string.upper((tostring(s or ""):gsub("%s+", ""))) end
-	local function trim(x)
-		x = tostring(x or "")
-		x = x:gsub("^%s+", "")
-		x = x:gsub("%s+$", "")
-		return x
-	end
-	local function parseEntry(raw)
-		if type(raw) == "table" then
-			local exp = raw.Expires
-			return { key = norm(raw.Key or raw[1]), type = raw.Type or (exp and "Premium" or "Lifetime"), exp = exp, hwid = raw.HWID }
-		end
-		local line = trim(raw)
-		if line == "" or string.sub(line, 1, 1) == "#" then return nil end
-		local parts = {}
-		for part in string.gmatch(line .. "|", "([^|]*)|") do parts[#parts + 1] = trim(part) end
-		local exp = (parts[3] and parts[3] ~= "") and parts[3] or nil
-		local ty = (parts[2] and parts[2] ~= "") and parts[2] or (exp and "Premium" or "Lifetime")
-		return { key = norm(parts[1]), type = ty, exp = exp, hwid = parts[4] }
-	end
-	-- bitis: "YYYY-MM-DD" (o gunun sonu) veya "YYYY-MM-DD HH:MM" (UTC, tam saat)
-	local function parseExpiry(str)
-		str = tostring(str)
-		local y, m, d, hh, mm = str:match("^(%d+)-(%d+)-(%d+)[ T](%d+):(%d+)$")
-		if not y then
-			y, m, d = str:match("^(%d+)-(%d+)-(%d+)$")
-			hh, mm = 23, 59
-		end
-		if not y then return nil end
-		return os.time({ year = tonumber(y), month = tonumber(m), day = tonumber(d), hour = tonumber(hh), min = tonumber(mm), sec = 59 })
-	end
-	local function getHwid()
-		local ok, id = pcall(function() return game:GetService("RbxAnalyticsService"):GetClientId() end)
-		if ok and type(id) == "string" and id ~= "" then return id end
-		return tostring(lp.UserId)
-	end
-	local function platformName()
-		return (UIS.TouchEnabled and not UIS.KeyboardEnabled) and "mobile" or "pc"
-	end
-	-- sunucu kontrolu (her zaman 200 + JSON doner; ag hatasi = "network")
-	local function serverCheck(key)
-		local base = (tostring(KEY_CONFIG.ServerUrl):gsub("/+$", ""))
-		local url = base .. "/v?key=" .. HttpService:UrlEncode(key) .. "&hwid=" .. HttpService:UrlEncode(getHwid()) .. "&p=" .. platformName()
-		local ok, body = pcall(function() return game:HttpGet(url) end)
-		if not ok or type(body) ~= "string" then return false, nil, "network" end
-		local okj, data = pcall(function() return HttpService:JSONDecode(body) end)
-		if not okj or type(data) ~= "table" then return false, nil, "network" end
-		if data.ok then return true, { type = data.type or "Premium", daysLeft = data.daysLeft, exp = data.expText } end
-		return false, { exp = data.expText, need = data.need }, tostring(data.reason or "invalid")
-	end
-	local localKeys = {}
-	for _, raw in ipairs(KEY_CONFIG.Keys) do
-		local e = parseEntry(raw)
-		if e and e.key ~= "" then localKeys[e.key] = e end
-	end
-	local remote, remoteFailed = nil, false
-	local function fetchRemote()
-		if remote then return remote end
-		local t = {}
-		remoteFailed = false
-		if KEY_CONFIG.KeyListUrl ~= "" then
-			local ok, body = pcall(function() return game:HttpGet(KEY_CONFIG.KeyListUrl) end)
-			if ok and type(body) == "string" then
-				for line in string.gmatch(body, "[^\r\n]+") do
-					local e = parseEntry(line)
-					if e and e.key ~= "" then t[e.key] = e end
-				end
-				remote = t
-			else
-				remoteFailed = true
-			end
-		else
-			remote = t
-		end
-		return t
-	end
-	-- doner: gecerli_mi, bilgi, sebep ("invalid" | "expired" | "hwid" | "network")
-	local function validate(key)
-		local k = norm(key)
-		if k == "" then return false, nil, "invalid" end
-		if KEY_CONFIG.ServerUrl ~= "" then return serverCheck(k) end
-		local e = localKeys[k]
-		if not e then
-			e = fetchRemote()[k]
-			if not e then return false, nil, remoteFailed and "network" or "invalid" end
-		end
-		local info = { type = e.type, exp = e.exp }
-		if e.exp then
-			local t = parseExpiry(e.exp)
-			if t then
-				if t < os.time() then return false, info, "expired" end
-				info.daysLeft = math.max(1, math.ceil((t - os.time()) / 86400))
-			end
-		end
-		if e.hwid and e.hwid ~= "" and e.hwid ~= getHwid() then return false, info, "hwid" end
-		return true, info
-	end
-
-	local saved = ""
-	pcall(function()
-		if isfile and isfile(KEY_CONFIG.SaveFile) then saved = readfile(KEY_CONFIG.SaveFile) end
-	end)
-
-	------------------------------------------------ ortam
-	local host
-	do
-		local ok, ui = pcall(function() return gethui() end)
-		host = (ok and ui) or lp:WaitForChild("PlayerGui")
-	end
-	for _, n in ipairs({ "AuroraKey", "AuroraWelcome" }) do
-		local o = host:FindFirstChild(n)
-		if o then o:Destroy() end
-	end
-	for _, n in ipairs({ "AuroraKeyBlur", "AuroraWelcomeBlur" }) do
-		local o = Lighting:FindFirstChild(n)
-		if o then o:Destroy() end
-	end
-
-	local gui, blur
-	local alive, done = true, false
-	local conns = {}
-	local W, H = 660, 350
-	local LW = 250
-	local function fit() return fitFor(W, H, 1, 1.0) end
-
-	local function cleanup()
-		alive = false
-		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-		conns = {}
-		if blur then
-			local b = blur
-			tw(b, 0.25, { Size = 0 }, Enum.EasingStyle.Linear)
-			task.delay(0.45, function() pcall(function() b:Destroy() end) end)
-		end
-		if gui then
-			local g = gui
-			task.delay(0.5, function() pcall(function() g:Destroy() end) end)
-		end
-	end
-
-	------------------------------------------------ MENU ACILINCA WELCOME ANIMASYONU (yatay)
-	local WW, WH = 600, 270
-	local function wfit() return fitFor(WW, WH, 0.92, 0.9) end
-	local licenseInfo = nil
-
-	-- kose bildirimi (toast): ikonlu, geri sayim cubuklu, tiklayinca kapanir
-	local function toastOld(title, text, col, dur, kind)
-		col = col or C.ok
-		kind = kind or ((col == C.warn) and "warn" or (col == C.err) and "err" or "ok")
-		dur = dur or 3.8
-		local g = host:FindFirstChild("AuroraToast")
-		if not g then
-			g = mk("ScreenGui", { Name = "AuroraToast", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2001, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-			local lst0 = mk("Frame", { Name = "List", AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 14), Size = UDim2.fromOffset(300, 400), BackgroundTransparency = 1 })
-			mk("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder, HorizontalAlignment = Enum.HorizontalAlignment.Right }).Parent = lst0
-			lst0.Parent = g
-			g.Parent = host
-		end
-		local lst = g:FindFirstChild("List")
-		if not lst then return end
-		local TW, TH = 290, 66
-		local wrap = mk("Frame", { Size = UDim2.fromOffset(TW, TH), BackgroundTransparency = 1 })
-		local tc = mk("Frame", { Position = UDim2.fromOffset(TW + 40, 0), Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ClipsDescendants = true }, { rc(14) })
-		mk("UIGradient", { Rotation = 20, Color = ColorSequence.new(Color3.fromRGB(24, 24, 35), Color3.fromRGB(9, 9, 14)) }).Parent = tc
-		stroke(col, 1.2, 0.55).Parent = tc
-
-		-- ikon
-		local ic = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(32, 31), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = col, BackgroundTransparency = 0.82, BorderSizePixel = 0 }, { rc(17), stroke(col, 1.4, 0.2) })
-		local ics = mk("UIScale", { Scale = 0 })
-		ics.Parent = ic
-		if kind == "ok" then
-			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -4, 0.5, 2), Size = UDim2.fromOffset(2.4, 7), Rotation = -45, BackgroundColor3 = col, BorderSizePixel = 0 }).Parent = ic
-			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 2.5, 0.5, 0), Size = UDim2.fromOffset(2.4, 13), Rotation = 45, BackgroundColor3 = col, BorderSizePixel = 0 }).Parent = ic
-		else
-			lb({ Text = (kind == "warn") and "!" or "X", Font = Enum.Font.GothamBlack, TextSize = 17, TextColor3 = col, Size = UDim2.fromScale(1, 1) }).Parent = ic
-		end
-		ic.Parent = tc
-
-		-- yazilar
-		lb({ Text = title, Font = Enum.Font.GothamBold, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(TW - 58 - 78, 16), Position = UDim2.fromOffset(58, 12) }).Parent = tc
-		lb({ Text = text, TextSize = 11, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(TW - 58 - 14, 14), Position = UDim2.fromOffset(58, 32) }).Parent = tc
-		lb({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 8, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(70, 10), Position = UDim2.fromOffset(TW - 82, 14) }).Parent = tc
-
-		-- geri sayim cubugu
-		local bar = mk("Frame", { Position = UDim2.fromOffset(14, TH - 8), Size = UDim2.fromOffset(TW - 28, 2), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(1) })
-		local fill = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) })
-		mk("UIGradient", { Color = ColorSequence.new(col, A1) }).Parent = fill
-		fill.Parent = bar
-		bar.Parent = tc
-
-		-- bir kez gecen parilti
-		local sh = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -40, 0.5, 0), Size = UDim2.fromOffset(34, 120), Rotation = 20, BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-		mk("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sh
-		sh.Parent = tc
-
-		local gone = false
-		local function dismiss()
-			if gone then return end
-			gone = true
-			tw(tc, 0.35, { Position = UDim2.fromOffset(TW + 40, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			task.delay(0.4, function() wrap:Destroy() end)
-		end
-		local btn = mk("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), AutoButtonColor = false, ZIndex = 5 })
-		btn.MouseButton1Click:Connect(dismiss)
-		btn.Parent = tc
-
-		tc.Parent = wrap
-		wrap.Parent = lst
-		play(kind == "ok" and "step" or "error", 0.25, 1.1)
-		tw(tc, 0.5, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
-		task.delay(0.2, function() tw(ics, 0.5, { Scale = 1 }, Enum.EasingStyle.Back) end)
-		task.delay(0.45, function() tw(sh, 0.7, { Position = UDim2.new(1, 40, 0.5, 0) }, Enum.EasingStyle.Quad) end)
-		tw(fill, dur, { Size = UDim2.fromScale(0, 1) }, Enum.EasingStyle.Linear)
-		task.delay(dur, dismiss)
-	end
-
-	-- TUM BILDIRIMLER AYNI: key sistemi de ana menunun premium bildirimini (Aurora:Notify) kullanir
-	local function toast(title, text, col, dur, kind)
-		kind = kind or ((col == C.warn) and "warn" or (col == C.err) and "err" or "ok")
-		local map = { ok = "success", warn = "warn", err = "error" }
-		local t0 = os.clock()
-		while not AuroraEnv.AuroraNotify and os.clock() - t0 < 4 do task.wait(0.1) end
-		local nf = AuroraEnv.AuroraNotify
-		if nf then
-			local ok = pcall(nf, title, text, dur or 3.8, map[kind] or "success")
-			if ok then return end
-		end
-		toastOld(title, text, col, dur, kind)
-	end
-
-	local function licenseText()
-		local lic = licenseInfo or {}
-		if lic.daysLeft then return lic.daysLeft .. (lic.daysLeft == 1 and " DAY LEFT" or " DAYS LEFT") end
-		return string.upper(lic.type or "LIFETIME")
-	end
-
-	local function showWelcome()
-		local name = lp.DisplayName ~= "" and lp.DisplayName or lp.Name
-		local wgui = mk("ScreenGui", { Name = "AuroraWelcome", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 2000, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-		wgui.Parent = host
-		local wblur = mk("BlurEffect", { Name = "AuroraWelcomeBlur", Size = 0 })
-		wblur.Parent = Lighting
-		tw(wblur, 0.7, { Size = 12 })
-		local wdim = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(4, 5, 12), BackgroundTransparency = 1, BorderSizePixel = 0 })
-		wdim.Parent = wgui
-		tw(wdim, 0.7, { BackgroundTransparency = 0.45 })
-		local orbA = mk("NumberValue", { Value = 0 })
-		orbA.Parent = wgui
-
-		local wgr, wso = {}, {}
-		local function wag(parent, rot)
-			local g = mk("UIGradient", { Rotation = rot or 0, Color = ColorSequence.new(A1, A2) })
-			g.Parent = parent
-			table.insert(wgr, g)
-			return g
-		end
-
-		local root = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(WW, WH), BackgroundTransparency = 1 })
-		local rs = mk("UIScale", { Scale = wfit() * 0.8 })
-		rs.Parent = root
-		root.Parent = wgui
-
-		local CX, CY = 118, 135
-        local orbSize = 200
-		local orb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(orbSize, orbSize), BackgroundTransparency = 1, BorderSizePixel = 0 }, { rc(orbSize / 2) })
-		table.insert(wso, { orb, "BackgroundColor3" })
-		orb.Parent = root
-
-		local ring = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1 }, { rc(49) })
-		local ringSt = stroke(WHITE, 1.3, 0.5)
-		table.insert(wso, { ringSt, "Color" })
-		ringSt.Parent = ring
-		local ringS = mk("UIScale", { Scale = 1 })
-		ringS.Parent = ring
-		ring.Parent = root
-		local ring2 = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(112, 112), BackgroundTransparency = 1 }, { rc(56) })
-		local ring2St = stroke(WHITE, 1, 0.8)
-		table.insert(wso, { ring2St, "Color" })
-		ring2St.Parent = ring2
-		local ring2S = mk("UIScale", { Scale = 1 })
-		ring2S.Parent = ring2
-		ring2.Parent = root
-
-		local av = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(84, 84), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = avatarImg }, { rc(42) })
-		local avS = mk("UIScale", { Scale = 0 })
-		avS.Parent = av
-		av.Parent = root
-		if avatarImg == "" then
-			task.spawn(function()
-				local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
-				if ok and av.Parent then av.Image = img end
-			end)
-		end
-
-		local dotW = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX + 30, CY + 30), Size = UDim2.fromOffset(18, 18), BackgroundColor3 = C.ok, BorderSizePixel = 0 }, { rc(9), stroke(Color3.fromRGB(12, 12, 16), 3, 0) })
-		local dotWS = mk("UIScale", { Scale = 0 })
-		dotWS.Parent = dotW
-		dotW.Parent = root
-
-		local TX = 232
-		local hr = tonumber(os.date("%H")) or 12
-		local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
-		if saved ~= "" then greet = greet .. "  -  WELCOME BACK" end
-		local function spaced(str)
-			local out = {}
-			for i = 1, #str do
-				local c = string.sub(str, i, i)
-				out[#out + 1] = (c == " ") and "  " or c
-			end
-			return table.concat(out, " ")
-		end
-		local t1 = os.clock()
-		while not gameNameReady and os.clock() - t1 < 3 do task.wait(0.05) end
-		local gameName = getGameName()
-
-		local tag = lb({ Text = spaced(greet), Font = Enum.Font.GothamBold, TextSize = 12, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 16), Position = UDim2.fromOffset(TX, 72), TextTransparency = 1 })
-		table.insert(wso, { tag, "TextColor3" })
-		tag.Parent = root
-
-		local nameL = lb({ Text = name, Font = Enum.Font.GothamBlack, TextScaled = true, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(350, 52), Position = UDim2.fromOffset(TX, 92), MaxVisibleGraphemes = 0 })
-		mk("UITextSizeConstraint", { MaxTextSize = 44, MinTextSize = 18 }).Parent = nameL
-		local nameG = mk("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(165, 168, 190)), ColorSequenceKeypoint.new(0.5, WHITE), ColorSequenceKeypoint.new(1, Color3.fromRGB(165, 168, 190)) }) })
-		nameG.Parent = nameL
-		nameL.Parent = root
-
-		local userL = lb({ Text = "@" .. lp.Name, TextSize = 12, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 16), Position = UDim2.fromOffset(TX, 148), TextTransparency = 1 })
-		userL.Parent = root
-
-		local line = mk("Frame", { Position = UDim2.fromOffset(TX, 174), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) })
-		local lg = wag(line, 0)
-		lg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.7, 0.25), NumberSequenceKeypoint.new(1, 1) })
-		line.Parent = root
-
-		local function chip(txt, x, w, fillMode)
-			local f = mk("Frame", { Position = UDim2.fromOffset(x, 190), Size = UDim2.fromOffset(w, 24), BackgroundColor3 = fillMode == "acc" and WHITE or (fillMode == "ok" and C.ok or C.row2), BackgroundTransparency = fillMode == "ok" and 0.82 or 0, BorderSizePixel = 0 }, { rc(12) })
-			if fillMode == "acc" then wag(f, 0) end
-			if fillMode == "ok" then stroke(C.ok, 1.2, 0.2).Parent = f end
-			if fillMode == "dim" then stroke(C.line, 1.2, 0.2).Parent = f end
-			lb({ Text = txt, Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = fillMode == "ok" and C.ok or (fillMode == "dim" and C.sub or WHITE), Size = UDim2.fromScale(1, 1) }).Parent = f
-			local sc = mk("UIScale", { Scale = 0 })
-			sc.Parent = f
-			f.Parent = root
-			return sc
-		end
-		local licTxt = licenseText()
-		local c1 = chip("PREMIUM", TX, 86, "acc")
-		local c2 = chip("KEY VERIFIED", TX + 94, 108, "ok")
-		local c3 = chip(licTxt, TX + 210, math.max(64, #licTxt * 7 + 26), "dim")
-
-		-- oyun kutusu: gercek ikon + ad + canli bilgiler
-		local gIcon = mk("ImageLabel", { Position = UDim2.fromOffset(TX, 226), Size = UDim2.fromOffset(32, 32), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = gameIconUrl }, { rc(8), stroke(C.line, 1, 0.3) })
-		gIcon.Parent = root
-		local gName = lb({ Text = gameName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(320, 15), Position = UDim2.fromOffset(TX + 40, 226), TextTransparency = 1 })
-		gName.Parent = root
-		local fps = 60
-		local function statsText()
-			local okp, p = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
-			local parts = { okp and (math.floor(p + 0.5) .. " ms") or "-- ms", fps .. " FPS", #Players:GetPlayers() .. "/" .. Players.MaxPlayers .. " players" }
-			if executorName then parts[#parts + 1] = executorName end
-			return table.concat(parts, "  |  ")
-		end
-		local gStats = lb({ Text = statsText(), Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.fromOffset(320, 13), Position = UDim2.fromOffset(TX + 40, 244), TextTransparency = 1 })
-		gStats.Parent = root
-
-		local wFrames, wLast = 0, os.clock()
-		local conn = RunService.Heartbeat:Connect(function()
-			local t = os.clock()
-			local hue = 0.74 + math.sin(t * 0.5) * 0.04
-			local a, b = Color3.fromHSV(hue, 0.6, 1), Color3.fromHSV((hue + 0.09) % 1, 0.66, 1)
-			local seq = ColorSequence.new(a, b)
-			for _, g in ipairs(wgr) do if g.Parent then g.Color = seq end end
-			for _, so in ipairs(wso) do if so[1].Parent then so[1][so[2]] = a end end
-			ringS.Scale = 1 + math.sin(t * 1.1) * 0.02
-			ring2S.Scale = 1 + math.sin(t * 1.1 + 1.5) * 0.03
-			nameG.Offset = Vector2.new(((t * 0.5) % 2) - 1, 0)
-			orb.BackgroundTransparency = 1 - (1 - (0.9 + math.sin(t * 2) * 0.03)) * orbA.Value
-			wFrames = wFrames + 1
-			if t - wLast >= 0.5 then
-				fps = math.floor(wFrames / (t - wLast) + 0.5)
-				wFrames, wLast = 0, t
-				gStats.Text = statsText()
-			end
-		end)
-
-		local function sparks()
-			local cols = { A1, WHITE, WHITE }
-			for _ = 1, 6 do
-				local sz = sndRnd:NextInteger(2, 4)
-				local pt = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(CX, CY), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = cols[sndRnd:NextInteger(1, #cols)], BorderSizePixel = 0, ZIndex = 5 }, { rc(3) })
-				pt.Parent = root
-				local ang, d, tt = sndRnd:NextNumber(0, TAU), sndRnd:NextNumber(70, 170), sndRnd:NextNumber(1.1, 1.8)
-				tw(pt, tt, { Position = UDim2.fromOffset(CX + math.cos(ang) * d, CY + math.sin(ang) * d * 0.7), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-				task.delay(tt + 0.1, function() pt:Destroy() end)
-			end
-		end
-
-		-- zaman cizelgesi
-		local wstore = {}
-		local except = { [orb] = true }
-		play("welcome", 0.6)
-		fadeTree(root, true, 0.5, wstore, except)
-		tw(orbA, 0.8, { Value = 1 })
-		tw(rs, 0.8, { Scale = wfit() }, Enum.EasingStyle.Back)
-		task.wait(0.25)
-		tw(avS, 0.7, { Scale = 1 }, Enum.EasingStyle.Back)
-		task.delay(0.35, function() tw(dotWS, 0.5, { Scale = 1 }, Enum.EasingStyle.Back) end)
-		task.wait(0.35)
-		sparks()
-		tw(tag, 0.5, { TextTransparency = 0 })
-		task.wait(0.35)
-		typeText(nameL, name, 0.065, 0.2)
-		tw(line, 0.7, { Size = UDim2.fromOffset(330, 2) })
-		tw(userL, 0.5, { TextTransparency = 0 })
-		task.wait(0.25)
-		for i, sc in ipairs({ c1, c2, c3 }) do
-			tw(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
-			play("step", 0.25, 1 + (i - 1) * 0.15)
-			task.wait(0.12)
-		end
-		tw(gName, 0.5, { TextTransparency = 0 })
-		tw(gStats, 0.5, { TextTransparency = 0 })
-		task.wait(2.4)
-
-		-- cikis
-		fadeTree(root, false, 0.3, wstore, except)
-		tw(orbA, 0.3, { Value = 0 })
-		tw(rs, 0.3, { Scale = wfit() * 1.06 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		tw(wdim, 0.25, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
-		tw(wblur, 0.25, { Size = 0 }, Enum.EasingStyle.Linear)
-		task.wait(0.35)
-		conn:Disconnect()
-		wblur:Destroy()
-		wgui:Destroy()
-	end
-
-	-- menu acik oldugu surece script tekrar acilmaz; menu KAPANINCA kilit kalkar
-	local function watchMenu()
-		local t0 = os.clock()
-		local g
-		while os.clock() - t0 < 30 do
-			local pg = lp:FindFirstChild("PlayerGui")
-			g = host:FindFirstChild("AuroraX") or (pg and pg:FindFirstChild("AuroraX"))
-			if g then break end
-			task.wait(0.2)
-		end
-		if g then
-			while g.Parent do task.wait(0.3) end
-		end
-		AuroraEnv.AuroraXRunning = nil
-	end
-
-	local function waitAndWelcome()
-		-- ONCE Welcome ekrani oynar; ana menu bu bitene kadar ACILMAZ (AuroraWelcomeDone bayragi)
-		AuroraEnv.AuroraWelcomeDone = false
-		task.wait(0.2)
-		local ok, err = pcall(showWelcome)
-		if not ok then
-			warn("[Aurora Welcome] " .. tostring(err))
-			pcall(function() local b = Lighting:FindFirstChild("AuroraWelcomeBlur") if b then b:Destroy() end end)
-			pcall(function() local g = host:FindFirstChild("AuroraWelcome") if g then g:Destroy() end end)
-		end
-		AuroraEnv.AuroraWelcomeDone = true
-		task.wait(0.9)
-		pcall(function()
-			toast("Aurora X ready", "License: " .. licenseText():lower(), C.ok)
-			local lic = licenseInfo
-			if lic and lic.daysLeft and lic.daysLeft <= 3 then
-				task.wait(0.5)
-				toast("License expiring soon", "Your key ends in " .. lic.daysLeft .. " day(s)", C.warn, 5)
-			end
-		end)
-	end
-
-	------------------------------------------------ KEY ARAYUZU (yatay)
-	local function build()
-		gui = mk("ScreenGui", { Name = "AuroraKey", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 500, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
-		gui.Parent = host
-		blur = mk("BlurEffect", { Name = "AuroraKeyBlur", Size = 0 })
-		blur.Parent = Lighting
-		tw(blur, 0.8, { Size = 14 })
-
-		local dim = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(4, 5, 12), BackgroundTransparency = 1, BorderSizePixel = 0 })
-		dim.Parent = gui
-		tw(dim, 0.6, { BackgroundTransparency = 0.32 })
-
-		------------------------------------------------ LOGO (sekillerden cizilir, gorsel dosyasi yok)
-		-- base: gradyan kenarli kare. Icine koyu cam panel, canli renkli "A", kivilcim ve ara sira gecen parilti cizilir
-		local function buildLogo(base, sz)
-			local k = sz / 62
-			local inner = mk("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -6 * k, 1, -6 * k), BackgroundColor3 = Color3.fromRGB(11, 11, 20), BorderSizePixel = 0 }, { rc(math.floor(16 * k)) })
-			local tint = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 0.86, BorderSizePixel = 0 })
-			ag(tint, 90)
-			tint.Parent = inner
-			local gloss = mk("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-			mk("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.84), NumberSequenceKeypoint.new(1, 1) }) }).Parent = gloss
-			gloss.Parent = inner
-			-- A harfi: kirpma (ClipsDescendants) YOK, hepsi duz renk (A1) -> bacak/cubuk/uc birebir ayni renk
-			local function bar(w, h, x, y, rot, rad)
-				local b = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x * k, 0.5, y * k), Size = UDim2.fromOffset(w * k, h * k), Rotation = rot, BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(math.floor(rad * k)) })
-				ac(b, "BackgroundColor3", 1)
-				b.Parent = inner
-				return b
-			end
-			bar(7.5, 38, -9.2, 0, 20, 2)         -- sol bacak
-			bar(7.5, 38, 9.2, 0, -20, 2)         -- sag bacak
-			bar(12.4, 5, 0, -16.7, 0, 2)         -- tepe kapagi (V centigini kapatir, duz uc)
-			bar(17, 5, 0, 7, 0, 0)               -- capraz cubuk
-			local spk = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17 * k, 0.5, -17 * k), Size = UDim2.fromOffset(11 * k, 11 * k), BackgroundTransparency = 1 })
-			local spkS = mk("UIScale", { Scale = 1 })
-			spkS.Parent = spk
-			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, 2 * k, 1, 0), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) }).Parent = spk
-			mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 2 * k), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) }).Parent = spk
-			spk.Parent = inner
-			local shine = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.3, 0, 0.5, 0), Size = UDim2.fromOffset(12 * k, 90 * k), Rotation = 25, BackgroundColor3 = WHITE, BackgroundTransparency = 0.8, BorderSizePixel = 0 })
-			shine.Parent = inner
-			inner.Parent = base
-			task.spawn(function()
-				while alive and spk:IsDescendantOf(game) do
-					tw(spkS, 0.9, { Scale = 1.25 }, Enum.EasingStyle.Sine)
-					task.wait(0.9)
-					tw(spkS, 0.9, { Scale = 0.7 }, Enum.EasingStyle.Sine)
-					task.wait(0.9)
-				end
-			end)
-			task.spawn(function()
-				task.wait(0.8)
-				while alive and shine:IsDescendantOf(game) do
-					shine.Position = UDim2.new(-0.3, 0, 0.5, 0)
-					tw(shine, 0.9, { Position = UDim2.new(1.3, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-					task.wait(4.2)
-				end
-			end)
-		end
-
-		------------------------------------------------ SPLASH (yatay, CanvasGroup yok)
-		local SPW, SPH = 440, 150
-		local splash = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(SPW, SPH), BackgroundTransparency = 1 })
-		local sScale = mk("UIScale", { Scale = 0.6 * fitFor(SPW, SPH, 0.9, 0.9) })
-		sScale.Parent = splash
-		local sRing = mk("Frame", { Position = UDim2.fromOffset(14, 27), Size = UDim2.fromOffset(96, 96), BackgroundTransparency = 1 }, { rc(48) })
-		local sRingStroke = stroke(WHITE, 3, 0)
-		sRingStroke.Parent = sRing
-		local sRingG = ag(sRingStroke, 0)
-		sRingG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.8), NumberSequenceKeypoint.new(1, 1) })
-		sRing.Parent = splash
-		local sLogo = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(62, 75), Size = UDim2.fromOffset(62, 62), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(19) })
-		ag(sLogo, 45)
-		buildLogo(sLogo, 62)
-		sLogo.Parent = splash
-		lb({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 28, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(290, 34), Position = UDim2.fromOffset(136, 34) }).Parent = splash
-		local sStatus = lb({ Text = "Initializing", TextSize = 11, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(290, 14), Position = UDim2.fromOffset(136, 74) })
-		sStatus.Parent = splash
-		local sTrack = mk("Frame", { Size = UDim2.fromOffset(280, 3), Position = UDim2.fromOffset(136, 98), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(2) })
-		local sFill = mk("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(2) })
-		ag(sFill, 0)
-		sFill.Parent = sTrack
-		sTrack.Parent = splash
-		splash.Parent = gui
-
-		------------------------------------------------ ANA KART
-		local holder = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(W, H), BackgroundTransparency = 1, Visible = false })
-		local scale = mk("UIScale", { Scale = fit() * 0.75 })
-		scale.Parent = holder
-		holder.Parent = gui
-
-		mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 110, 1, 110), BackgroundTransparency = 1,
-			Image = "rbxassetid://6014261993", ImageColor3 = BLACK, ImageTransparency = 0.2, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0 }).Parent = holder
-		local glow = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 70, 1, 70), BackgroundTransparency = 1,
-			Image = "rbxassetid://6014261993", ImageTransparency = 1, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0 })
-		ac(glow, "ImageColor3", 1)
-		glow.Parent = holder
-
-		-- ARKA PLAN katmani: yazi icermez, sadece CanvasGroup (yuvarlak kirpma icin)
-		local bgLayer = mk("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 1 }, { rc(20) })
-		bgLayer.Parent = holder
-		local bgBase = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-		mk("UIGradient", { Rotation = 125, Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(24, 20, 46)),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(12, 12, 24)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(7, 8, 15)),
-		}) }).Parent = bgBase
-		bgBase.Parent = bgLayer
-
-		-- TEK EFEKT: yumusak, yavas suzulen renkli isik. Gorsel dosyasi yok: ic ice seffaf daireler yumusak isik olusturur
-		local function radialGlow(size, layers, stepT, which)
-			local g = mk("Frame", { Size = UDim2.fromOffset(size, size), BackgroundTransparency = 1 })
-			for i = 1, layers do
-				local d = size * (i / layers)
-				local f = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(d, d), BackgroundTransparency = stepT, BorderSizePixel = 0 }, { rc(d / 2) })
-				ac(f, "BackgroundColor3", which)
-				f.Parent = g
-			end
-			return g
-		end
-		local blob1 = radialGlow(340, 26, 0.99, 1)
-		local blob2 = radialGlow(300, 26, 0.992, 2)
-		local blob3 = radialGlow(280, 22, 0.994, 1)
-		local bScale1, bScale2, bScale3 = mk("UIScale", { Scale = 1 }), mk("UIScale", { Scale = 1 }), mk("UIScale", { Scale = 1 })
-		-- nadiren gecen cok hafif isik suzmesi
-		local sheen = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(140, 560), Rotation = 20, BackgroundColor3 = WHITE, BorderSizePixel = 0, Visible = false })
-		mk("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.94), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sheen
-		sheen.Parent = bgLayer
-		local parX, parY = 0, 0
-		local blobList = { blob1, blob2, blob3 }
-		local scaleList = { bScale1, bScale2, bScale3 }
-		for i = 1, 3 do
-			blobList[i].AnchorPoint = Vector2.new(0.5, 0.5)
-			scaleList[i].Parent = blobList[i]
-			blobList[i].Parent = bgLayer
-		end
-
-
-		local leftBg = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundColor3 = Color3.fromRGB(7, 7, 13), BackgroundTransparency = 0.4, BorderSizePixel = 0 })
-		local lOrbSize, lOrbY = 210, 115
-		local lOrb = radialGlow(lOrbSize * 1.1, 22, 0.99, 1)
-		lOrb.AnchorPoint = Vector2.new(0.5, 0.5)
-		lOrb.Position = UDim2.fromOffset(LW / 2, lOrbY)
-		lOrb.Parent = leftBg
-		leftBg.Parent = bgLayer
-		mk("Frame", { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 1, -28), BackgroundColor3 = Color3.fromRGB(5, 5, 10), BackgroundTransparency = 0.3, BorderSizePixel = 0 }).Parent = bgLayer
-
-		local rnd = Random.new()
-
-		-- ICERIK katmani: normal Frame (yazilar keskin)
-		local card = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 2 })
-		card.Parent = holder
-
-		-- fade perdesi (yazilari bulaniklastirmadan acilis/kapanis)
-		local curtain = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 6 }, { rc(20) })
-		curtain.Parent = holder
-
-		local border = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 7 }, { rc(20) })
-		local bStroke = stroke(WHITE, 1.8, 1)
-		local bGrad = mk("UIGradient", {})
-		bGrad.Parent = bStroke
-		bStroke.Parent = border
-		border.Parent = holder
-
-		mk("Frame", { Size = UDim2.fromOffset(1, H - 28 - 40), Position = UDim2.fromOffset(LW, 20), BackgroundColor3 = C.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 }).Parent = card
-
-		------------------------------------------------ SOL PANEL (marka)
-		local left = mk("Frame", { Size = UDim2.fromOffset(LW, H - 28), BackgroundTransparency = 1 })
-		left.Parent = card
-		local hRing = mk("Frame", { Position = UDim2.fromOffset(LW / 2 - 44, 26), Size = UDim2.fromOffset(88, 88), BackgroundTransparency = 1 }, { rc(44) })
-		local hRingStroke = stroke(WHITE, 2.6, 0)
-		hRingStroke.Parent = hRing
-		local hRingG = ag(hRingStroke, 0)
-		hRingG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.55, 0.8), NumberSequenceKeypoint.new(1, 1) })
-		hRing.Parent = left
-		local logoGlow = radialGlow(140, 16, 0.985, 1)
-		logoGlow.AnchorPoint = Vector2.new(0.5, 0.5)
-		logoGlow.Position = UDim2.fromOffset(LW / 2, 70)
-		logoGlow.Parent = left
-		local logo = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(LW / 2, 70), Size = UDim2.fromOffset(62, 62), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(19) })
-		ag(logo, 45)
-		buildLogo(logo, 62)
-		local logoScale = mk("UIScale", { Scale = 1 })
-		logoScale.Parent = logo
-		logo.Parent = left
-
-		local title = lb({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 24, TextColor3 = WHITE, Size = UDim2.fromOffset(LW, 30), Position = UDim2.fromOffset(0, 126) })
-		local titleG = mk("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.fromRGB(150, 154, 175)), ColorSequenceKeypoint.new(0.5, WHITE), ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 154, 175)) }) })
-		titleG.Parent = title
-		title.Parent = left
-		local badge = mk("Frame", { Position = UDim2.fromOffset(LW / 2 - 32, 162), Size = UDim2.fromOffset(64, 18), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(9) })
-		ag(badge, 0)
-		lb({ Text = "PREMIUM", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = badge
-		badge.Parent = left
-		lb({ Text = "KEY SYSTEM  -  v7.2", TextSize = 10, TextColor3 = C.dim, Size = UDim2.fromOffset(LW, 14), Position = UDim2.fromOffset(0, 186) }).Parent = left
-		local feats = { "Aimbot, ESP & Hitbox", "Fly, Noclip & Teleport", "Custom Sky & Themes" }
-		for i, t in ipairs(feats) do
-			local y = 220 + (i - 1) * 25
-			local d = mk("Frame", { Position = UDim2.fromOffset(40, y + 5), Size = UDim2.fromOffset(7, 7), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(4) })
-			ag(d, 45)
-			d.Parent = left
-			lb({ Text = t, TextSize = 12, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(180, 18), Position = UDim2.fromOffset(56, y) }).Parent = left
-		end
-
-		------------------------------------------------ SAG PANEL (giris)
-		local RW = W - LW
-		local rp = mk("Frame", { Position = UDim2.fromOffset(LW, 0), Size = UDim2.fromOffset(RW, H - 28), BackgroundTransparency = 1 })
-		rp.Parent = card
-
-		lb({ Text = "Authentication Required", Font = Enum.Font.GothamBold, TextSize = 17, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(280, 22), Position = UDim2.fromOffset(28, 22) }).Parent = rp
-		lb({ Text = "Enter your license key to unlock Aurora X", TextSize = 12, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(300, 16), Position = UDim2.fromOffset(28, 46) }).Parent = rp
-
-		local closeB = mk("TextButton", { Text = "X", Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = C.sub, Size = UDim2.fromOffset(32, 32), Position = UDim2.new(1, -44, 0, 12), BackgroundColor3 = C.err, BackgroundTransparency = 1, AutoButtonColor = false }, { rc(10) })
-		closeB.MouseEnter:Connect(function() tw(closeB, 0.15, { BackgroundTransparency = 0.6, TextColor3 = C.text }) play("hover", 0.2) end)
-		closeB.MouseLeave:Connect(function() tw(closeB, 0.15, { BackgroundTransparency = 1, TextColor3 = C.sub }) end)
-		closeB.Parent = card
-		local sfxB = mk("TextButton", { Text = sfxOn and "SFX ON" or "SFX OFF", Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = sfxOn and C.ok or C.dim, Size = UDim2.fromOffset(52, 22), Position = UDim2.new(1, -104, 0, 17), BackgroundColor3 = C.row2, AutoButtonColor = false, BorderSizePixel = 0 }, { rc(8), stroke(C.line, 1, 0.3) })
-		sfxB.MouseButton1Click:Connect(function()
-			sfxOn = not sfxOn
-			sfxB.Text = sfxOn and "SFX ON" or "SFX OFF"
-			tw(sfxB, 0.2, { TextColor3 = sfxOn and C.ok or C.dim })
-			play("click", 0.35)
-		end)
-		sfxB.MouseEnter:Connect(function() tw(sfxB, 0.15, { BackgroundColor3 = C.line }) play("hover", 0.2) end)
-		sfxB.MouseLeave:Connect(function() tw(sfxB, 0.15, { BackgroundColor3 = C.row2 }) end)
-		sfxB.Parent = card
-
-		-- key kutusu
-		local box = mk("Frame", { Size = UDim2.new(1, -56, 0, 46), Position = UDim2.fromOffset(28, 76), BackgroundColor3 = C.row, BorderSizePixel = 0 }, { rc(13) })
-		local boxStroke = stroke(C.line, 1.3, 0.1)
-		boxStroke.Parent = box
-		local keyIcon = mk("Frame", { Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(8, 8), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(10) })
-		ag(keyIcon, 45)
-		lb({ Text = "KEY", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = keyIcon
-		local keyScale = mk("UIScale", { Scale = 1 })
-		keyScale.Parent = keyIcon
-		keyIcon.Parent = box
-		local input = mk("TextBox", { Size = UDim2.new(1, -116, 1, 0), Position = UDim2.fromOffset(48, 0), BackgroundTransparency = 1, Text = "", PlaceholderText = "AURORA-XXXX-XXXX",
-			PlaceholderColor3 = C.dim, TextColor3 = C.text, Font = Enum.Font.Code, TextSize = 14, ClearTextOnFocus = false, TextXAlignment = Enum.TextXAlignment.Left, ClipsDescendants = true })
-		input.Parent = box
-		local pasteB = mk("TextButton", { Text = "PASTE", Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = C.sub, Size = UDim2.fromOffset(54, 28), Position = UDim2.new(1, -62, 0.5, -14), BackgroundColor3 = C.row2, AutoButtonColor = false, BorderSizePixel = 0 }, { rc(9) })
-		pasteB.MouseEnter:Connect(function() tw(pasteB, 0.15, { TextColor3 = C.text }) play("hover", 0.2) end)
-		pasteB.MouseLeave:Connect(function() tw(pasteB, 0.15, { TextColor3 = C.sub }) end)
-		pasteB.Parent = box
-		box.Parent = rp
-		input.Focused:Connect(function() tw(boxStroke, 0.2, { Color = A1, Thickness = 1.8, Transparency = 0 }) tw(box, 0.2, { BackgroundColor3 = C.row2 }) play("click", 0.25, 1.2) end)
-		input.FocusLost:Connect(function() tw(boxStroke, 0.2, { Color = C.line, Thickness = 1.3, Transparency = 0.1 }) tw(box, 0.2, { BackgroundColor3 = C.row }) end)
-		local fixing, lastLen, lastTick = false, 0, 0
-		input:GetPropertyChangedSignal("Text"):Connect(function()
-			if fixing then return end
-			local t = string.upper((input.Text:gsub("%s+", "")))
-			if #t > 40 then t = string.sub(t, 1, 40) end
-			if t ~= input.Text then
-				fixing = true
-				input.Text = t
-				fixing = false
-			end
-			if #t > lastLen and os.clock() - lastTick > 0.03 then
-				lastTick = os.clock()
-				play("tick", 0.22, 0.9 + rnd:NextNumber() * 0.35)
-			end
-			lastLen = #t
-			keyScale.Scale = 0.85
-			tw(keyScale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-		end)
-
-		-- adimlar
-		local steps, lines = {}, {}
-		local xs = { 0.18, 0.5, 0.82 }
-		local names = { "Connect", "Validate", "Load" }
-		for i = 1, 2 do
-			local ln = mk("Frame", { Position = UDim2.new(xs[i], 17, 0, 149), Size = UDim2.new(xs[i + 1] - xs[i], -34, 0, 2), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(1) })
-			local lf = mk("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(1) })
-			ag(lf, 0)
-			lf.Parent = ln
-			ln.Parent = rp
-			lines[i] = lf
-		end
-		for i = 1, 3 do
-			local circ = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(xs[i], 0, 0, 139), Size = UDim2.fromOffset(22, 22), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(11) })
-			local cs = stroke(C.line, 1.4, 0)
-			cs.Parent = circ
-			local num = lb({ Text = tostring(i), Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = C.dim, Size = UDim2.fromScale(1, 1) })
-			num.Parent = circ
-			local c1 = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -3.5, 0.5, 1.5), Size = UDim2.fromOffset(2, 6), Rotation = -45, BackgroundColor3 = BLACK, BackgroundTransparency = 1, BorderSizePixel = 0 })
-			local c2 = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 2, 0.5, 0), Size = UDim2.fromOffset(2, 11), Rotation = 45, BackgroundColor3 = BLACK, BackgroundTransparency = 1, BorderSizePixel = 0 })
-			c1.Parent, c2.Parent = circ, circ
-			circ.Parent = rp
-			lb({ Text = names[i], TextSize = 10, TextColor3 = C.dim, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(70, 12), Position = UDim2.new(xs[i], 0, 0, 164) }).Parent = rp
-			steps[i] = { circ = circ, st = cs, num = num, c1 = c1, c2 = c2, tok = 0 }
-		end
-		local function setStep(i, state)
-			local s = steps[i]
-			s.tok = s.tok + 1
-			local my = s.tok
-			s.c1.BackgroundTransparency, s.c2.BackgroundTransparency = 1, 1
-			s.num.TextTransparency = 0
-			s.num.Text = tostring(i)
-			if state == "idle" then
-				tw(s.circ, 0.25, { BackgroundColor3 = C.row2 })
-				tw(s.st, 0.25, { Color = C.line, Thickness = 1.4 })
-				s.num.TextColor3 = C.dim
-			elseif state == "active" then
-				tw(s.circ, 0.25, { BackgroundColor3 = C.row2 })
-				s.num.TextColor3 = WHITE
-				task.spawn(function()
-					while s.tok == my and alive do
-						tw(s.st, 0.5, { Color = A1, Thickness = 2.8 }, Enum.EasingStyle.Sine)
-						task.wait(0.5)
-						if s.tok ~= my then break end
-						tw(s.st, 0.5, { Color = A2, Thickness = 1.4 }, Enum.EasingStyle.Sine)
-						task.wait(0.5)
-					end
-				end)
-			elseif state == "done" then
-				play("step", 0.4, 1 + 0.13 * (i - 1))
-				tw(s.circ, 0.3, { BackgroundColor3 = C.ok })
-				tw(s.st, 0.3, { Color = C.ok, Thickness = 1.4 })
-				s.num.TextTransparency = 1
-				tw(s.c1, 0.3, { BackgroundTransparency = 0 })
-				tw(s.c2, 0.3, { BackgroundTransparency = 0 })
-			elseif state == "fail" then
-				play("error", 0.55)
-				tw(s.circ, 0.3, { BackgroundColor3 = C.err })
-				tw(s.st, 0.3, { Color = C.err, Thickness = 1.4 })
-				s.num.Text = "!"
-				s.num.TextColor3 = WHITE
-			end
-		end
-		local function fillLine(i, on) tw(lines[i], 0.45, { Size = UDim2.fromScale(on and 1 or 0, 1) }) end
-		local function resetSteps()
-			for i = 1, 3 do setStep(i, "idle") end
-			fillLine(1, false)
-			fillLine(2, false)
-		end
-
-		-- durum + ilerleme
-		local status = lb({ Text = "", TextSize = 12, TextColor3 = C.sub, Size = UDim2.new(1, -40, 0, 16), Position = UDim2.fromOffset(20, 186) })
-		status.Parent = rp
-		local track = mk("Frame", { Size = UDim2.new(1, -56, 0, 4), Position = UDim2.fromOffset(28, 208), BackgroundColor3 = C.row2, BorderSizePixel = 0 }, { rc(2) })
-		local pfill = mk("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(2) })
-		local pg = ag(pfill, 0)
-		skip[pg] = true
-		pfill.Parent = track
-		track.Parent = rp
-		local function setProg(p, t) tw(pfill, t or 0.5, { Size = UDim2.fromScale(p, 1) }, Enum.EasingStyle.Quad) end
-
-		local statusTok = 0
-		local function setStatus(msg, col)
-			statusTok = statusTok + 1
-			status.Text = msg
-			status.TextColor3 = col or C.sub
-			status.TextTransparency = 1
-			tw(status, 0.25, { TextTransparency = 0 })
-		end
-		local function dots(base)
-			statusTok = statusTok + 1
-			local my = statusTok
-			task.spawn(function()
-				local n = 0
-				while my == statusTok and alive do
-					status.Text = base .. string.rep(".", n % 4)
-					status.TextColor3 = C.sub
-					status.TextTransparency = 0
-					n = n + 1
-					task.wait(0.25)
-				end
-			end)
-		end
-
-		-- butonlar
-		local function ripple(parent, scaleObj)
-			local mp = UIS:GetMouseLocation()
-			local s = math.max(scaleObj.Scale, 0.05)
-			local r = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset((mp.X - parent.AbsolutePosition.X) / s, (mp.Y - parent.AbsolutePosition.Y) / s),
-				Size = UDim2.fromOffset(0, 0), BackgroundColor3 = WHITE, BackgroundTransparency = 0.6, BorderSizePixel = 0, ZIndex = 5 }, { rc(200) })
-			r.Parent = parent
-			tw(r, 0.6, { Size = UDim2.fromOffset(340, 340), BackgroundTransparency = 1 }).Completed:Connect(function() r:Destroy() end)
-		end
-
-		local vPos, vSize = UDim2.fromOffset(28, 228), UDim2.new(1, -56, 0, 46)
-		local vGlow = mk("Frame", { Position = vPos, Size = vSize, BackgroundTransparency = 1 }, { rc(13) })
-		local vGlowSt = stroke(WHITE, 3, 1)
-		ac(vGlowSt, "Color", 1)
-		vGlowSt.Parent = vGlow
-		vGlow.Parent = rp
-		-- buton dolgusu (icinde yazi yok, CanvasGroup guvenli)
-		local vFillG = mk("CanvasGroup", { Position = vPos, Size = vSize, BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { rc(13) })
-		ag(vFillG, 0)
-		local shimmer = mk("Frame", { Size = UDim2.fromOffset(46, 120), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -60, 0.5, 0), Rotation = 20, BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-		mk("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.78), NumberSequenceKeypoint.new(1, 1) }) }).Parent = shimmer
-		shimmer.Parent = vFillG
-		vFillG.Parent = rp
-		local verifyL = lb({ Text = "VERIFY KEY", Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = WHITE, Size = vSize, Position = vPos })
-		verifyL.Parent = rp
-		local verifyB = mk("TextButton", { Text = "", Size = vSize, Position = vPos, BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 8 })
-		local vScale = mk("UIScale", { Scale = 1 })
-		vScale.Parent = vFillG
-		verifyB.MouseEnter:Connect(function() tw(vGlowSt, 0.25, { Transparency = 0.55 }) tw(vScale, 0.15, { Scale = 1.02 }) play("hover", 0.25) end)
-		verifyB.MouseLeave:Connect(function() tw(vGlowSt, 0.25, { Transparency = 1 }) tw(vScale, 0.15, { Scale = 1 }) end)
-		verifyB.MouseButton1Down:Connect(function() tw(vScale, 0.08, { Scale = 0.97 }) end)
-		verifyB.MouseButton1Up:Connect(function() tw(vScale, 0.1, { Scale = 1.02 }) end)
-		verifyB.Parent = rp
-		task.spawn(function()
-			while alive and shimmer.Parent do
-				shimmer.Position = UDim2.new(0, -60, 0.5, 0)
-				tw(shimmer, 0.9, { Position = UDim2.new(1, 60, 0.5, 0) }, Enum.EasingStyle.Quad)
-				task.wait(3)
-			end
-		end)
-
-		local getB = mk("TextButton", { Text = "", Size = UDim2.new(1, -56, 0, 32), Position = UDim2.fromOffset(28, 282), BackgroundColor3 = C.row, AutoButtonColor = false, BorderSizePixel = 0 }, { rc(11) })
-		local getSt = stroke(C.line, 1.2, 0.2)
-		getSt.Parent = getB
-		local getL = lb({ Text = "GET KEY", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = C.sub, Size = UDim2.fromScale(1, 1) })
-		getL.Parent = getB
-		local getS = mk("UIScale", { Scale = 1 })
-		getS.Parent = getB
-		getB.MouseEnter:Connect(function() tw(getB, 0.15, { BackgroundColor3 = C.row2 }) tw(getSt, 0.15, { Color = A1 }) tw(getL, 0.15, { TextColor3 = C.text }) play("hover", 0.2) end)
-		getB.MouseLeave:Connect(function() tw(getB, 0.15, { BackgroundColor3 = C.row }) tw(getSt, 0.15, { Color = C.line }) tw(getL, 0.15, { TextColor3 = C.sub }) end)
-		getB.MouseButton1Down:Connect(function() tw(getS, 0.08, { Scale = 0.97 }) end)
-		getB.MouseButton1Up:Connect(function() tw(getS, 0.1, { Scale = 1 }) end)
-		getB.Parent = rp
-		getB.MouseButton1Click:Connect(function()
-			play("click", 0.4)
-			local ok = pcall(function() (setclipboard or toclipboard)(KEY_CONFIG.GetKeyLink) end)
-			setStatus(ok and "Key link copied to clipboard" or KEY_CONFIG.GetKeyLink, ok and C.ok or C.warn)
-			if ok then
-				getL.Text = "COPIED!"
-				getL.TextColor3 = C.ok
-				task.delay(1.6, function()
-					if getL.Parent then
-						getL.Text = "GET KEY"
-						getL.TextColor3 = C.sub
-					end
-				end)
-			end
-		end)
-		-- panodan oku: executor'a gore degisen fonksiyon adlarini sirayla dener
-		local function readClipboard()
-			local cands = {}
-			cands[1] = getclipboard
-			cands[2] = readclipboard
-			cands[3] = fromclipboard
-			cands[4] = get_clipboard
-			cands[5] = syn and syn.get_clipboard
-			cands[6] = Clipboard and Clipboard.get
-			local supported = false
-			for i = 1, 6 do
-				local fn = cands[i]
-				if type(fn) == "function" then
-					supported = true
-					local ok, v = pcall(fn)
-					if ok and type(v) == "string" and v ~= "" then return v, true end
-				end
-			end
-			return nil, supported
-		end
-		local pasteBusy = false
-		pasteB.MouseButton1Click:Connect(function()
-			play("click", 0.35)
-			local v, supported = readClipboard()
-			if v then
-				input.Text = v
-				setStatus("Pasted from clipboard", C.ok)
-				tw(boxStroke, 0.15, { Color = C.ok, Thickness = 1.8, Transparency = 0 })
-				task.delay(0.6, function() if boxStroke.Parent then tw(boxStroke, 0.3, { Color = C.line, Thickness = 1.3, Transparency = 0.1 }) end end)
-				if not pasteBusy then
-					pasteBusy = true
-					pasteB.Text = "PASTED"
-					pasteB.TextColor3 = C.ok
-					task.delay(1.2, function()
-						pasteBusy = false
-						if pasteB.Parent then
-							pasteB.Text = "PASTE"
-							pasteB.TextColor3 = C.sub
-						end
-					end)
-				end
-			elseif supported then
-				setStatus("Clipboard is empty - copy your key first", C.warn)
-			elseif UIS.TouchEnabled and not UIS.KeyboardEnabled then
-				setStatus("Your executor can't read the clipboard - type the key", C.warn)
-			else
-				setStatus("Press Ctrl+V in the box to paste", C.warn)
-				input:CaptureFocus()
-			end
-		end)
-
-		------------------------------------------------ FOOTER (icerik)
-		local foot = mk("Frame", { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 1, -28), BackgroundTransparency = 1 })
-		mk("Frame", { Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = C.line, BackgroundTransparency = 0.35, BorderSizePixel = 0 }).Parent = foot
-		local dot = mk("Frame", { Size = UDim2.fromOffset(7, 7), Position = UDim2.fromOffset(20, 11), BackgroundColor3 = C.ok, BorderSizePixel = 0 }, { rc(4) })
-		dot.Parent = foot
-		task.spawn(function()
-			while alive and dot.Parent do
-				tw(dot, 1, { BackgroundTransparency = 0.7 }, Enum.EasingStyle.Sine)
-				task.wait(1)
-				tw(dot, 1, { BackgroundTransparency = 0 }, Enum.EasingStyle.Sine)
-				task.wait(1)
-			end
-		end)
-		lb({ Text = "Secure connection", Font = Enum.Font.GothamSemibold, TextSize = 10, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(110, 28), Position = UDim2.fromOffset(34, 0) }).Parent = foot
-		local fpsL = lb({ Text = "60 FPS", Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.sub, Size = UDim2.fromOffset(60, 28), Position = UDim2.fromOffset(170, 0) })
-		local pingL = lb({ Text = "0 ms", Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.sub, Size = UDim2.fromOffset(60, 28), Position = UDim2.fromOffset(236, 0) })
-		local clockL = lb({ Text = os.date("%H:%M"), Font = Enum.Font.Code, TextSize = 10, TextColor3 = C.sub, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(60, 28), Position = UDim2.new(1, -80, 0, 0) })
-		fpsL.Parent, pingL.Parent, clockL.Parent = foot, foot, foot
-		foot.Parent = card
-
-		------------------------------------------------ BASARI EKRANI (yatay, normal Frame = keskin yazi)
-		local OH = H
-		local ov = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(3, 5, 6), BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false, ZIndex = 20 }, { rc(20) })
-		local ovC = mk("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ZIndex = 21 })
-		local AX, AY = 190, OH / 2
-		local ovOrb = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(330, 330), BackgroundColor3 = A1, BackgroundTransparency = 0.94, BorderSizePixel = 0, ZIndex = 21 }, { rc(165) })
-		ac(ovOrb, "BackgroundColor3", 1)
-		ovOrb.Parent = ovC
-		local av = mk("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(96, 96), BackgroundColor3 = C.row2, BorderSizePixel = 0, Image = "", ZIndex = 22 }, { rc(48) })
-		local avScale = mk("UIScale", { Scale = 0.4 })
-		avScale.Parent = av
-		av.Parent = ovC
-		local avRing = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(114, 114), BackgroundTransparency = 1, ZIndex = 22 }, { rc(57) })
-		local avRingSt = stroke(WHITE, 1.6, 0.45)
-		ac(avRingSt, "Color", 1)
-		avRingSt.Parent = avRing
-		local avRingScale = mk("UIScale", { Scale = 0.4 })
-		avRingScale.Parent = avRing
-		avRing.Parent = ovC
-		-- yesil tik rozeti (avatarin sag altinda)
-		local badgeO = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX + 36, AY + 36), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = C.ok, BorderSizePixel = 0, ZIndex = 24 }, { rc(14), stroke(Color3.fromRGB(3, 5, 6), 3, 0) })
-		mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -4, 0.5, 2), Size = UDim2.fromOffset(2.4, 7), Rotation = -45, BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 25 }).Parent = badgeO
-		mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 2.5, 0.5, 0), Size = UDim2.fromOffset(2.4, 13), Rotation = 45, BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 25 }).Parent = badgeO
-		local badgeS = mk("UIScale", { Scale = 0 })
-		badgeS.Parent = badgeO
-		badgeO.Parent = ovC
-		local ovTitle = lb({ Text = "ACCESS GRANTED", Font = Enum.Font.GothamBlack, TextSize = 26, TextColor3 = C.ok, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 32), Position = UDim2.fromOffset(280, AY - 64), ZIndex = 22, MaxVisibleGraphemes = 0 })
-		ovTitle.Parent = ovC
-		local ovSub1 = lb({ Text = "Key verified successfully", Font = Enum.Font.GothamBold, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 18), Position = UDim2.fromOffset(280, AY - 28), ZIndex = 22, MaxVisibleGraphemes = 0 })
-		ovSub1.Parent = ovC
-		local ovSub = lb({ Text = "Loading modules...", TextSize = 11, TextColor3 = C.dim, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.fromOffset(340, 14), Position = UDim2.fromOffset(280, AY + 8), ZIndex = 22, TextTransparency = 1 })
-		ovSub.Parent = ovC
-		local ovTrack = mk("Frame", { Position = UDim2.fromOffset(280, AY + 30), Size = UDim2.fromOffset(300, 4), BackgroundColor3 = C.row2, BorderSizePixel = 0, ZIndex = 22 }, { rc(2) })
-		local ovFill = mk("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 23 }, { rc(2) })
-		mk("UIGradient", { Color = ColorSequence.new(C.ok, Color3.fromRGB(52, 214, 168)) }).Parent = ovFill
-		ovFill.Parent = ovTrack
-		ovTrack.Parent = ovC
-		ovC.Parent = ov
-		ov.Parent = card
-		if avatarImg ~= "" then
-			av.Image = avatarImg
-		else
-			task.spawn(function()
-				local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150) end)
-				if ok and av.Parent then av.Image = img end
-			end)
-		end
-
-		local function confetti()
-			-- renkli konfeti yerine: yumusak dalga halkalari + birkac ince parcacik
-			for k = 1, 1 do
-				task.delay((k - 1) * 0.3, function()
-					if not ovC.Parent then return end
-					local r = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(100, 100), BackgroundTransparency = 1, ZIndex = 24 }, { rc(200) })
-					local rst = stroke(WHITE, 2, 0.35)
-					ac(rst, "Color", 1)
-					rst.Parent = r
-					r.Parent = ovC
-					tw(r, 1.3, { Size = UDim2.fromOffset(340, 340) }, Enum.EasingStyle.Quad)
-					tw(rst, 1.3, { Transparency = 1 }, Enum.EasingStyle.Quad)
-					task.delay(1.4, function() r:Destroy() end)
-				end)
-			end
-			local cols = { A1, WHITE, WHITE }
-			for _ = 1, 5 do
-				local sz = rnd:NextInteger(2, 4)
-				local p = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(AX, AY), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = cols[rnd:NextInteger(1, #cols)], BorderSizePixel = 0, ZIndex = 25 }, { rc(3) })
-				p.Parent = ovC
-				local a, d = rnd:NextNumber(0, math.pi * 2), rnd:NextNumber(70, 160)
-				local t = rnd:NextNumber(1.0, 1.7)
-				tw(p, t, { Position = UDim2.fromOffset(AX + math.cos(a) * d, AY + math.sin(a) * d * 0.7 + 30), Rotation = rnd:NextInteger(-360, 360), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-				task.delay(t + 0.1, function() p:Destroy() end)
-			end
-		end
-
-		------------------------------------------------ ANIMASYON DONGUSU
-		local last, frames = os.clock(), 0
-		table.insert(conns, RunService.Heartbeat:Connect(function()
-			local t = os.clock()
-			local hue = 0.74 + math.sin(t * 0.4) * 0.04
-			A1 = Color3.fromHSV(hue, 0.6, 1)
-			A2 = Color3.fromHSV((hue + 0.09) % 1, 0.66, 1)
-			local seq = ColorSequence.new(A1, A2)
-			for _, g in ipairs(grads) do
-				if g.Parent and not skip[g] then g.Color = seq end
-			end
-			pg.Color = pgOverride or seq
-			for _, s in ipairs(solids) do
-				if s[1].Parent then s[1][s[2]] = (s[3] == 2) and A2 or A1 end
-			end
-			bGrad.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, A1), ColorSequenceKeypoint.new(0.3, C.line), ColorSequenceKeypoint.new(0.6, C.line), ColorSequenceKeypoint.new(1, A2) })
-			bGrad.Rotation = (t * 25) % 360
-			sRingG.Rotation = (t * 90) % 360
-			hRingG.Rotation = (t * 60) % 360
-			titleG.Offset = Vector2.new(((t * 0.45) % 2) - 1, 0)
-			-- fare ile hafif derinlik (sadece PC)
-			local ptx, pty = 0, 0
-			if UIS.MouseEnabled then
-				local mp = UIS:GetMouseLocation()
-				local bp, bsz = bgLayer.AbsolutePosition, bgLayer.AbsoluteSize
-				if bsz.X > 0 and bsz.Y > 0 then
-					ptx = math.clamp((mp.X - (bp.X + bsz.X / 2)) / bsz.X, -1, 1)
-					pty = math.clamp((mp.Y - (bp.Y + bsz.Y / 2)) / bsz.Y, -1, 1)
-				end
-			end
-			parX = parX + (ptx - parX) * 0.05
-			parY = parY + (pty - parY) * 0.05
-			blob1.Position = UDim2.fromOffset(90 + math.sin(t * 0.45) * 70 + math.sin(t * 0.93 + 1.3) * 26 - parX * 26, 60 + math.cos(t * 0.37) * 45 + math.cos(t * 0.81 + 0.6) * 18 - parY * 18)
-			blob2.Position = UDim2.new(1, -110 + math.cos(t * 0.40) * 70 + math.cos(t * 0.87 + 2.1) * 24 + parX * 20, 1, -70 + math.sin(t * 0.33) * 45 + math.sin(t * 0.79 + 1.1) * 18 + parY * 14)
-			blob3.Position = UDim2.new(0.5, math.sin(t * 0.30) * 140 + math.sin(t * 0.71 + 0.4) * 30 + parX * 40, 0.5, math.cos(t * 0.42) * 60 + math.cos(t * 0.67 + 1.7) * 20 + parY * 28)
-			local sph = (t % 10) / 2.6
-			if sph < 1 then
-				sheen.Visible = true
-				sheen.Position = UDim2.new(0, -160 + (sph * sph * (3 - 2 * sph)) * (W + 320), 0.5, 0)
-			else
-				sheen.Visible = false
-			end
-			bScale1.Scale = 1 + math.sin(t * 0.8) * 0.12
-			bScale2.Scale = 1 + math.cos(t * 0.7) * 0.12
-			bScale3.Scale = 1 + math.sin(t * 0.6 + 1) * 0.15
-			frames = frames + 1
-			if t - last >= 0.5 then
-				local fps = frames / (t - last)
-				frames, last = 0, t
-				fpsL.Text = string.format("%d FPS", math.floor(fps + 0.5))
-				local okp, p = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
-				pingL.Text = okp and string.format("%d ms", math.floor(p + 0.5)) or "-- ms"
-				clockL.Text = os.date("%H:%M")
-			end
-		end))
-		task.spawn(function()
-			while alive and logo.Parent do
-				tw(logoScale, 1.1, { Scale = 1.08 }, Enum.EasingStyle.Sine)
-				task.wait(1.1)
-				tw(logoScale, 1.1, { Scale = 1 }, Enum.EasingStyle.Sine)
-				task.wait(1.1)
-			end
-		end)
-		task.spawn(function()
-			while alive and glow.Parent and not done do
-				tw(glow, 1.4, { ImageTransparency = 0.74 }, Enum.EasingStyle.Sine)
-				task.wait(1.4)
-				if done then break end
-				tw(glow, 1.4, { ImageTransparency = 0.86 }, Enum.EasingStyle.Sine)
-				task.wait(1.4)
-			end
-		end)
-
-		------------------------------------------------ AKIS
-		local busy, attempts, lockedUntil = false, 0, 0
-		local introDone = false
-
-		local function shake()
-			local base = holder.Position
-			tw(bStroke, 0.1, { Color = C.err })
-			boxStroke.Color = C.err
-			for _, off in ipairs({ 12, -12, 9, -9, 5, -5, 0 }) do
-				tw(holder, 0.04, { Position = UDim2.new(base.X.Scale, base.X.Offset + off, base.Y.Scale, base.Y.Offset) }, Enum.EasingStyle.Linear)
-				task.wait(0.04)
-			end
-			holder.Position = base
-			task.delay(0.7, function()
-				if alive then
-					tw(bStroke, 0.3, { Color = WHITE })
-					tw(boxStroke, 0.3, { Color = C.line })
-				end
-			end)
-		end
-
-		local function finish(ok)
-			if done then return end
-			done = true
-			AuroraKeyOK = ok
-			if not ok then AuroraEnv.AuroraXRunning = nil end
-			if ok then AuroraEnv.AuroraWelcomeDone = false task.spawn(waitAndWelcome) task.spawn(watchMenu) end
-			curtain.BackgroundTransparency = 1
-			curtain.Visible = true
-			tw(scale, 0.5, { Scale = fit() * (ok and 1.08 or 0.85) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-			tw(curtain, 0.3, { BackgroundTransparency = 0 })
-			tw(bStroke, 0.4, { Transparency = 1 })
-			tw(dim, 0.25, { BackgroundTransparency = 1 }, Enum.EasingStyle.Linear)
-			tw(glow, 0.3, { ImageTransparency = 1 })
-			task.delay(0.3, function()
-				card.Visible = false
-				bgLayer.Visible = false
-				tw(curtain, 0.3, { BackgroundTransparency = 1 })
-			end)
-			cleanup()
-		end
-
-		local function success(key, info, fast)
-			pcall(function() if writefile then writefile(KEY_CONFIG.SaveFile, norm(key)) end end)
-			licenseInfo = info
-			pcall(function() AuroraEnv.AuroraLicense = info end)
-			pcall(function()
-				getgenv().AuroraAuth = { key = norm(key), hwid = getHwid(), platform = platformName(), server = KEY_CONFIG.ServerUrl }
-			end)
-			setStatus("Access granted", C.ok)
-			play("success", 0.65)
-			if fast then
-				-- kayitli key: uzun animasyon yok, hemen gec
-				task.wait(0.35)
-				finish(true)
-				return
-			end
-			task.wait(0.25)
-			ov.Visible = true
-			tw(ov, 0.4, { BackgroundTransparency = 0 })
-			tw(bStroke, 0.4, { Color = C.ok })
-			task.wait(0.35)
-			ovC.Visible = true
-			tw(avScale, 0.7, { Scale = 1 }, Enum.EasingStyle.Back)
-			tw(avRingScale, 0.8, { Scale = 1 }, Enum.EasingStyle.Back)
-			task.delay(0.45, function() tw(badgeS, 0.5, { Scale = 1 }, Enum.EasingStyle.Back) end)
-			task.wait(0.3)
-			confetti()
-			typeText(ovTitle, "ACCESS GRANTED", 0.045, 0.18)
-			typeText(ovSub1, "Key verified successfully", 0.022, nil)
-			ovSub.Text = "License: " .. ((info and info.daysLeft) and (info.daysLeft .. " day(s) left") or (info and info.type or "Lifetime"))
-			tw(ovSub, 0.4, { TextTransparency = 0 })
-			tw(ovFill, 0.7, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Sine)
-			task.wait(1.0)
-			ovSub.TextColor3 = C.ok
-			ovSub.Text = "Ready!"
-			task.wait(0.5)
-			finish(true)
-		end
-
-		-- 3. adim: gercek yukleme (oyun adi, avatar, oyun ikonu, sesler) bitene kadar bekler
-		local function loadAll(fast)
-			local keys = { "name", "avatar", "icon", "sounds" }
-			local t0 = os.clock()
-			while os.clock() - t0 < 6 do
-				local n = 0
-				for _, k in ipairs(keys) do if loadState[k] then n = n + 1 end end
-				setProg(0.7 + 0.3 * n / #keys, 0.2)
-				if n == #keys then break end
-				task.wait(0.1)
-			end
-			if not fast and os.clock() - t0 < 0.25 then task.wait(0.25 - (os.clock() - t0)) end
-		end
-
-		local function verify(key, fast)
-			if busy or done then return end
-			if os.clock() < lockedUntil then return end
-			key = norm(key)
-			if key == "" then
-				setStatus("Please enter your key", C.warn)
-				play("error", 0.45)
-				shake()
-				return
-			end
-			busy = true
-			pgOverride = nil
-			verifyL.Text = "VERIFYING"
-			resetSteps()
-			setStep(1, "active")
-			dots("Connecting to server")
-			setProg(0.15)
-			-- gercek ag istegi (KeyListUrl varsa); en az kisa bir sure gorunsun
-			local tNet = os.clock()
-			fetchRemote()
-			local minNet = fast and 0.15 or 0.35
-			if os.clock() - tNet < minNet then task.wait(minNet - (os.clock() - tNet)) end
-			setStep(1, "done")
-			fillLine(1, true)
-			setStep(2, "active")
-			dots("Validating key")
-			setProg(0.45)
-			task.wait(fast and 0.1 or 0.3)
-			local valid, info, reason = validate(key)
-			if not valid then
-				setStep(2, "fail")
-				statusTok = statusTok + 1
-				pgOverride = ColorSequence.new(C.err, C.err)
-				setProg(0.5, 0.2)
-				local msg
-				if reason == "expired" then
-					msg = "Key expired" .. ((info and info.exp) and (" on " .. info.exp) or "")
-				elseif reason == "hwid" then
-					msg = "Key is already used on another device"
-				elseif reason == "platform" then
-					msg = "This key is for " .. ((info and info.need == "mobile") and "mobile" or "PC") .. " only"
-				elseif reason == "network" then
-					msg = "Could not reach key server"
-				else
-					msg = "Invalid key"
-				end
-				if reason == "network" then
-					verifyL.Text = "VERIFY KEY"
-					setStatus(msg .. " - try again", C.err)
-				else
-					attempts = attempts + 1
-					local leftTry = KEY_CONFIG.MaxAttempts - attempts
-					if leftTry <= 0 then
-						attempts = 0
-						lockedUntil = os.clock() + KEY_CONFIG.LockSeconds
-						setStatus("Too many attempts", C.err)
-						task.spawn(function()
-							while alive and os.clock() < lockedUntil do
-								verifyL.Text = "LOCKED " .. math.ceil(lockedUntil - os.clock()) .. "s"
-								task.wait(0.25)
-							end
-							verifyL.Text = "VERIFY KEY"
-						end)
-					else
-						setStatus(msg .. " - " .. leftTry .. " attempt(s) left", C.err)
-						verifyL.Text = "VERIFY KEY"
-					end
-				end
-				shake()
-				task.wait(1)
-				setProg(0, 0.4)
-				resetSteps()
-				pgOverride = nil
-				busy = false
-				return
-			end
-			setStep(2, "done")
-			fillLine(2, true)
-			setStep(3, "active")
-			dots("Loading assets")
-			setProg(0.7)
-			loadAll(fast)
-			setStep(3, "done")
-			setProg(1, 0.3)
-			pgOverride = ColorSequence.new(C.ok, Color3.fromRGB(52, 214, 168))
-			verifyL.Text = "SUCCESS"
-			success(key, info, fast)
-		end
-
-		verifyB.MouseButton1Click:Connect(function()
-			play("click", 0.45)
-			ripple(vFillG, scale)
-			verify(input.Text)
-		end)
-		input.FocusLost:Connect(function(enter) if enter then verify(input.Text) end end)
-		closeB.MouseButton1Click:Connect(function() play("click", 0.3, 0.8) finish(false) end)
-
-		-- surukle: sol panelden veya ust seritten
-		do
-			local drag, sIn, sPos
-			card.InputBegan:Connect(function(i)
-				if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-					local rx = (i.Position.X - holder.AbsolutePosition.X) / scale.Scale
-					local ry = (i.Position.Y - holder.AbsolutePosition.Y) / scale.Scale
-					if rx < LW or ry < 14 then
-						drag, sIn, sPos = true, i.Position, holder.Position
-						i.Changed:Connect(function() if i.UserInputState == Enum.UserInputState.End then drag = false end end)
-					end
-				end
-			end)
-			table.insert(conns, UIS.InputChanged:Connect(function(i)
-				if drag and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-					local d = i.Position - sIn
-					holder.Position = UDim2.new(sPos.X.Scale, sPos.X.Offset + d.X, sPos.Y.Scale, sPos.Y.Offset + d.Y)
-				end
-			end))
-		end
-
-		-- ekran boyutu degisirse otomatik yeniden olcekle
-		do
-			local cam = workspace.CurrentCamera
-			if cam then
-				table.insert(conns, cam:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-					if introDone and not done then tw(scale, 0.25, { Scale = fit() }) end
-				end))
-			end
-		end
-
-		------------------------------------------------ ACILIS: splash -> kart
-		local splashStore = {}
-		fadeTree(splash, true, 0.45, splashStore)
-		tw(sScale, 0.6, { Scale = fitFor(SPW, SPH, 0.9, 0.9) }, Enum.EasingStyle.Back)
-		task.delay(0.3, function() play("whoosh", 0.55) end)
-		local msgs = { { "Initializing", 0.35 }, { "Loading assets", 0.7 }, { "Preparing secure channel", 1 } }
-		for _, m in ipairs(msgs) do
-			sStatus.Text = m[1]
-			tw(sFill, 0.4, { Size = UDim2.fromScale(m[2], 1) })
-			task.wait(0.45)
-		end
-		tw(sScale, 0.35, { Scale = fitFor(SPW, SPH, 0.9, 0.9) * 1.2 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		fadeTree(splash, false, 0.35, splashStore)
-		task.wait(0.35)
-		splash:Destroy()
-		holder.Visible = true
-		play("open", 0.5)
-		tw(scale, 0.65, { Scale = fit() }, Enum.EasingStyle.Back)
-		tw(curtain, 0.55, { BackgroundTransparency = 1 })
-		tw(bStroke, 0.5, { Transparency = 0 })
-		task.delay(0.6, function()
-			curtain.Visible = false
-			introDone = true
-		end)
-		task.delay(0.5, function() setStatus("Waiting for key...", C.dim) end)
-
-		if saved ~= "" then
-			task.delay(1.1, function()
-				if done or busy then return end
-				input.Text = saved
-				setStatus("Saved key found", C.sub)
-				task.wait(0.5)
-				verify(saved, true)
-			end)
-		end
-
-		while not done and gui.Parent do task.wait(0.1) end
-	end
-
-	local ok, err = xpcall(build, function(e) return tostring(e) .. "\n" .. tostring(debug.traceback()) end)
-	if not ok then
-		warn("[Aurora KeySystem] HATA: " .. tostring(err))
-		pcall(function() (setclipboard or toclipboard)("[Aurora KeySystem error] " .. tostring(err)) end)
-		AuroraKeyOK = false
-		AuroraEnv.AuroraXRunning = nil
-		alive = false
-		for _, c in ipairs(conns) do pcall(function() c:Disconnect() end) end
-		pcall(function() if blur then blur:Destroy() end end)
-		pcall(function() if gui then gui:Destroy() end end)
-		pcall(function()
-			local g = mk("ScreenGui", { Name = "AuroraKeyError", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 1000 })
-			local f = mk("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.9, 0, 0, 220), BackgroundColor3 = Color3.fromRGB(10, 6, 8), BorderSizePixel = 0 }, { rc(12), stroke(C.err, 2, 0) })
-			f.Parent = g
-			lb({ Text = "Key system hata verdi (panoya kopyalandi). Kapatmak icin dokun.", Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = C.err, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -28, 0, 22), Position = UDim2.fromOffset(14, 10) }).Parent = f
-			lb({ Text = tostring(err), Font = Enum.Font.Code, TextSize = 12, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -28, 1, -44), Position = UDim2.fromOffset(14, 36) }).Parent = f
-			local b = mk("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 5 })
-			b.MouseButton1Click:Connect(function() g:Destroy() end)
-			b.Parent = f
-			g.Parent = host
-		end)
-	end
-end
-
-if not AuroraKeyOK then return end
-
--- SUNUCU MODU: ana script koda gomulu degil, key dogrulaninca sunucudan gelir
-if KEY_CONFIG.ServerUrl ~= "" and KEY_CONFIG.LoadMainFromServer then
-	local A = getgenv and getgenv().AuroraAuth
-	if A then
-		local HS = game:GetService("HttpService")
-		local base = (tostring(A.server):gsub("/+$", ""))
-		local ok, src = pcall(function()
-			return game:HttpGet(base .. "/s?key=" .. HS:UrlEncode(A.key) .. "&hwid=" .. HS:UrlEncode(A.hwid) .. "&p=" .. A.platform)
-		end)
-		if ok and type(src) == "string" and src ~= "" and string.sub(src, 1, 1) ~= "{" then
-			local fn, cerr = loadstring(src)
-			if fn then fn() else warn("[Aurora] script derlenemedi: " .. tostring(cerr)) end
-		else
-			warn("[Aurora] ana script sunucudan alinamadi")
-		end
-	end
-	return
-end
--- ===================== KEY SYSTEM SONU: asagisi ana script =====================
-
 local __ok, __err = xpcall(function()
 
 local Players = game:GetService("Players")
@@ -1881,30 +17,52 @@ local Stats = game:GetService("Stats")
 local lp = Players.LocalPlayer
 local Aurora = {}
 
+-- ===== FREE SURUM KILITLERI =====
+-- Asagidaki isimli kontroller Free surumde kilitli (PRO). Kilidi acmak icin satiri sil.
+-- Kontrol adi, menudeki yazisiyla birebir ayni olmali.
+local FREE_LOCKED = {
+	["Enable All"] = true,
+	["Kill"] = true,
+	["Rapid Hit"] = true,
+	["Rapid Hit Count"] = true,
+	["Rapid Hit Speed (per sec)"] = true,
+	["Star Count"] = true,
+	["Atmosphere Density"] = true,
+	["Atmosphere Color"] = true,
+	["Horizon Color"] = true,
+	["Rainbow Accent"] = true,
+	["Custom accent"] = true,
+	["Theme Pack (color + background)"] = true,
+}
+-- Komple kilitli bolumler (icindeki her sey kilitlenir):
+local FREE_LOCKED_SECTIONS = {
+	["Theme Backgrounds"] = true,
+	["Config"] = true,
+}
+
 ------------------------------------------------------------------ TEMA & RENKLER
 local DEFAULT_T = {
-	-- key system paleti: derin gece siyahi, mor alt ton
-	bg0 = Color3.fromRGB(14, 12, 22),
-	bg1 = Color3.fromRGB(0, 0, 0),
-	side = Color3.fromRGB(7, 6, 12),
-	card = Color3.fromRGB(14, 13, 21),
-	row = Color3.fromRGB(19, 18, 28),
-	row2 = Color3.fromRGB(28, 26, 41),
-	line = Color3.fromRGB(42, 39, 60),
-	text = Color3.fromRGB(240, 242, 250),
-	sub = Color3.fromRGB(150, 156, 178),
-	dim = Color3.fromRGB(96, 102, 124),
+	bg0 = Color3.fromRGB(20, 22, 33),
+	bg1 = Color3.fromRGB(9, 10, 15),
+	side = Color3.fromRGB(11, 12, 18),
+	card = Color3.fromRGB(21, 24, 34),
+	row = Color3.fromRGB(28, 32, 45),
+	row2 = Color3.fromRGB(36, 41, 57),
+	line = Color3.fromRGB(42, 47, 64),
+	text = Color3.fromRGB(238, 241, 249),
+	sub = Color3.fromRGB(152, 160, 184),
+	dim = Color3.fromRGB(100, 108, 132),
 	ok = Color3.fromRGB(74, 222, 155),
 	warn = Color3.fromRGB(245, 185, 76),
-	err = Color3.fromRGB(255, 96, 112),
-	scroll = Color3.fromRGB(60, 54, 88),
+	err = Color3.fromRGB(255, 107, 122),
+	scroll = Color3.fromRGB(42, 47, 64),
 }
 
 local T = {}
 for k, v in pairs(DEFAULT_T) do T[k] = v end
 
 local ACCENTS = {
-	Violet = Color3.fromHSV(0.74, 0.6, 1), -- key system ile ayni mor
+	Violet = Color3.fromRGB(139, 108, 255),
 	Ocean = Color3.fromRGB(64, 160, 255),
 	Mint = Color3.fromRGB(52, 214, 168),
 	Rose = Color3.fromRGB(255, 94, 145),
@@ -1933,7 +91,7 @@ local function shift(c)
 end
 
 local accent = ACCENTS.Violet
-local accent2 = Color3.fromHSV(0.83, 0.66, 1) -- key system ikinci rengi (mor-pembe)
+local accent2 = shift(accent)
 local savedAccent = accent
 local hooks = {}
 local themeHooks = {}
@@ -1948,10 +106,10 @@ local function onThemeChange(fn)
 	table.insert(themeHooks, fn)
 end
 
-function Aurora:SetAccent(c, save, c2)
+function Aurora:SetAccent(c, save)
 	if type(c) == "string" then c = ACCENTS[c] end
 	if typeof(c) ~= "Color3" then return end
-	accent, accent2 = c, (typeof(c2) == "Color3") and c2 or shift(c)
+	accent, accent2 = c, shift(c)
 	if save then savedAccent = c end
 	for _, fn in ipairs(hooks) do fn(accent, accent2) end
 end
@@ -2093,104 +251,6 @@ local function accentGrad(parent, rot)
 	return g
 end
 
--- ALTIN PREMIUM ROZETI
-local GOLD1, GOLD2 = Color3.fromRGB(255, 218, 110), Color3.fromRGB(255, 152, 58)
-local function goldChip(parent, w, h, txt, ts, pos)
-	-- adi ayni kaldi; artik altin degil, secili tema/vurgu rengine gore boyanir
-	local c = new("Frame", { Size = UDim2.fromOffset(w, h), Position = pos, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ClipsDescendants = true }, { corner(math.floor(h / 2)) })
-	accentGrad(c, 0)
-	local cs = stroke(Color3.new(1, 1, 1), 1, 0.55)
-	cs.Parent = c
-	label({ Text = txt, Font = Enum.Font.GothamBlack, TextSize = ts, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3 }).Parent = c
-	local sh = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -20, 0.5, 0), Size = UDim2.fromOffset(math.max(14, h), h * 3), Rotation = 20, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 2 })
-	new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sh
-	sh.Parent = c
-	task.spawn(function()
-		task.wait(math.random() * 2)
-		while c.Parent do
-			sh.Position = UDim2.new(0, -20, 0.5, 0)
-			tween(sh, 0.9, { Position = UDim2.new(1, 20, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-			task.wait(3.2)
-		end
-	end)
-	c.Parent = parent
-	return c
-end
-
--- PREMIUM LOGO: sekillerden cizilen A (kirpmasiz), kivilcim ve gecen parilti. Vurgu rengine uyar.
-local function logoMark(base, sz)
-	local k = sz / 62
-	local inner = new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, -math.max(2, math.floor(6 * k)), 1, -math.max(2, math.floor(6 * k))), BackgroundColor3 = Color3.fromRGB(11, 11, 20), BorderSizePixel = 0 }, { corner(math.max(4, math.floor(16 * k))) })
-	local tint = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.86, BorderSizePixel = 0 })
-	accentGrad(tint, 90)
-	tint.Parent = inner
-	local gloss = new("Frame", { Size = UDim2.fromScale(1, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-	new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.84), NumberSequenceKeypoint.new(1, 1) }) }).Parent = gloss
-	gloss.Parent = inner
-	local function bar(w, h, x, y, rot, rad)
-		local b = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x * k, 0.5, y * k), Size = UDim2.fromOffset(w * k, h * k), Rotation = rot, BackgroundColor3 = accent, BorderSizePixel = 0 }, { corner(math.floor(rad * k)) })
-		onAccent(function(a) b.BackgroundColor3 = a end)
-		b.Parent = inner
-	end
-	bar(7.5, 38, -9.2, 0, 20, 2)
-	bar(7.5, 38, 9.2, 0, -20, 2)
-	bar(12.4, 5, 0, -16.7, 0, 2)
-	bar(17, 5, 0, 7, 0, 0)
-	local spk = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 17 * k, 0.5, -17 * k), Size = UDim2.fromOffset(11 * k, 11 * k), BackgroundTransparency = 1 })
-	local spkS = new("UIScale", { Scale = 1 })
-	spkS.Parent = spk
-	new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0, math.max(1, 2 * k), 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }).Parent = spk
-	new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, math.max(1, 2 * k)), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }).Parent = spk
-	spk.Parent = inner
-	local shine = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.3, 0, 0.5, 0), Size = UDim2.fromOffset(12 * k, 90 * k), Rotation = 25, BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0 })
-	shine.Parent = inner
-	inner.Parent = base
-	task.spawn(function()
-		while spk.Parent do
-			tween(spkS, 0.9, { Scale = 1.25 }, Enum.EasingStyle.Sine)
-			task.wait(0.9)
-			tween(spkS, 0.9, { Scale = 0.7 }, Enum.EasingStyle.Sine)
-			task.wait(0.9)
-		end
-	end)
-	task.spawn(function()
-		task.wait(0.8)
-		while shine.Parent do
-			shine.Position = UDim2.new(-0.3, 0, 0.5, 0)
-			tween(shine, 0.9, { Position = UDim2.new(1.3, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-			task.wait(4.2)
-		end
-	end)
-end
-
--- SES + BASMA EFEKTI (key system ses motorunu kullanir; yoksa sessiz calisir)
-local sfxLast = {}
-local function sfx(name, vol, speed, gap)
-	local now = os.clock()
-	if gap and sfxLast[name] and now - sfxLast[name] < gap then return end
-	sfxLast[name] = now
-	local p = AuroraEnv and AuroraEnv.AuroraSFX
-	if type(p) == "function" then pcall(p, name, vol, speed) end
-end
-local function pressFx(obj)
-	local sc = obj:FindFirstChild("AuroraPress")
-	if not sc then
-		sc = new("UIScale", { Name = "AuroraPress", Scale = 1 })
-		sc.Parent = obj
-	end
-	tween(sc, 0.08, { Scale = 0.965 }, Enum.EasingStyle.Quad).Completed:Connect(function()
-		tween(sc, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
-	end)
-end
-local function ripple(r, col)
-	local mp = UIS:GetMouseLocation()
-	local rel = Vector2.new(mp.X - r.AbsolutePosition.X, mp.Y - r.AbsolutePosition.Y)
-	if rel.X < 0 or rel.Y < 0 or rel.X > r.AbsoluteSize.X or rel.Y > r.AbsoluteSize.Y then rel = r.AbsoluteSize / 2 end
-	local rip = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(rel.X, rel.Y), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = col or accent, BackgroundTransparency = 0.6, BorderSizePixel = 0, ZIndex = 4 }, { corner(999) })
-	rip.Parent = r
-	tween(rip, 0.6, { Size = UDim2.fromOffset(340, 340), BackgroundTransparency = 1 }, Enum.EasingStyle.Quad).Completed:Connect(function() rip:Destroy() end)
-end
-
 local function makeDrag(track, fn)
 	local dragging = false
 	local sf = nil
@@ -2233,120 +293,66 @@ gui.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() en
 Aurora.Orig = { Gravity = workspace.Gravity, FOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70 }
 
 ------------------------------------------------------------------ BILDIRIMLER
-local notifHolder = new("Frame", { Size = UDim2.new(0, 336, 1, -28), Position = UDim2.new(1, -352, 0, 14), BackgroundTransparency = 1 }, {
+local notifHolder = new("Frame", { Size = UDim2.new(0, 300, 1, -28), Position = UDim2.new(1, -316, 0, 14), BackgroundTransparency = 1 }, {
 	new("UIListLayout", { Padding = UDim.new(0, 10), VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder }),
 })
 notifHolder.Parent = gui
 
 local notifN = 0
-local NOTIF_TAGS = { success = "SUCCESS", warn = "WARNING", error = "ERROR" }
 function Aurora:Notify(title, body, duration, kind)
 	if not notifHolder.Parent then return end
 	title = T_(tostring(title)); body = T_(tostring(body))
 	duration = duration or 4
 	notifN = notifN + 1
-	sfx("ui_pop", 0.3, kind == "error" and 0.8 or kind == "warn" and 0.92 or 1.05, 0.08)
 	local col = ({ success = T.ok, warn = T.warn, error = T.err })[kind]
-	local WH = Color3.new(1, 1, 1)
+	local glyph = ({ success = "+", warn = "!", error = "X" })[kind] or "i"
 
 	local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = notifN })
-	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(1.3, 0, 0, 0), BackgroundColor3 = T.card, BorderSizePixel = 0 }, { corner(16) })
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(185, 181, 206)) }).Parent = card
+	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(1.3, 0, 0, 0), BackgroundColor3 = T.card, BorderSizePixel = 0 }, {
+		corner(14), pad(14, 12, 14, 12), list(8),
+	})
 	onThemeChange(function(k, c) if k == "card" then card.BackgroundColor3 = c end end)
-	local edge = stroke(WH, 1.4, 0.1)
-	local edgeG = new("UIGradient", { Rotation = 0 })
-	edgeG.Parent = edge
+	local edge = stroke(T.line)
 	edge.Parent = card
+	edge.Transparency = 0.35
 
-	-- sol vurgu seridi
-	local side = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(7, 12), BackgroundColor3 = WH, BorderSizePixel = 0, ZIndex = 3 }, { corner(2) })
-	local sideG = new("UIGradient", { Rotation = 90 })
-	sideG.Parent = side
-	side.Parent = card
+	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 1 })
+	local ic = new("Frame", { Size = UDim2.fromOffset(34, 34), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(10) })
+	ic.Parent = head
+	label({ Text = glyph, Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = ic
+	label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 13, Size = UDim2.new(1, -46, 0, 16), Position = UDim2.fromOffset(46, 1) }).Parent = head
+	label({ Text = body, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -46, 0, 14), Position = UDim2.fromOffset(46, 19) }).Parent = head
+	head.Parent = card
 
-	local content = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0 }, { pad(20, 13, 16, 14), list(11) })
-	content.Parent = card
-
-	local rowF = new("Frame", { Size = UDim2.new(1, 0, 0, 40), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 })
-	-- ikon karosu: gradyanli, sekillerden cizilmis simge
-	local ic = new("Frame", { Size = UDim2.fromOffset(40, 40), BackgroundColor3 = WH, BorderSizePixel = 0 }, { corner(13), stroke(WH, 1, 0.6) })
-	local icG = new("UIGradient", { Rotation = 45 })
-	icG.Parent = ic
-	local function piece(ox, oy, w, h, rot, r)
-		new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, ox, 0.5, oy), Size = UDim2.fromOffset(w, h), Rotation = rot or 0, BackgroundColor3 = WH, BorderSizePixel = 0, ZIndex = 2 }, { corner(r or 1) }).Parent = ic
-	end
-	if kind == "success" then
-		piece(-4.5, 3.5, 3, 9, -45) piece(3.5, 0, 3, 17, 45)
-	elseif kind == "error" then
-		piece(0, 0, 3, 18, 45) piece(0, 0, 3, 18, -45)
-	elseif kind == "warn" then
-		piece(0, -3.5, 3.4, 13, 0, 2) piece(0, 9, 4, 4, 0, 2)
-	else
-		piece(0, -9, 4, 4, 0, 2) piece(0, 3, 3.4, 13, 0, 2)
-	end
-	local icS = new("UIScale", { Scale = 0 })
-	icS.Parent = ic
-	ic.Parent = rowF
-
-	local tagL = label({ Text = NOTIF_TAGS[kind] or "INFO", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = WH, TextTransparency = 0.25, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(70, 12), Position = UDim2.new(1, 0, 0, 1) })
-	tagL.Parent = rowF
-
-	local textCol = new("Frame", { Size = UDim2.new(1, -54, 0, 0), Position = UDim2.fromOffset(54, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { list(3) })
-	label({ Text = title, Font = Enum.Font.GothamBlack, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -70, 0, 18) }).Parent = textCol
-	local bodyL = label({ Text = body, TextSize = 12, TextColor3 = T.sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })
-	bodyL.LayoutOrder = 2
-	bodyL.Parent = textCol
-	textCol.Parent = rowF
-	rowF.Parent = content
-
-	local track = new("Frame", { Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = T.row2, BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(2) })
+	local track = new("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = T.row2, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(2) })
 	onThemeChange(function(k, c) if k == "row2" then track.BackgroundColor3 = c end end)
-	local bar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WH, BorderSizePixel = 0 }, { corner(2) })
-	local barG = new("UIGradient", { Rotation = 0 })
-	barG.Parent = bar
+	local bar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(2) })
 	bar.Parent = track
-	track.Parent = content
+	track.Parent = card
 
-	-- rainbow aciksa renkler vurgu ile akar; degilse bildirim turunun rengi
-	local function paint(a, b)
-		local fixed = col and not isRainbowAccent
-		local c1 = fixed and col or a
-		local c2 = fixed and col:Lerp(WH, 0.3) or (b or a)
-		edgeG.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, c1), ColorSequenceKeypoint.new(0.55, T.line), ColorSequenceKeypoint.new(1, c2) })
-		sideG.Color = ColorSequence.new(c1, c2)
-		icG.Color = ColorSequence.new(c1, c2)
-		barG.Color = ColorSequence.new(c1, c2)
-		tagL.TextColor3 = c1:Lerp(WH, 0.2)
+	-- rainbow aciksa bildirim rengi (cerceve, ikon, sure cubugu) de gokkusagi renginde akar; kapaliysa turune gore sabit renk
+	local function paint(a)
+		local c = (isRainbowAccent or not col) and a or col
+		edge.Color = c; ic.BackgroundColor3 = c; bar.BackgroundColor3 = c
 	end
-	paint(accent, accent2)
+	paint(accent)
 	table.insert(hooks, paint)
 	local function unhook()
 		local ix = table.find(hooks, paint)
 		if ix then table.remove(hooks, ix) end
 	end
 
-	-- tiklayinca erken kapanir
-	local dead = false
-	local function close()
-		if dead then return end
-		dead = true
+	card.Parent = holder
+	holder.Parent = notifHolder
+	tween(card, 0.45, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
+	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+	task.delay(duration, function()
 		if not card.Parent then unhook() return end
 		tween(card, 0.35, { Position = UDim2.new(1.3, 0, 0, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
 		unhook()
 		holder:Destroy()
-	end
-	local hit = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 8 })
-	hit.MouseButton1Click:Connect(function() task.spawn(close) end)
-	hit.Parent = card
-
-	card.Parent = holder
-	holder.Parent = notifHolder
-	tween(card, 0.5, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
-	task.delay(0.15, function() if ic.Parent then tween(icS, 0.45, { Scale = 1 }, Enum.EasingStyle.Back) end end)
-	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
-	task.delay(duration, close)
+	end)
 end
-AuroraEnv.AuroraNotify = function(title, body, duration, kind) Aurora:Notify(title, body, duration, kind) end
 
 ------------------------------------------------------------------ KONTROL KAYIT DEFTERI (config kaydet/yukle icin)
 local CTL = { list = {}, map = {} }
@@ -2372,7 +378,6 @@ end
 function Aurora:CreateWindow(titleText, subtitle)
 	local Window = {}
 	local tabs, tabBtns, rows = {}, {}, {}
-	local tabOrder, tabCards = {}, {}
 	local W, H = 760, 500
 	local TOP, STATUS, SIDE = 54, 28, 184
 
@@ -2420,22 +425,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 		ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0,
 	}).Parent = holder
 
-	local aura = new("ImageLabel", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 120, 1, 120),
-		BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = accent, ImageTransparency = 0.72,
-		ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0,
-	})
-	local auraG = new("UIGradient", { Rotation = 0 })
-	onAccent(function(a, b) aura.ImageColor3 = Color3.new(1, 1, 1) auraG.Color = ColorSequence.new(a, b) end)
-	auraG.Parent = aura
-	aura.Parent = holder
-	table.insert(conns, RunService.Heartbeat:Connect(function()
-		if not holder.Visible then return end
-		local t = os.clock()
-		auraG.Rotation = (t * 30) % 360
-		aura.ImageTransparency = 0.7 + math.sin(t * 1.6) * 0.08
-	end))
-
 	local win = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 1 })
 	local bgLayer = new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, GroupTransparency = 1, ZIndex = 0 }, { corner(18) })
 	bgLayer.Parent = win
@@ -2445,102 +434,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 	bgBase.Parent = bgLayer
 	win.Parent = holder
 
-	local blob1 = new("Frame", { Size = UDim2.fromOffset(420, 420), Position = UDim2.fromOffset(-140, -170), BackgroundTransparency = 0.86, BorderSizePixel = 0 }, { corner(190) })
-	local blob2 = new("Frame", { Size = UDim2.fromOffset(380, 380), Position = UDim2.new(1, -180, 1, -150), BackgroundTransparency = 0.88, BorderSizePixel = 0 }, { corner(170) })
+	local blob1 = new("Frame", { Size = UDim2.fromOffset(380, 380), Position = UDim2.fromOffset(-140, -170), BackgroundTransparency = 0.9, BorderSizePixel = 0 }, { corner(190) })
+	local blob2 = new("Frame", { Size = UDim2.fromOffset(340, 340), Position = UDim2.new(1, -180, 1, -150), BackgroundTransparency = 0.92, BorderSizePixel = 0 }, { corner(170) })
 	onAccent(function(a, b) blob1.BackgroundColor3 = a blob2.BackgroundColor3 = b end)
 	blob1.Parent, blob2.Parent = bgLayer, bgLayer
-	-- isik toplari cok yavas yer degistirir (canli arka plan)
-	task.spawn(function()
-		local a = false
-		while blob1.Parent do
-			a = not a
-			tween(blob1, 8, { Position = a and UDim2.fromOffset(-90, -120) or UDim2.fromOffset(-140, -170) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-			tween(blob2, 8, { Position = a and UDim2.new(1, -230, 1, -190) or UDim2.new(1, -180, 1, -150) }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
-			task.wait(8)
-		end
-	end)
-	-- aurora seritleri: arka planda yavasca dalgalanan renkli isik bantlari
-	local ribbons = {}
-	for i = 1, 2 do
-		local rb = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, i == 1 and 0.32 or 0.72), Size = UDim2.new(1.8, 0, 0, i == 1 and 150 or 110), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-		local g = new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, i == 1 and 0.86 or 0.9), NumberSequenceKeypoint.new(1, 1) }) })
-		g.Parent = rb
-		local g2 = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 })
-		g2.Parent = rb
-		onAccent(function(a, b) rb.BackgroundColor3 = (i == 1) and a or b end)
-		rb.Parent = bgLayer
-		ribbons[i] = rb
-	end
-	table.insert(conns, RunService.Heartbeat:Connect(function()
-		if not holder.Visible then return end
-		local t = os.clock()
-		ribbons[1].Rotation = -14 + math.sin(t * 0.25) * 10
-		ribbons[2].Rotation = 12 + math.sin(t * 0.21 + 1.7) * 9
-		ribbons[1].Position = UDim2.new(0.5, math.sin(t * 0.17) * 60, 0.32, math.cos(t * 0.3) * 18)
-		ribbons[2].Position = UDim2.new(0.5, math.cos(t * 0.15) * 70, 0.72, math.sin(t * 0.27) * 16)
-	end))
-	-- goz kirpan yildizlar
-	local starRnd = Random.new()
-	for _ = 1, 22 do
-		local st = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), Position = UDim2.fromScale(starRnd:NextNumber(), starRnd:NextNumber()), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { corner(1) })
-		st.Parent = bgLayer
-		task.spawn(function()
-			task.wait(starRnd:NextNumber(0, 4))
-			while st.Parent do
-				local d = starRnd:NextNumber(0.8, 1.8)
-				tween(st, d, { BackgroundTransparency = starRnd:NextNumber(0.2, 0.6), Size = UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Sine)
-				task.wait(d)
-				tween(st, d, { BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Sine)
-				task.wait(d + starRnd:NextNumber(0.5, 3))
-			end
-		end)
-	end
-	-- fareyi takip eden yumusak isik (mobilde kendi kendine dolasir)
-	local spot = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 300), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = accent, ImageTransparency = 0.8, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450) })
-	onAccent(function(a) spot.ImageColor3 = a end)
-	spot.Parent = bgLayer
-	do
-		local sx, sy = W / 2, H / 2
-		table.insert(conns, RunService.RenderStepped:Connect(function(dt)
-			if not holder.Visible then return end
-			local tx, ty
-			local k = bgLayer.AbsoluteSize.X / W
-			if UIS.MouseEnabled and k > 0 then
-				local m = UIS:GetMouseLocation()
-				tx = (m.X - bgLayer.AbsolutePosition.X) / k
-				ty = (m.Y - bgLayer.AbsolutePosition.Y) / k
-			else
-				local t = os.clock()
-				tx = W / 2 + math.cos(t * 0.4) * W * 0.32
-				ty = H / 2 + math.sin(t * 0.55) * H * 0.3
-			end
-			local a = math.min(1, (dt or 0.016) * 7)
-			sx = sx + (tx - sx) * a
-			sy = sy + (ty - sy) * a
-			spot.Position = UDim2.fromOffset(sx, sy)
-		end))
-	end
-	-- yavas yukari suzulen toz parcaciklari
-	local dustRnd = Random.new()
-	for _ = 1, 12 do
-		local sz = dustRnd:NextInteger(2, 3)
-		local dp = new("Frame", { Size = UDim2.fromOffset(sz, sz), Position = UDim2.new(dustRnd:NextNumber(), 0, dustRnd:NextNumber(), 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0 }, { corner(2) })
-		dp.Parent = bgLayer
-		task.spawn(function()
-			while dp.Parent do
-				local dur = dustRnd:NextNumber(9, 16)
-				local x = dustRnd:NextNumber()
-				dp.Position = UDim2.new(x, 0, 1.02, 0)
-				dp.BackgroundTransparency = 1
-				tween(dp, 1.2, { BackgroundTransparency = 0.78 })
-				tween(dp, dur, { Position = UDim2.new(x + dustRnd:NextNumber(-0.06, 0.06), 0, -0.02, 0) }, Enum.EasingStyle.Linear)
-				task.wait(dur)
-			end
-		end)
-	end
 
-	local sideBar = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundColor3 = T.side, BackgroundTransparency = 0.12, BorderSizePixel = 0 })
-	new("UIGradient", { Rotation = 0, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 195, 220)) }).Parent = sideBar
+	local sideBar = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundColor3 = T.side, BackgroundTransparency = 0.25, BorderSizePixel = 0 })
 	sideBar.Parent = bgLayer
 	onThemeChange(function(k, c)
 		if k == "side" then sideBar.BackgroundColor3 = c end
@@ -2563,11 +462,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 	bGrad.Parent = bStroke
 	bStroke.Parent = border
 	border.Parent = holder
-	local glowRing = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 9 }, { corner(18) })
-	local glowSt = stroke(Color3.new(1, 1, 1), 7, 0.9)
-	accentGrad(glowSt, 45)
-	glowSt.Parent = glowRing
-	glowRing.Parent = holder
 	table.insert(conns, RunService.Heartbeat:Connect(function()
 		bGrad.Rotation = (os.clock() * 45) % 360
 		if isRainbowAccent then
@@ -2582,36 +476,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local topDivider = new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.new(0, 0, 1, -1), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0 })
 	topDivider.Parent = top
 	onThemeChange(function(k, c) if k == "line" then topDivider.BackgroundColor3 = c end end)
-	local topAccent = new("Frame", { Size = UDim2.new(1, 0, 0, 2), Position = UDim2.new(0, 0, 1, -2), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-	local topAccentG = accentGrad(topAccent, 0)
-	topAccentG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) })
-	topAccent.Parent = top
-	-- vurgu cizgisi yavasca soldan saga akar
-	table.insert(conns, RunService.Heartbeat:Connect(function()
-		topAccentG.Offset = Vector2.new(math.sin(os.clock() * 0.8) * 0.35, 0)
-	end))
 
 	local logo = new("Frame", { Size = UDim2.fromOffset(32, 32), Position = UDim2.fromOffset(18, 11), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(10) })
 	accentGrad(logo, 45)
-	logoMark(logo, 32)
+	label({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 17, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = logo
 	logo.Parent = top
-	local titleL = label({ Text = titleText or "Aurora X", Font = Enum.Font.GothamBlack, TextSize = 16, Size = UDim2.fromOffset(180, 20), Position = UDim2.fromOffset(60, 9), TextColor3 = Color3.new(1, 1, 1) })
-	local titleG = new("UIGradient", {})
-	onAccent(function(a, b)
-		titleG.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(0.4, Color3.new(1, 1, 1)),
-			ColorSequenceKeypoint.new(0.5, a:Lerp(Color3.new(1, 1, 1), 0.25)), ColorSequenceKeypoint.new(0.6, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-		})
-	end)
-	titleG.Parent = titleL
-	titleL.Parent = top
-	table.insert(conns, RunService.Heartbeat:Connect(function()
-		-- parilti 3 sn'de bir basliktan gecer
-		local p = (os.clock() % 3) / 3
-		titleG.Offset = Vector2.new(-1 + p * 2.6, 0)
-	end))
-	local titleW = 80
-	pcall(function() titleW = game:GetService("TextService"):GetTextSize(titleText or "Aurora X", 16, Enum.Font.GothamBlack, Vector2.new(400, 20)).X end)
+	label({ Text = titleText or "Aurora X", Font = Enum.Font.GothamBold, TextSize = 16, Size = UDim2.fromOffset(180, 20), Position = UDim2.fromOffset(60, 9), TextColor3 = T.text }).Parent = top
 	local subtitleLabel = label({ Text = subtitle or "v2.0", TextSize = 11, TextColor3 = T.dim, Size = UDim2.fromOffset(180, 14), Position = UDim2.fromOffset(60, 29) })
 	subtitleLabel.Parent = top
 	onThemeChange(function(k, c) if k == "dim" then subtitleLabel.TextColor3 = c end end)
@@ -2653,15 +523,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local side = new("Frame", { Size = UDim2.new(0, SIDE, 1, -TOP - STATUS), Position = UDim2.fromOffset(0, TOP), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 })
 	side.Parent = win
 	local sideDivider = new("Frame", { Size = UDim2.new(0, 1, 1, -TOP - STATUS), Position = UDim2.fromOffset(SIDE, TOP), BackgroundColor3 = T.line, BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 2 })
-	do
-		local sdG = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-		local g = accentGrad(sdG, 90)
-		g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) })
-		sdG.Parent = sideDivider
-		table.insert(conns, RunService.Heartbeat:Connect(function()
-			if holder.Visible then g.Offset = Vector2.new(0, math.sin(os.clock() * 0.7) * 0.4) end
-		end))
-	end
 	sideDivider.Parent = win
 	onThemeChange(function(k, c) if k == "line" then sideDivider.BackgroundColor3 = c end end)
 
@@ -2669,77 +530,24 @@ function Aurora:CreateWindow(titleText, subtitle)
 	local tabList = new("ScrollingFrame", { Size = UDim2.new(1, 0, 1, -82), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y, ClipsDescendants = true, ElasticBehavior = Enum.ElasticBehavior.Never }, { pad(12, 10, 12, 8), list(4) })
 	tabList.Parent = side
-	-- secili sekmenin arkasinda kayan, parlayan gosterge (sekmeden sekmeye yaylanarak gider)
-	local tabInd = new("Frame", { Size = UDim2.fromOffset(SIDE - 24, 40), Position = UDim2.fromOffset(12, 12), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, BorderSizePixel = 0, ZIndex = 0, Visible = false }, { corner(11) })
-	local tabIndG = accentGrad(tabInd, 0)
-	tabIndG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 0.75) })
-	local tabIndSt = stroke(Color3.new(1, 1, 1), 1.2, 0.35)
-	accentGrad(tabIndSt, 0)
-	tabIndSt.Parent = tabInd
-	local tabIndBar = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, -1, 0.5, 0), Size = UDim2.fromOffset(4, 22), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(2) })
-	accentGrad(tabIndBar, 90)
-	tabIndBar.Parent = tabInd
-	local tabIndGlow = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 40, 1, 40), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = accent, ImageTransparency = 0.78, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0 })
-	onAccent(function(a) tabIndGlow.ImageColor3 = a end)
-	tabIndGlow.Parent = tabInd
-	tabInd.Parent = side
-	table.insert(conns, RunService.Heartbeat:Connect(function()
-		if tabInd.Visible then tabIndG.Offset = Vector2.new(math.sin(os.clock() * 1.3) * 0.25, 0) end
-	end))
-	local indTarget = nil
-	local function moveIndicator(instant)
-		if not indTarget or not indTarget.Parent then return end
-		local k = side.AbsoluteSize.X / SIDE
-		if k <= 0 then return end
-		local y = (indTarget.AbsolutePosition.Y - side.AbsolutePosition.Y) / k
-		local pos = UDim2.fromOffset(12, math.floor(y + 0.5))
-		tabInd.Visible = true
-		if instant then tabInd.Position = pos else tween(tabInd, 0.45, { Position = pos }, Enum.EasingStyle.Back) end
-	end
-	tabList:GetPropertyChangedSignal("CanvasPosition"):Connect(function() moveIndicator(true) end)
 
 	local prof = new("Frame", { Size = UDim2.new(1, -20, 0, 56), Position = UDim2.new(0, 10, 1, -66), BackgroundColor3 = T.card, BorderSizePixel = 0 }, { corner(14), stroke(T.line, 1, 0.3) })
 	onThemeChange(function(k, c) if k == "card" then prof.BackgroundColor3 = c end end)
-	-- avatar + halka ayni merkezli: sarmal 44px, halka 40px, avatar 34px (aralarinda esit ince bosluk)
-	local avWrap = new("Frame", { Size = UDim2.fromOffset(44, 44), Position = UDim2.fromOffset(8, 6), BackgroundTransparency = 1 })
-	avWrap.Parent = prof
-	local avRingF = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(40, 40), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-	avRingF.Parent = avWrap
-	local av = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(34, 34), BackgroundColor3 = T.row2, BorderSizePixel = 0, Image = "" }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-	av.Parent = avWrap
+	local av = new("ImageLabel", { Size = UDim2.fromOffset(38, 38), Position = UDim2.fromOffset(9, 9), BackgroundColor3 = T.row2, BorderSizePixel = 0, Image = "" }, { corner(19) })
+	av.Parent = prof
 	onThemeChange(function(k, c) if k == "row2" then av.BackgroundColor3 = c end end)
-	local avRing = stroke(Color3.new(1, 1, 1), 2.2)
-	local avRingG = accentGrad(avRing, 0)
-	avRingG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.6, 0.15), NumberSequenceKeypoint.new(1, 0.7) })
-	do
-		local pst = prof:FindFirstChildOfClass("UIStroke")
-		local pstG
-		if pst then
-			pst.Color = Color3.new(1, 1, 1)
-			pst.Transparency = 0.35
-			pstG = accentGrad(pst, 0)
-		end
-		new("UIGradient", { Rotation = 0, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 160, 200)) }).Parent = prof
-		table.insert(conns, RunService.Heartbeat:Connect(function()
-			if not holder.Visible then return end
-			local r = (os.clock() * 70) % 360
-			avRingG.Rotation = r
-			if pstG then pstG.Rotation = -r end
-		end))
-	end
-	avRing.Parent = avRingF
-	-- cevrimici noktasi (avatarin sag alt kenarinda, halkanin uzerinde)
-	do
-		local od = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 15, 0.5, 15), Size = UDim2.fromOffset(9, 9), BackgroundColor3 = T.ok, BorderSizePixel = 0, ZIndex = 5 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		new("UIStroke", { Color = Color3.fromRGB(8, 7, 14), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }).Parent = od
-		od.Parent = avWrap
-	end
+	local avRing = stroke(accent, 2)
+	onAccent(function(a) avRing.Color = a end)
+	avRing.Parent = av
 	task.spawn(function()
 		local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size420x420) end)
 		if ok then av.Image = img end
 	end)
-	label({ Text = lp.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.text, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -66, 0, 16), Position = UDim2.fromOffset(60, 10) }).Parent = prof
-	goldChip(prof, 62, 16, "PREMIUM", 9, UDim2.fromOffset(60, 29))
+	label({ Text = lp.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.text, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -60, 0, 16), Position = UDim2.fromOffset(54, 10) }).Parent = prof
+	local badge = new("Frame", { Size = UDim2.fromOffset(62, 16), Position = UDim2.fromOffset(54, 29), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(8) })
+	accentGrad(badge, 0)
+	label({ Text = "FREE", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = badge
+	badge.Parent = prof
 	prof.Parent = side
 
 	------------------------------------------------ SAYFALAR
@@ -2812,32 +620,10 @@ function Aurora:CreateWindow(titleText, subtitle)
 	lScale.Parent = launcher
 	local lLogo = new("Frame", { Size = UDim2.fromOffset(34, 34), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 21 }, { corner(11) })
 	accentGrad(lLogo, 45)
-	logoMark(lLogo, 34)
+	label({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 18, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 22 }).Parent = lLogo
 	lLogo.Parent = launcher
 	launcher.Parent = gui
-	launcher.MouseEnter:Connect(function()
-		tween(lScale, 0.15, { Scale = lBase * 1.1 })
-		sfx("hover", 0.15, 1.1, 0.1)
-	end)
-	do
-		-- kapaliyken dikkat cekmeyen nabiz halkasi
-		local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 19 }, { corner(18) })
-		local rs = stroke(accent, 2, 1)
-		onAccent(function(a) rs.Color = a end)
-		rs.Parent = ring
-		ring.Parent = launcher
-		task.spawn(function()
-			while ring.Parent do
-				if launcher.Visible then
-					ring.Size = UDim2.fromScale(1, 1)
-					rs.Transparency = 0.35
-					tween(ring, 1.4, { Size = UDim2.new(1, 22, 1, 22) }, Enum.EasingStyle.Quad)
-					tween(rs, 1.4, { Transparency = 1 }, Enum.EasingStyle.Quad)
-				end
-				task.wait(2.4)
-			end
-		end)
-	end
+	launcher.MouseEnter:Connect(function() tween(lScale, 0.15, { Scale = lBase * 1.1 }) end)
 	launcher.MouseLeave:Connect(function() tween(lScale, 0.15, { Scale = lBase }) end)
 
 	-- kutuyu basili tutup surukle (mouse ve dokunmatik)
@@ -2865,8 +651,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end))
 	end
 
-	local isOpen, snapped, introPlayed = false, false, false
-	local introAnim = nil -- asagida (sekmeler kurulduktan sonra) tanimlanir
+	local isOpen, snapped = false, false
 	local function setOpen(v)
 		isOpen = v
 		if v then
@@ -2876,17 +661,10 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local vp = workspace.CurrentCamera.ViewportSize
 				holder.Position = UDim2.fromOffset(math.floor(vp.X / 2), math.floor(vp.Y / 2))
 			end
-			if not holder.Visible then uiscale.Scale = targetScale() * 0.9 end
 			holder.Visible = true
-			sfx("open", 0.4)
-			tween(uiscale, 0.55, { Scale = targetScale() }, Enum.EasingStyle.Quint)
-			tween(bgLayer, 0.4, { GroupTransparency = 0 })
-			if not introPlayed and introAnim then
-				introPlayed = true
-				task.spawn(introAnim)
-			end
+			tween(uiscale, 0.5, { Scale = targetScale() }, Enum.EasingStyle.Back)
+			tween(bgLayer, 0.35, { GroupTransparency = 0 })
 		else
-			sfx("ui_close", 0.35)
 			tween(uiscale, 0.25, { Scale = targetScale() * 0.88 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 			tween(bgLayer, 0.25, { GroupTransparency = 1 })
 			task.delay(0.26, function() if not isOpen then holder.Visible = false end end)
@@ -2942,39 +720,22 @@ function Aurora:CreateWindow(titleText, subtitle)
 	------------------------------------------------ SEKMELER
 	local current, firstName
 	local function selectTab(name)
-		if current ~= nil and current ~= name then sfx("ui_tab", 0.35) end
 		current = name
-		local cards = tabCards[name]
-		if cards then
-			for i, sc in ipairs(cards) do
-				if i > 10 then sc.Scale = 1 else
-					sc.Scale = 0.94
-					task.delay((i - 1) * 0.045, function() tween(sc, 0.5, { Scale = 1 }, Enum.EasingStyle.Back) end)
-				end
-			end
-		end
 		for n, p in pairs(tabs) do
 			if n ~= name then p.Visible = false end
 		end
 		local p = tabs[name]
-		p.Position = UDim2.fromOffset(26, 0)
+		p.Position = UDim2.fromOffset(0, 14)
 		p.Visible = true
-		tween(p, 0.45, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Quint)
+		tween(p, 0.35, { Position = UDim2.fromOffset(0, 0) })
 		for n, b in pairs(tabBtns) do
 			local on = n == name
 			b.bg.BackgroundColor3 = accent
-			tween(b.bg, 0.25, { BackgroundTransparency = 1 })
+			tween(b.bg, 0.25, { BackgroundTransparency = on and 0.82 or 1 })
 			tween(b.text, 0.25, { TextColor3 = on and T.text or T.sub })
 			tween(b.glyph, 0.25, { TextColor3 = on and accent or T.dim })
-			if b.tile then
-				tween(b.tile, 0.25, { BackgroundColor3 = on and accent or T.row2, BackgroundTransparency = on and 0.78 or 0.2 })
-				tween(b.tileSt, 0.25, { Color = on and accent or T.line, Transparency = on and 0.15 or 0.6 })
-			end
-			tween(b.bar, 0.3, { Size = UDim2.fromOffset(3, 0), Position = UDim2.fromOffset(-12, 20) })
-			tween(b.text, 0.25, { TextColor3 = on and Color3.new(1, 1, 1) or T.sub })
-			if on then indTarget = b.btn end
+			tween(b.bar, 0.3, { Size = UDim2.fromOffset(3, on and 20 or 0), Position = UDim2.fromOffset(-12, on and 10 or 20) })
 		end
-		task.defer(moveIndicator, false)
 	end
 
 	onThemeChange(function()
@@ -2982,7 +743,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 			for n, b in pairs(tabBtns) do
 				local on = n == current
 				b.bg.BackgroundColor3 = accent
-				b.bg.BackgroundTransparency = 1
+				b.bg.BackgroundTransparency = on and 0.82 or 1
 				b.text.TextColor3 = on and T.text or T.sub
 				b.glyph.TextColor3 = on and accent or T.dim
 			end
@@ -3079,23 +840,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end
 	end
 
-	-- sidebar kategori basligi: elmas nokta + etiket + solan cizgi
-	function Window:AddCategory(title)
-		local h = new("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = #tabList:GetChildren() })
-		local txt = string.upper(title)
-		local w = 40
-		pcall(function() w = game:GetService("TextService"):GetTextSize(txt, 9, Enum.Font.GothamBold, Vector2.new(300, 14)).X end)
-		local dm = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 6, 0.5, 3), Size = UDim2.fromOffset(4, 4), Rotation = 45, BackgroundColor3 = accent, BorderSizePixel = 0 })
-		onAccent(function(a) dm.BackgroundColor3 = a end)
-		dm.Parent = h
-		label({ Text = txt, Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = T.dim, Size = UDim2.fromOffset(w + 6, 14), Position = UDim2.new(0, 16, 0.5, -4) }).Parent = h
-		local ln = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16 + w + 12, 0.5, 3), Size = UDim2.new(1, -(16 + w + 16), 0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-		local lg = accentGrad(ln, 0)
-		lg.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-		ln.Parent = h
-		h.Parent = tabList
-	end
-
 	function Window:AddTab(name, glyph)
 		local btn = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, AutoButtonColor = false, LayoutOrder = #tabList:GetChildren() })
 		local bg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = accent, BackgroundTransparency = 1, BorderSizePixel = 0 }, { corner(11) })
@@ -3104,12 +848,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 		local bar = new("Frame", { Size = UDim2.fromOffset(3, 0), Position = UDim2.fromOffset(-12, 20), BackgroundColor3 = accent, BorderSizePixel = 0 }, { corner(2) })
 		onAccent(function(a) bar.BackgroundColor3 = a end)
 		bar.Parent = btn
-		-- simge karosu: secilince vurgu rengiyle dolar
-		local tile = new("Frame", { Size = UDim2.fromOffset(30, 30), Position = UDim2.fromOffset(6, 5), BackgroundColor3 = T.row2, BackgroundTransparency = 0.2, BorderSizePixel = 0 }, { corner(9) })
-		local tileSt = stroke(T.line, 1, 0.6)
-		tileSt.Parent = tile
-		tile.Parent = btn
-		onAccent(function(a) if current == name then tile.BackgroundColor3 = a tileSt.Color = a end end)
 		local g = label({ Text = "", Font = Enum.Font.GothamBold, TextSize = 15, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(34, 40), Position = UDim2.fromOffset(4, 0) })
 		g.Parent = btn
 		local ikind = tabIconKind(name)
@@ -3125,25 +863,11 @@ function Aurora:CreateWindow(titleText, subtitle)
 		tx.Parent = btn
 		regT(tx, name)
 		onAccent(function(a) if current == name then g.TextColor3 = a end end)
-		btn.MouseEnter:Connect(function()
-			tween(tx, 0.2, { Position = UDim2.fromOffset(44, 0) })
-			if current ~= name then
-				tween(bg, 0.15, { BackgroundTransparency = 0.93 })
-				sfx("hover", 0.1, 1.25, 0.06)
-			end
-		end)
-		btn.MouseLeave:Connect(function()
-			tween(tx, 0.2, { Position = UDim2.fromOffset(40, 0) })
-			if current ~= name then tween(bg, 0.15, { BackgroundTransparency = 1 }) end
-		end)
-		btn.MouseButton1Click:Connect(function()
-			pressFx(btn)
-			selectTab(name)
-		end)
-		table.insert(tabOrder, name)
-		tabCards[name] = {}
+		btn.MouseEnter:Connect(function() if current ~= name then tween(bg, 0.15, { BackgroundTransparency = 0.93 }) end end)
+		btn.MouseLeave:Connect(function() if current ~= name then tween(bg, 0.15, { BackgroundTransparency = 1 }) end end)
+		btn.MouseButton1Click:Connect(function() selectTab(name) end)
 		btn.Parent = tabList
-		tabBtns[name] = { bg = bg, text = tx, glyph = g, bar = bar, btn = btn, tile = tile, tileSt = tileSt }
+		tabBtns[name] = { bg = bg, text = tx, glyph = g, bar = bar }
 
 		local page = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false, ClipsDescendants = true })
 		local scroll = new("ScrollingFrame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 3, ScrollBarImageColor3 = T.scroll, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y }, { pad(18, 16, 18, 16), list(14) })
@@ -3160,25 +884,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 		function Tab:AddSection(title, collapsed)
 			local sid = name .. "/" .. title
-			local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.card, BackgroundTransparency = 0.04, BorderSizePixel = 0, LayoutOrder = #scroll:GetChildren() }, { corner(16), stroke(T.line, 1, 0.2), list(0) })
+			local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundColor3 = T.card, BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = #scroll:GetChildren() }, { corner(14), stroke(T.line, 1, 0.35), list(0) })
 			onThemeChange(function(k, c) if k == "card" then card.BackgroundColor3 = c end end)
-			new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 145, 175)) }).Parent = card
-			do
-				local cst = card:FindFirstChildOfClass("UIStroke")
-				if cst then
-					local cg = accentGrad(cst, 30)
-					cg.Enabled = false
-					card.MouseEnter:Connect(function()
-						cg.Enabled = true
-						cst.Color = Color3.new(1, 1, 1)
-						tween(cst, 0.25, { Transparency = 0.25, Thickness = 1.4 })
-					end)
-					card.MouseLeave:Connect(function()
-						tween(cst, 0.3, { Transparency = 0.2, Thickness = 1 })
-						task.delay(0.3, function() cg.Enabled = false cst.Color = T.line end)
-					end)
-				end
-			end
 			local head = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 38), BackgroundTransparency = 1, AutoButtonColor = false, LayoutOrder = 0 })
 			local dotS = new("Frame", { Size = UDim2.fromOffset(6, 6), Position = UDim2.fromOffset(16, 16), BackgroundColor3 = accent, BorderSizePixel = 0 }, { corner(3) })
 			onAccent(function(a) dotS.BackgroundColor3 = a end)
@@ -3188,23 +895,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 			regT(__trSec, title, upperL)
 			local arrow = label({ Text = "v", TextSize = 13, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(30, 38), Position = UDim2.new(1, -38, 0, 0) })
 			arrow.Parent = head
-			local hLine = new("Frame", { Size = UDim2.new(1, -40, 0, 1), Position = UDim2.fromOffset(20, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-			local hLineG = accentGrad(hLine, 0)
-			hLineG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.15), NumberSequenceKeypoint.new(1, 1) })
-			hLine.Parent = head
-			local hGlow = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0, BorderSizePixel = 0, ZIndex = 0 }, { corner(16) })
-			local hGlowG = accentGrad(hGlow, 90)
-			hGlowG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(1, 1) })
-			hGlow.Parent = head
 			head.Parent = card
 			local content = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 }, { pad(10, 0, 10, 10), list(6) })
 			-- icerik, yuksekligi canli olculen bir kirpici (wrap) icinde durur: satirlar sonradan uzasa/gec yerlesse bile kirpilmaz
 			local wrap = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = 1 })
 			content.Parent = wrap
 			wrap.Parent = card
-			local cardScale = new("UIScale", { Scale = 1 })
-			cardScale.Parent = card
-			table.insert(tabCards[name], cardScale)
 			card.Parent = scroll
 			-- kategori acma/kapama: her karede kirpici yuksekligi = ease * icerigin GERCEK yuksekligi (sabit bir olcuye bagli degil)
 			local isOpen = not collapsed
@@ -3231,7 +927,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 				anim = anim + 1
 				local my = anim
 				local opening = isOpen
-				sfx("click", 0.22, opening and 1.15 or 0.85)
 				tween(arrow, 0.22, { Rotation = opening and 0 or -90 }, Enum.EasingStyle.Quad)
 				task.spawn(function()
 					-- AbsoluteSize ekran pikselidir; menu UIScale ile kucultuldugu icin yerel birime cevrilir (yoksa son satir kirpilir)
@@ -3265,46 +960,15 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 			local function row(h, name, class)
 				order = order + 1
-				local r = new(class or "Frame", { Size = UDim2.new(1, 0, 0, h or 40), BackgroundColor3 = T.row, BorderSizePixel = 0, LayoutOrder = order }, { corner(11) })
-				if (h or 40) > 0 then
-					local rs0 = stroke(T.line, 1, 0.55)
-					rs0.Parent = r
-					onThemeChange(function(k, c) if k == "line" and rs0:GetAttribute("hot") ~= true then rs0.Color = c end end)
-					new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(175, 170, 195)) }).Parent = r
-				end
+				local r = new(class or "Frame", { Size = UDim2.new(1, 0, 0, h or 40), BackgroundColor3 = T.row, BorderSizePixel = 0, LayoutOrder = order }, { corner(10) })
 				onThemeChange(function(k, c) if k == "row" then r.BackgroundColor3 = c end end)
 				r.Parent = content
 				table.insert(rows, { frame = r, name = string.lower(name or "") })
 				return r
 			end
 			local function hover(r)
-				local strip = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0, 20), Size = UDim2.fromOffset(3, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }, { corner(2) })
-				accentGrad(strip, 90)
-				strip.Parent = r
-				local rst = r:FindFirstChildOfClass("UIStroke") or stroke(T.line, 1, 0.55)
-				rst.Parent = r
-				local rstG = accentGrad(rst, 0)
-				rstG.Enabled = false
-				r.MouseEnter:Connect(function()
-					tween(r, 0.18, { BackgroundColor3 = T.row2 })
-					tween(strip, 0.25, { Size = UDim2.fromOffset(3, 20) }, Enum.EasingStyle.Back)
-					rst:SetAttribute("hot", true)
-					rstG.Enabled = true
-					rst.Color = Color3.new(1, 1, 1)
-					tween(rst, 0.2, { Transparency = 0.3 })
-				end)
-				r.MouseLeave:Connect(function()
-					tween(r, 0.2, { BackgroundColor3 = T.row })
-					tween(strip, 0.2, { Size = UDim2.fromOffset(3, 0) })
-					tween(rst, 0.25, { Transparency = 0.55 })
-					task.delay(0.25, function()
-						if rst:GetAttribute("hot") then
-							rst:SetAttribute("hot", false)
-							rstG.Enabled = false
-							rst.Color = T.line
-						end
-					end)
-				end)
+				r.MouseEnter:Connect(function() tween(r, 0.15, { BackgroundColor3 = T.row2 }) end)
+				r.MouseLeave:Connect(function() tween(r, 0.15, { BackgroundColor3 = T.row }) end)
 			end
 
 			function Section:AddLabel(t)
@@ -3358,8 +1022,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 					local my = token
 					if ok then
 						pillL.Text = "COPIED"
-						sfx("ui_on", 0.4)
-						pressFx(pill)
 						Aurora:Notify("Discord", "Invite link copied.", 3, "success")
 					else
 						pillL.Text = "LINK"
@@ -3369,122 +1031,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 						if my == token then pillL.Text = "COPY" end
 					end)
 				end)
-			end
-
-			-- ===== HOME: kanal karti (Discord) =====
-			function Section:AddChannelCard(title, link, copyText, tagline)
-				local r = row(100, title .. " " .. link)
-				r.ClipsDescendants = true
-				hover(r)
-				local BL1, BL2 = Color3.fromRGB(88, 101, 242), Color3.fromRGB(150, 128, 255)
-				local tint = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = BL1, BorderSizePixel = 0 }, { corner(11) })
-				new("UIGradient", { Rotation = 0, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.68), NumberSequenceKeypoint.new(0.55, 0.92), NumberSequenceKeypoint.new(1, 0.97) }) }).Parent = tint
-				tint.Parent = r
-				-- sol: buyuk ikon karosu (Discord balonu sekillerden cizilir)
-				local ic = new("Frame", { Size = UDim2.fromOffset(58, 58), Position = UDim2.fromOffset(16, 21), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 2 }, { corner(17), stroke(Color3.new(1, 1, 1), 1.2, 0.55) })
-				new("UIGradient", { Rotation = 45, Color = ColorSequence.new(BL1, BL2) }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(32, 22), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }, { corner(10) }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(10, 10), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -9, 0.45, 13), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -6, 0.45, 0), BackgroundColor3 = BL1, BorderSizePixel = 0, ZIndex = 4 }, { corner(3) }).Parent = ic
-				new("Frame", { Size = UDim2.fromOffset(6, 6), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 6, 0.45, 0), BackgroundColor3 = BL1, BorderSizePixel = 0, ZIndex = 4 }, { corner(3) }).Parent = ic
-				ic.Parent = r
-				local icS = new("UIScale", { Scale = 1 })
-				icS.Parent = ic
-				-- orta: baslik + aciklama + davet linki cipi
-				label({ Text = title, Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = T.text, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -230, 0, 20), Position = UDim2.fromOffset(88, 16), ZIndex = 2 }).Parent = r
-				label({ Text = tagline or "Official community server", TextSize = 11, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -230, 0, 14), Position = UDim2.fromOffset(88, 37), ZIndex = 2 }).Parent = r
-				local chipF = new("Frame", { Size = UDim2.fromOffset(184, 24), Position = UDim2.fromOffset(88, 62), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 2 }, { corner(12), stroke(BL1, 1, 0.55) })
-				local dotF = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(13, 12), Size = UDim2.fromOffset(6, 6), BackgroundColor3 = T.ok, BorderSizePixel = 0, ZIndex = 3 }, { corner(3) })
-				dotF.Parent = chipF
-				local pulse = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(13, 12), Size = UDim2.fromOffset(6, 6), BackgroundTransparency = 1, ZIndex = 3 }, { corner(10) })
-				local pulseSt = stroke(T.ok, 1.4, 0.2)
-				pulseSt.Parent = pulse
-				pulse.Parent = chipF
-				task.spawn(function()
-					while pulse.Parent do
-						pulse.Size = UDim2.fromOffset(6, 6)
-						pulseSt.Transparency = 0.2
-						tween(pulse, 1.2, { Size = UDim2.fromOffset(16, 16) }, Enum.EasingStyle.Quad)
-						tween(pulseSt, 1.2, { Transparency = 1 }, Enum.EasingStyle.Quad)
-						task.wait(1.6)
-					end
-				end)
-				label({ Text = link, Font = Enum.Font.Code, TextSize = 11, TextColor3 = T.text, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -30, 1, 0), Position = UDim2.fromOffset(26, 0), ZIndex = 3 }).Parent = chipF
-				chipF.Parent = r
-				-- sag: kopyala dugmesi
-				local btnF = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(104, 38), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }, { corner(19), stroke(Color3.new(1, 1, 1), 1.2, 0.5) })
-				new("UIGradient", { Rotation = 20, Color = ColorSequence.new(BL1, BL2) }).Parent = btnF
-				local btnL = label({ Text = "COPY INVITE", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 4 })
-				btnL.Parent = btnF
-				local btnS = new("UIScale", { Scale = 1 })
-				btnS.Parent = btnF
-				btnF.Parent = r
-				local hit = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 6 })
-				hit.Parent = r
-				local overBtn = false
-				hit.MouseMoved:Connect(function(x, y)
-					local p, s = btnF.AbsolutePosition, btnF.AbsoluteSize
-					local inside = x >= p.X and x <= p.X + s.X and y >= p.Y and y <= p.Y + s.Y
-					if inside ~= overBtn then
-						overBtn = inside
-						tween(btnS, 0.15, { Scale = inside and 1.06 or 1 })
-						tween(icS, 0.2, { Scale = inside and 1.08 or 1 }, Enum.EasingStyle.Back)
-					end
-				end)
-				hit.MouseLeave:Connect(function()
-					overBtn = false
-					tween(btnS, 0.15, { Scale = 1 })
-					tween(icS, 0.2, { Scale = 1 })
-				end)
-				local token = 0
-				hit.MouseButton1Click:Connect(function()
-					ripple(r)
-					pressFx(btnF)
-					local ok = pcall(function() (setclipboard or toclipboard)(copyText) end)
-					token = token + 1
-					local my = token
-					if ok then
-						btnL.Text = "COPIED"
-						sfx("ui_on", 0.4)
-						Aurora:Notify("Discord", "Invite link copied.", 3, "success")
-					else
-						btnL.Text = "SEE LINK"
-						Aurora:Notify("Discord", copyText, 8)
-					end
-					task.delay(1.6, function() if my == token then btnL.Text = "COPY INVITE" end end)
-				end)
-			end
-
-			-- ===== HOME: ekip karti =====
-			function Section:AddCreditCard(name, role, num)
-				local r = row(68, name .. " " .. (role or ""))
-				r.ClipsDescendants = true
-				hover(r)
-				local side = new("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(11) })
-				local sideG = accentGrad(side, 0)
-				sideG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.82), NumberSequenceKeypoint.new(0.5, 0.96), NumberSequenceKeypoint.new(1, 1) })
-				side.Parent = r
-				local wrap = new("Frame", { Size = UDim2.fromOffset(48, 48), Position = UDim2.fromOffset(14, 10), BackgroundTransparency = 1, ZIndex = 2 })
-				local ringF = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(44, 44), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 2 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-				local ringSt = stroke(Color3.new(1, 1, 1), 2, 0)
-				local ringG = accentGrad(ringSt, 0)
-				ringG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.6, 0.2), NumberSequenceKeypoint.new(1, 0.75) })
-				ringSt.Parent = ringF
-				ringF.Parent = wrap
-				local av = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(36, 36), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-				accentGrad(av, 45)
-				label({ Text = string.upper(string.sub(name, 1, 1)), Font = Enum.Font.GothamBlack, TextSize = 17, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 4 }).Parent = av
-				av.Parent = wrap
-				wrap.Parent = r
-				table.insert(conns, RunService.Heartbeat:Connect(function()
-					if holder.Visible and ringG.Parent then ringG.Rotation = (os.clock() * 80) % 360 end
-				end))
-				label({ Text = name, Font = Enum.Font.GothamBlack, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -190, 0, 20), Position = UDim2.fromOffset(72, 14), ZIndex = 2 }).Parent = r
-				label({ Text = role or "Contributor", TextSize = 11, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -190, 0, 14), Position = UDim2.fromOffset(72, 36), ZIndex = 2 }).Parent = r
-				local tag = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(70, 26), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 2 }, { corner(13), stroke(Color3.new(1, 1, 1), 1, 0.6) })
-				accentGrad(tag, 0)
-				label({ Text = "TEAM", Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3 }).Parent = tag
-				tag.Parent = r
 			end
 
 			-- Emegi gecen kisi satiri (avatar rozeti + isim + etiket)
@@ -3514,19 +1060,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local b = new("TextButton", { Text = T_(t), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = T.text, AutoButtonColor = false })
 				b.Parent = r
 				regT(b, t)
-				local arrowB = label({ Text = ">", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(30, 40), Position = UDim2.new(1, -34, 0, 0) })
-				arrowB.Parent = r
-				r.MouseEnter:Connect(function() tween(arrowB, 0.2, { Position = UDim2.new(1, -28, 0, 0), TextColor3 = accent }) end)
-				r.MouseLeave:Connect(function() tween(arrowB, 0.2, { Position = UDim2.new(1, -34, 0, 0), TextColor3 = T.dim }) end)
+				label({ Text = ">", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromOffset(30, 40), Position = UDim2.new(1, -34, 0, 0) }).Parent = r
 				b.MouseButton1Click:Connect(function()
-					ripple(r)
-					pressFx(r)
-					sfx("click", 0.4)
-					local sw = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -40, 0.5, 0), Size = UDim2.fromOffset(46, 120), Rotation = 20, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 4 })
-					new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.8), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sw
-					sw.Parent = r
-					tween(sw, 0.55, { Position = UDim2.new(1, 40, 0.5, 0) }, Enum.EasingStyle.Quad)
-					task.delay(0.6, function() sw:Destroy() end)
+					local mp = UIS:GetMouseLocation()
+					local rip = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(mp.X - r.AbsolutePosition.X, mp.Y - r.AbsolutePosition.Y), Size = UDim2.fromOffset(0, 0), BackgroundColor3 = accent, BackgroundTransparency = 0.6, BorderSizePixel = 0 }, { corner(200) })
+					rip.Parent = r
+					tween(rip, 0.55, { Size = UDim2.fromOffset(300, 300), BackgroundTransparency = 1 }).Completed:Connect(function() rip:Destroy() end)
 					if cb then task.spawn(cb) end
 				end)
 			end
@@ -3544,53 +1083,17 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local knob = new("Frame", { Size = UDim2.fromOffset(16, 16), Position = UDim2.fromOffset(3, 3), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(8) })
 				knob.Parent = pill
 				pill.Parent = r
-				local glowT = stroke(accent, 2, 1)
-				glowT.Parent = pill
-				onAccent(function(a) glowT.Color = a end)
 				local function paint(anim)
-					local d = anim and 0.25 or 0
+					local d = anim and 0.2 or 0
 					pg.Color = state and ColorSequence.new(accent, accent2) or ColorSequence.new(T.row2, T.row2)
 					tween(knob, d, { Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Back)
-					tween(glowT, d, { Transparency = state and 0.55 or 1 })
-					tween(__trTg, d, { TextColor3 = state and T.text or T.sub })
-					if anim then
-						knob.Size = UDim2.fromOffset(20, 14)
-						tween(knob, 0.3, { Size = UDim2.fromOffset(16, 16) }, Enum.EasingStyle.Back)
-					end
 				end
 				onAccent(function() paint(false) end)
-				local function burst()
-					local cx = state and 31 or 11
-					for i = 1, 9 do
-						local ang = (i / 9) * math.pi * 2 + math.random() * 0.4
-						local dist = 16 + math.random() * 12
-						local sz = math.random(2, 4)
-						local pt = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, 11), Size = UDim2.fromOffset(sz, sz), BackgroundColor3 = (i % 2 == 0) and accent or accent2, BorderSizePixel = 0, ZIndex = 6 }, { corner(2) })
-						pt.Parent = pill
-						tween(pt, 0.5, { Position = UDim2.fromOffset(cx + math.cos(ang) * dist, 11 + math.sin(ang) * dist), BackgroundTransparency = 1, Size = UDim2.fromOffset(1, 1) }, Enum.EasingStyle.Quad)
-						task.delay(0.55, function() pt:Destroy() end)
-					end
-					local ringT = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5 }, { corner(14) })
-					local rS = stroke(accent, 2, 0.2)
-					rS.Parent = ringT
-					ringT.Parent = pill
-					tween(ringT, 0.45, { Size = UDim2.new(1, 16, 1, 16) }, Enum.EasingStyle.Quad)
-					tween(rS, 0.45, { Transparency = 1 }, Enum.EasingStyle.Quad)
-					task.delay(0.5, function() ringT:Destroy() end)
-				end
-				local function flip()
+				pill.MouseButton1Click:Connect(function()
 					state = not state
 					paint(true)
-					if state then burst() end
-					pressFx(pill)
-					sfx(state and "ui_on" or "ui_off", 0.4)
 					if cb then task.spawn(cb, state) end
-				end
-				pill.MouseButton1Click:Connect(flip)
-				-- satirin bos kismina dokunmak da acip kapatir (mobilde kolaylik)
-				local rowBtn = new("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), AutoButtonColor = false, ZIndex = 0 })
-				rowBtn.MouseButton1Click:Connect(flip)
-				rowBtn.Parent = r
+				end)
 				local obj = {
 					Set = function(v) state = v and true or false paint(true) if cb then task.spawn(cb, state) end end,
 					Get = function() return state end,
@@ -3623,23 +1126,12 @@ function Aurora:CreateWindow(titleText, subtitle)
 				ks.Parent = knob
 				knob.Parent = fill
 				track.Parent = r
-				local kS = new("UIScale", { Scale = 1 })
-				kS.Parent = knob
-				local kTok = 0
 				local function setRel(rel, fire)
-					local prev = value
 					value = math.floor((min + (max - min) * rel) / step + 0.5) * step
 					value = math.clamp(value, min, max)
 					local shown = step < 1 and string.format("%.2f", value) or tostring(value)
 					val.Text = shown
 					tween(fill, 0.08, { Size = UDim2.new((value - min) / (max - min), 0, 1, 0) })
-					if fire then
-						if value ~= prev then sfx("tick", 0.16, 0.8 + 0.7 * ((value - min) / math.max(1e-9, max - min)), 0.035) end
-						kTok = kTok + 1
-						local my = kTok
-						tween(kS, 0.12, { Scale = 1.3 }, Enum.EasingStyle.Quad)
-						task.delay(0.3, function() if my == kTok then tween(kS, 0.35, { Scale = 1 }, Enum.EasingStyle.Back) end end)
-					end
 					if fire and cb then cb(value) end
 				end
 				makeDrag(track, function(rel) setRel(rel, true) end)
@@ -3679,7 +1171,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 					local ob = new("TextButton", { Text = o, Size = UDim2.new(1, 0, 0, itemH), BackgroundColor3 = accent, BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.sub, AutoButtonColor = false }, { corner(8) })
 					onAccent(function(a) ob.BackgroundColor3 = a end)
 					ob.MouseButton1Click:Connect(function()
-						sfx("ui_on", 0.3, 1.1)
 						current = o
 						cur.Text = o
 						paintSel()
@@ -3692,16 +1183,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local open = false
 				head.MouseButton1Click:Connect(function()
 					open = not open
-					sfx("click", 0.3, open and 1.1 or 0.9)
-					if open then
-						for i, o in ipairs(options) do
-							local b = btns[o]
-							if b and i <= 14 then
-								b.TextTransparency = 1
-								task.delay(0.03 * i, function() tween(b, 0.2, { TextTransparency = 0 }) end)
-							end
-						end
-					end
 					tween(r, 0.3, { Size = UDim2.new(1, 0, 0, open and openH or 40) })
 					tween(arr, 0.25, { Rotation = open and 180 or 0 })
 				end)
@@ -3873,6 +1354,47 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end)
 			end
 
+
+			-- ===== FREE: kilitli kontrolleri devre disi birak =====
+			local function lockRow(r)
+				local ov = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5, BorderSizePixel = 0, ZIndex = 50 }, { corner(10) })
+				local pro = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(48, 20), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 51 }, { corner(10) })
+				accentGrad(pro, 0)
+				-- kucuk kilit simgesi (sekillerden)
+				local lk = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(12, 11), Size = UDim2.fromOffset(8, 6), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 52 }, { corner(2) })
+				new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(5, 5), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 52 }, { corner(3), new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) }).Parent = lk
+				lk.Parent = pro
+				label({ Text = "PRO", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -16, 1, 0), Position = UDim2.fromOffset(16, 0), ZIndex = 52 }).Parent = pro
+				pro.Parent = ov
+				ov.MouseButton1Click:Connect(function()
+					Aurora:Notify("Pro feature", "This feature is only available in the Pro version.", 3, "warn")
+				end)
+				ov.Parent = r
+			end
+			local CB_INDEX = { AddToggle = 2, AddSlider = 4, AddButton = 1, AddDropdown = 3, AddKeybind = 2, AddColorPicker = 2, AddTextbox = 2 }
+			for mname, ci in pairs(CB_INDEX) do
+				local orig = Section[mname]
+				if orig then
+					Section[mname] = function(self, t, ...)
+						if FREE_LOCKED[t] or FREE_LOCKED_SECTIONS[title] then
+							local args = table.pack(...)
+							if args.n >= ci then args[ci] = function() end end -- islevi bos fonksiyonla degistir
+							local n0 = #rows
+							local res = orig(self, t, table.unpack(args, 1, args.n))
+							for i = n0 + 1, #rows do lockRow(rows[i].frame) end
+							return res
+						end
+						return orig(self, t, ...)
+					end
+				end
+			end
+			if FREE_LOCKED_SECTIONS[title] then
+				local hp = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -44, 0.5, 0), Size = UDim2.fromOffset(40, 18), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(9) })
+				accentGrad(hp, 0)
+				label({ Text = "PRO", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = hp
+				hp.Parent = head
+			end
+
 			return Section
 		end
 
@@ -3883,121 +1405,47 @@ function Aurora:CreateWindow(titleText, subtitle)
 			local MarketplaceService = game:GetService("MarketplaceService")
 			local rnd = Random.new(7)
 
-			------------------------------------------------ PREMIUM KARSILAMA BANNERI
-			local hero = new("Frame", { Size = UDim2.new(1, 0, 0, 200), BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = -100 }, { corner(20) })
-			local decor = new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { corner(20) })
+			local hero = new("Frame", { Size = UDim2.new(1, 0, 0, 176), BackgroundTransparency = 1, BorderSizePixel = 0, LayoutOrder = -100 })
+			local decor = new("CanvasGroup", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { corner(18) })
 			decor.Parent = hero
-			-- derin gece zemini + soldan sona vurgu tonu
 			local heroBg = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-			new("UIGradient", { Rotation = 20, Color = ColorSequence.new(Color3.fromRGB(26, 20, 46), Color3.fromRGB(4, 3, 9)) }).Parent = heroBg
+			accentGrad(heroBg, 20)
 			heroBg.Parent = decor
-			local tint = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-			local tintG = accentGrad(tint, 0)
-			tintG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.55, 0.88), NumberSequenceKeypoint.new(1, 0.62) })
-			tint.Parent = decor
-			-- capraz kayan ince izgara
-			local grid = new("Frame", { Size = UDim2.new(1, 80, 1, 80), Position = UDim2.fromOffset(-40, -40), BackgroundTransparency = 1 })
-			for i = 0, 22 do
-				new("Frame", { Size = UDim2.new(0, 1, 1, 0), Position = UDim2.fromOffset(i * 32, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.95, BorderSizePixel = 0 }).Parent = grid
-			end
-			for j = 0, 9 do
-				new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.fromOffset(0, j * 32), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.95, BorderSizePixel = 0 }).Parent = grid
-			end
-			grid.Parent = decor
-			-- aurora seritleri
-			local hRib = {}
-			for i = 1, 2 do
-				local rb = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, i == 1 and 0.3 or 0.78), Size = UDim2.new(1.7, 0, 0, i == 1 and 110 or 80), BackgroundColor3 = accent, BorderSizePixel = 0 })
-				new("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, i == 1 and 0.72 or 0.8), NumberSequenceKeypoint.new(1, 1) }) }).Parent = rb
-				onAccent(function(a, b) rb.BackgroundColor3 = (i == 1) and a or b end)
-				rb.Parent = decor
-				hRib[i] = rb
-			end
-			-- goz kirpan yildizlar
-			for _ = 1, 26 do
-				local st = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(2, 2), Position = UDim2.fromScale(rnd:NextNumber(), rnd:NextNumber()), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0 }, { corner(2) })
-				st.Parent = decor
-				task.spawn(function()
-					local r2 = Random.new()
-					task.wait(r2:NextNumber(0, 3))
-					while st.Parent do
-						local d = r2:NextNumber(0.7, 1.6)
-						tween(st, d, { BackgroundTransparency = r2:NextNumber(0.1, 0.5), Size = UDim2.fromOffset(3, 3) }, Enum.EasingStyle.Sine)
-						task.wait(d)
-						tween(st, d, { BackgroundTransparency = 1, Size = UDim2.fromOffset(2, 2) }, Enum.EasingStyle.Sine)
-						task.wait(d + r2:NextNumber(0.3, 2.5))
-					end
-				end)
-			end
-			-- alt kenarda karartma (yazilar okunakli kalsin)
 			new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0 }, {
-				new("UIGradient", { Rotation = 0, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(0.6, 0.85), NumberSequenceKeypoint.new(1, 1) }) }),
+				new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0.9) }) }),
 			}).Parent = decor
-			-- 6 sn'de bir gecen parilti
-			task.spawn(function()
-				while decor.Parent do
-					task.wait(6)
-					if holder.Visible then
-						local sw = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, -80, 0.5, 0), Size = UDim2.new(0, 110, 2, 0), Rotation = 18, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-						new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sw
-						sw.Parent = decor
-						tween(sw, 1.3, { Position = UDim2.new(1, 80, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-						task.delay(1.4, function() sw:Destroy() end)
-					end
-				end
-			end)
-			-- donen renkli cerceve
-			local hSt = stroke(Color3.new(1, 1, 1), 1.4, 0.2)
-			local hStG = accentGrad(hSt, 0)
-			hSt.Parent = hero
 
-			------------------------------------------------ SAG: avatar + halkalar
-			local avZone = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -18, 0.5, 0), Size = UDim2.fromOffset(176, 176), BackgroundTransparency = 1, ZIndex = 2 })
-			avZone.Parent = hero
-			local disc = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(140, 140), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 2 }, { corner(70) })
-			local discG = accentGrad(disc, 45)
-			discG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 0.85) })
-			disc.Parent = avZone
-			local ring1 = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(152, 152), BackgroundTransparency = 1, ZIndex = 3 }, { corner(76) })
-			local r1s = stroke(Color3.new(1, 1, 1), 2.2, 0)
-			local r1g = accentGrad(r1s, 0)
-			r1g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.9), NumberSequenceKeypoint.new(1, 0) })
-			r1s.Parent = ring1
-			ring1.Parent = avZone
-			local ring2 = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(178, 178), BackgroundTransparency = 1, ZIndex = 3 }, { corner(89) })
-			local r2s = stroke(Color3.new(1, 1, 1), 1, 0.55)
-			local r2g = accentGrad(r2s, 0)
-			r2g.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
-			r2s.Parent = ring2
-			ring2.Parent = avZone
-			-- iki halka arasinda yavasca donen cetvel cizgileri (merkezli, halkalarla ayni eksen)
-			local ticksF = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(170, 170), BackgroundTransparency = 1, ZIndex = 3 })
-			local tickList = {}
-			for i = 0, 35 do
-				local ang = i * 10
-				local major = i % 3 == 0
-				local tk = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, math.cos(math.rad(ang)) * 83, 0.5, math.sin(math.rad(ang)) * 83), Size = UDim2.fromOffset(major and 2 or 1, major and 6 or 3), Rotation = ang + 90, BackgroundColor3 = accent, BackgroundTransparency = major and 0.25 or 0.65, BorderSizePixel = 0, ZIndex = 3 })
-				tk.Parent = ticksF
-				tickList[#tickList + 1] = tk
+			for i = 1, 16 do
+				new("Frame", { Size = UDim2.new(0, 1, 1, 0), Position = UDim2.fromOffset(i * 40, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.93, BorderSizePixel = 0 }).Parent = decor
 			end
-			onAccent(function(a) for _, tk in ipairs(tickList) do tk.BackgroundColor3 = a:Lerp(Color3.new(1, 1, 1), 0.2) end end)
-			ticksF.Parent = avZone
-			local orbiters = {}
-			for i = 1, 3 do
-				local od = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(i == 1 and 7 or 5, i == 1 and 7 or 5), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 5 }, { corner(4) })
-				local og = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(26, 26), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageColor3 = accent, ImageTransparency = 0.35, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 4 })
-				onAccent(function(a) og.ImageColor3 = a end)
-				og.Parent = od
-				od.Parent = avZone
-				orbiters[i] = { od, (i - 1) * (math.pi * 2 / 3), i == 1 and 76 or 89, i == 2 and -0.8 or 1.1 }
+			for j = 1, 4 do
+				new("Frame", { Size = UDim2.new(1, 0, 0, 1), Position = UDim2.fromOffset(0, j * 40), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.93, BorderSizePixel = 0 }).Parent = decor
 			end
-			-- karakter portresi daire icinde kirpilir: kare kenarlar halkanin disina tasmaz
-			local portrait = new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(132, 132), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 4 }, { corner(66) })
-			portrait.Parent = avZone
-			local bust = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 8), Size = UDim2.fromOffset(150, 150), BackgroundTransparency = 1, Image = "", ZIndex = 4 })
-			bust.Parent = portrait
-			local bustS = new("UIScale", { Scale = 1 })
-			bustS.Parent = bust
+
+			local orbs = {}
+			local function orb(size, x, y, ax, ay, sp, tr)
+				local f = new("Frame", { Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = tr, BorderSizePixel = 0 }, { corner(math.floor(size / 2)) })
+				f.Parent = decor
+				table.insert(orbs, { f, x, y, ax, ay, sp })
+			end
+			orb(130, 300, -40, 14, 10, 0.7, 0.88)
+			orb(70, 190, 104, 10, 14, 0.9, 0.86)
+			orb(46, 470, 24, 8, 8, 1.2, 0.8)
+			table.insert(conns, RunService.Heartbeat:Connect(function()
+				local t = os.clock()
+				for _, o in ipairs(orbs) do
+					o[1].Position = UDim2.fromOffset(o[2] + math.sin(t * o[6]) * o[4], o[3] + math.cos(t * o[6] * 0.8) * o[5])
+				end
+			end))
+
+			for _ = 1, 22 do
+				local sz = rnd:NextInteger(2, 3)
+				new("Frame", { Size = UDim2.fromOffset(sz, sz), Position = UDim2.fromScale(rnd:NextNumber(), rnd:NextNumber()), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = rnd:NextNumber(0.4, 0.8), BorderSizePixel = 0 }, { corner(2) }).Parent = decor
+			end
+
+			new("Frame", { Size = UDim2.fromOffset(160, 160), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -14, 0.5, 0), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.88, BorderSizePixel = 0 }, { corner(80) }).Parent = decor
+			local bust = new("ImageLabel", { Size = UDim2.fromOffset(176, 176), AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -6, 1, 0), BackgroundTransparency = 1, Image = "", ZIndex = 3 })
+			bust.Parent = hero
 			task.spawn(function()
 				local ok, img = pcall(function() return Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.AvatarBust, Enum.ThumbnailSize.Size420x420) end)
 				if not ok then
@@ -4005,196 +1453,23 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end
 				if ok and bust.Parent then bust.Image = img end
 			end)
-			-- dogrulanmis rozeti
-			local vBadge = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 54, 0.5, 54), Size = UDim2.fromOffset(24, 24), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 6 }, { corner(12) })
-			accentGrad(vBadge, 45)
-			stroke(Color3.fromRGB(8, 6, 14), 2.5, 0).Parent = vBadge
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, -3, 0.5, 2), Size = UDim2.fromOffset(2.4, 7), Rotation = -45, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 7 }).Parent = vBadge
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 2.5, 0.5, 0), Size = UDim2.fromOffset(2.4, 12), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 7 }).Parent = vBadge
-			local vbS = new("UIScale", { Scale = 1 })
-			vbS.Parent = vBadge
-			vBadge.Parent = avZone
-
-			------------------------------------------------ SOL: yazilar
-			local LW = UDim2.new(1, -240, 0, 0)
-			local lgBox = new("Frame", { Size = UDim2.fromOffset(24, 24), Position = UDim2.fromOffset(24, 18), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 3 }, { corner(8) })
-			accentGrad(lgBox, 45)
-			pcall(function() logoMark(lgBox, 24) end)
-			lgBox.Parent = hero
-			local brand = label({ Text = "AURORA X", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
-			brand.Parent = hero
-			local brandW = 112
-			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
 
 			local hr = tonumber(os.date("%H")) or 12
 			local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
-			local gL = label({ Text = string.gsub(greet, "(.)", "%1 "), Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = accent, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 54), ZIndex = 3 })
-			onAccent(function(a) gL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.25) end)
-			gL.Parent = hero
-			-- isim altindaki karsilama yazisi: her giriste farkli
-			local TAGS = {
-				"Aurora X is ready.", "Everything is set. Let's go.", "Locked, loaded, ready.", "Welcome to the aurora.",
-				"Smooth. Fast. Yours.", "Built for the bold.", "Your edge is online.", "Light up the game.",
-				"Ready when you are.", "Precision, delivered.", "Power at your fingertips.", "Another day, another win.",
-				"Shine brighter, play harder.", "Calm mind, sharp aim.", "Welcome home, champion.",
-				"Aurora is simply the best.", "Fun fact: Aurora is the best.", "No cap, Aurora is the best.",
-				"Aurora X > everything else. Math checks.", "Other scripts wish they were this smooth.",
-				"Warning: may cause excessive winning.", "Plot twist: you're the main character.",
-				"Lag? Never heard of her.", "Slapping responsibly since day one.", "You have unlocked: unfair advantage.",
-				"Coffee not included. Wins are.", "Skill issue? Not today.", "Your opponents just felt a disturbance.",
-				"Loading confidence... 100%.", "Certified menace since 2026.", "Side effects: random victory dances.",
-				"May the slaps be ever in your favor.", "Speed: yes. Style: also yes.", "Breaking news: you're unstoppable.",
-				"Keep hands, feet and slaps inside.", "Built different. Literally.", "Your future self says thanks.",
-				"Ping low, spirits high.", "This script runs on pure vibes.", "Gravity is optional here.",
-				"Making the lobby nervous...", "Aurora approves this gameplay.", "Today's forecast: 100% slaps.",
-				"Not a bug, it's a flex.", "Respawn? Couldn't be me.", "Hello, future leaderboard legend.",
-				"Touch grass later. Win now.", "Your enemies called. They're scared.", "Aurora never loses. Aurora vibes.",
-				"Please remain humble. Or don't.", "99% skill, 1% Aurora. Okay, 100%.", "Sit back, relax, dominate.",
-				"Warming up the victory lap...", "Main character energy: detected.", "Even the ping respects you.",
-			}
-			local tagRnd = Random.new(math.floor(os.clock() * 1000) + os.time())
-			local function pickTag()
-				local i = tagRnd:NextInteger(1, #TAGS)
-				local last = AuroraEnv and AuroraEnv.AuroraLastTag
-				if i == last then i = i % #TAGS + 1 end
-				pcall(function() AuroraEnv.AuroraLastTag = i end)
-				return TAGS[i]
-			end
-			local tagText = pickTag()
-			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 126), ZIndex = 3 })
-			onAccent(function(a) tagL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.55) end)
-			tagL.Parent = hero
-			local typeTok = 0
-			local function typeTag(txt)
-				typeTok = typeTok + 1
-				local my = typeTok
-				tagL.Text = txt
-				tagL.MaxVisibleGraphemes = 0
-				local n = utf8.len(txt) or #txt
-				for i = 1, n do
-					if my ~= typeTok or not tagL.Parent then return end
-					tagL.MaxVisibleGraphemes = i
-					task.wait(0.03)
-				end
-				tagL.MaxVisibleGraphemes = -1
-			end
-			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.sub, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 70), ZIndex = 3 }).Parent = hero
-			local nameL = label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = Color3.new(1, 1, 1), TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 38), Position = UDim2.fromOffset(22, 86), ZIndex = 3 })
-			local nameG = new("UIGradient", {})
-			onAccent(function(a, b)
-				nameG.Color = ColorSequence.new({
-					ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(0.42, Color3.new(1, 1, 1)),
-					ColorSequenceKeypoint.new(0.5, a:Lerp(Color3.new(1, 1, 1), 0.2)), ColorSequenceKeypoint.new(0.58, b:Lerp(Color3.new(1, 1, 1), 0.3)), ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-				})
-			end)
-			nameG.Parent = nameL
-			nameL.Parent = hero
+			label({ Text = greet, Font = Enum.Font.GothamBold, TextSize = 11, TextTransparency = 0.25, Size = UDim2.new(1, -230, 0, 14), Position = UDim2.fromOffset(24, 22), TextColor3 = T.text }).Parent = hero
+			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 14, TextTransparency = 0.1, Size = UDim2.new(1, -230, 0, 18), Position = UDim2.fromOffset(24, 40), TextColor3 = T.text }).Parent = hero
+			label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 30, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -230, 0, 38), Position = UDim2.fromOffset(24, 58), TextColor3 = T.text }).Parent = hero
+			label({ Text = "Aurora X is ready. Pick a tab to get started.", TextSize = 12, TextTransparency = 0.15, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -230, 0, 16), Position = UDim2.fromOffset(24, 100), TextColor3 = T.text }).Parent = hero
 
-			-- cipler: cevrimici, lisans, oturum suresi
-			local chipScales = {}
-			local function chip(txt, x, w, dotCol)
-				local c = new("Frame", { Size = UDim2.fromOffset(w, 26), Position = UDim2.fromOffset(x, 152), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, BorderSizePixel = 0, ZIndex = 3 }, { corner(13), stroke(Color3.new(1, 1, 1), 1, 0.85) })
-				local l = label({ Text = txt, Font = Enum.Font.GothamBold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, dotCol and -10 or 0, 1, 0), Position = UDim2.fromOffset(dotCol and 10 or 0, 0), TextColor3 = T.text, ZIndex = 4 })
-				l.Parent = c
-				if dotCol then
-					local d = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(14, 13), Size = UDim2.fromOffset(7, 7), BackgroundColor3 = dotCol, BorderSizePixel = 0, ZIndex = 5 }, { corner(4) })
-					d.Parent = c
-					local pr = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(14, 13), Size = UDim2.fromOffset(7, 7), BackgroundTransparency = 1, ZIndex = 4 }, { corner(10) })
-					local ps = stroke(dotCol, 1.5, 0.2)
-					ps.Parent = pr
-					pr.Parent = c
-					task.spawn(function()
-						while pr.Parent do
-							pr.Size = UDim2.fromOffset(7, 7)
-							ps.Transparency = 0.2
-							tween(pr, 1.2, { Size = UDim2.fromOffset(18, 18) }, Enum.EasingStyle.Quad)
-							tween(ps, 1.2, { Transparency = 1 }, Enum.EasingStyle.Quad)
-							task.wait(1.6)
-						end
-					end)
-				end
-				local sc = new("UIScale", { Scale = 1 })
-				sc.Parent = c
-				table.insert(chipScales, sc)
+			local function chip(txt, x, w)
+				local c = new("Frame", { Size = UDim2.fromOffset(w, 24), Position = UDim2.fromOffset(x, 130), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.5, BorderSizePixel = 0 }, { corner(12) })
+				label({ Text = txt, RichText = true, Font = Enum.Font.GothamBold, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), TextColor3 = T.text }).Parent = c
 				c.Parent = hero
-				return l
 			end
-			chip("ONLINE", 24, 82, T.ok)
-			local licL = chip("KEY: LIFETIME", 112, 112)
-			chip("V2", 230, 38)
-			task.spawn(function()
-				while licL.Parent do
-					local lic = AuroraEnv and AuroraEnv.AuroraLicense
-					if type(lic) == "table" then
-						if lic.daysLeft then
-							licL.Text = "KEY: " .. tostring(lic.daysLeft) .. (lic.daysLeft == 1 and " DAY LEFT" or " DAYS LEFT")
-						else
-							licL.Text = "KEY: " .. string.upper(tostring(lic.type or "LIFETIME"))
-						end
-					end
-					task.wait(1)
-				end
-			end)
+			chip('<font color="#4ADE9B">*</font>  ONLINE', 24, 84)
+			chip("FREE", 116, 56)
+			chip("v2.0", 180, 52)
 			hero.Parent = scroll
-
-
-
-			------------------------------------------------ CANLI HAREKET (tek baglanti)
-			table.insert(conns, RunService.Heartbeat:Connect(function()
-				if not holder.Visible or not hero.Parent then return end
-				local t = os.clock()
-				local gx = (t * 10) % 32
-				grid.Position = UDim2.fromOffset(-40 + gx, -40 + gx)
-				hRib[1].Rotation = -12 + math.sin(t * 0.3) * 9
-				hRib[2].Rotation = 10 + math.sin(t * 0.26 + 1.3) * 8
-				hRib[1].Position = UDim2.new(0.5, math.sin(t * 0.2) * 60, 0.3, math.cos(t * 0.35) * 12)
-				hRib[2].Position = UDim2.new(0.5, math.cos(t * 0.18) * 70, 0.78, math.sin(t * 0.32) * 10)
-				hStG.Rotation = (t * 50) % 360
-				r1g.Rotation = (t * 90) % 360
-				r2g.Rotation = -(t * 55) % 360
-				ticksF.Rotation = (t * 6) % 360
-				bustS.Scale = 1 + math.sin(t * 1.2) * 0.015
-				vbS.Scale = 1 + math.sin(t * 2.4) * 0.06
-				nameG.Offset = Vector2.new(-1 + ((t % 3.5) / 3.5) * 2.6, 0)
-				for _, o in ipairs(orbiters) do
-					local a = o[2] + t * o[4]
-					o[1].Position = UDim2.new(0.5, math.cos(a) * o[3], 0.5, math.sin(a) * o[3])
-				end
-			end))
-
-			------------------------------------------------ ILK GORUNUM ANIMASYONU (sinematik acilistan sonra)
-			nameL.MaxVisibleGraphemes = 0
-			tagL.MaxVisibleGraphemes = 0
-			for _, sc in ipairs(chipScales) do sc.Scale = 0 end
-			bustS.Scale = 0
-			task.spawn(function()
-				while hero.Parent and not holder.Visible do task.wait(0.1) end
-				task.wait(2.5)
-				if not hero.Parent then return end
-				tween(bustS, 0.7, { Scale = 1 }, Enum.EasingStyle.Back)
-				local str = lp.DisplayName
-				local n = utf8.len(str) or #str
-				for i = 1, n do
-					nameL.MaxVisibleGraphemes = i
-					sfx("tick", 0.1, 1 + i * 0.04, 0.02)
-					task.wait(0.045)
-				end
-				nameL.MaxVisibleGraphemes = -1
-				for i, sc in ipairs(chipScales) do
-					task.delay((i - 1) * 0.1, function()
-						tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
-						sfx("hover", 0.15, 1 + i * 0.12)
-					end)
-				end
-				task.wait(0.5)
-				typeTag(tagText)
-				-- menu sonraki acilislarda her seferinde yeni bir yazi gelir
-				holder:GetPropertyChangedSignal("Visible"):Connect(function()
-					if holder.Visible and tagL.Parent then
-						task.spawn(function() typeTag(pickTag()) end)
-					end
-				end)
-			end)
 
 			local statsRow = new("Frame", { Size = UDim2.new(1, 0, 0, 92), BackgroundTransparency = 1, LayoutOrder = -99 }, {
 				new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
@@ -4212,8 +1487,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 				local bars, hist = {}, {}
 				for i = 1, 12 do
 					hist[i] = 0
-					local b = new("Frame", { Size = UDim2.fromOffset(4, 3), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(1, -76 + (i - 1) * 6, 0, 56), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(2) })
-					accentGrad(b, 90)
+					local b = new("Frame", { Size = UDim2.fromOffset(4, 3), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(1, -76 + (i - 1) * 6, 0, 56), BackgroundColor3 = accent, BorderSizePixel = 0 }, { corner(2) })
+					onAccent(function(a) b.BackgroundColor3 = a end)
 					b.Parent = card
 					bars[i] = b
 				end
@@ -4224,7 +1499,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 					table.remove(hist, 1)
 					table.insert(hist, math.clamp(norm, 0, 1))
 					for i = 1, 12 do
-						tween(bars[i], 0.35, { Size = UDim2.fromOffset(4, math.max(3, hist[i] * 36)) }, Enum.EasingStyle.Quad)
+						bars[i].Size = UDim2.fromOffset(4, math.max(3, hist[i] * 36))
 					end
 				end
 			end
@@ -4319,113 +1594,38 @@ function Aurora:CreateWindow(titleText, subtitle)
 		return Tab
 	end
 
-	-- ilk acilis animasyonu: pencereden isik suzulur, sekmeler sirayla kayarak gelir
-	introAnim = function()
-		-- yukleme perdesi: ortada logo + donen halka + ilerleme cubugu, sonra perde yumusakca erir
-		local WHc = Color3.new(1, 1, 1)
-		for _, n in ipairs(tabOrder) do
-			local tb = tabBtns[n]
-			if tb then tb.text.Position = UDim2.fromOffset(60, 0) tb.text.TextTransparency = 1 end
-		end
-		local shut = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = T.bg1, BorderSizePixel = 0, ZIndex = 40 }, { corner(18) })
-		new("UIGradient", { Rotation = 35, Color = ColorSequence.new(T.bg0, T.bg1) }).Parent = shut
-		local ctr = new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(240, 200), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 41 })
-		local ctrS = new("UIScale", { Scale = 1 })
-		ctrS.Parent = ctr
-		-- ince sabit halka + donen yay
-		local ring0 = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(120, 62), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1, ZIndex = 42 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		new("UIStroke", { Color = WHc, Thickness = 1, Transparency = 0.88, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }).Parent = ring0
-		ring0.Parent = ctr
-		local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(120, 62), Size = UDim2.fromOffset(98, 98), BackgroundTransparency = 1, ZIndex = 42 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		local rSt = new("UIStroke", { Color = WHc, Thickness = 2.6, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-		local rG = accentGrad(rSt, 0)
-		rG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.42, 0.1), NumberSequenceKeypoint.new(0.58, 1), NumberSequenceKeypoint.new(1, 1) })
-		rSt.Parent = ring
-		local ringS = new("UIScale", { Scale = 0 })
-		ringS.Parent = ring
-		ring.Parent = ctr
-		local mark = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(120, 62), Size = UDim2.fromOffset(64, 64), BackgroundColor3 = WHc, BorderSizePixel = 0, ZIndex = 43 }, { corner(18) })
-		accentGrad(mark, 45)
-		local markS = new("UIScale", { Scale = 0 })
-		markS.Parent = mark
-		pcall(function() logoMark(mark, 64) end)
-		mark.Parent = ctr
-		local title = label({ Text = "A U R O R A   X", Font = Enum.Font.GothamBlack, TextSize = 14, TextColor3 = WHc, TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Size = UDim2.fromOffset(240, 18), Position = UDim2.fromOffset(0, 126), ZIndex = 43 })
-		title.Parent = ctr
-		local status = label({ Text = "Initializing", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Center, TextTransparency = 1, Size = UDim2.fromOffset(240, 14), Position = UDim2.fromOffset(0, 148), ZIndex = 43 })
-		status.Parent = ctr
-		local track = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(120, 172), Size = UDim2.fromOffset(180, 4), BackgroundColor3 = WHc, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 43 }, { corner(2) })
-		local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = WHc, BorderSizePixel = 0, ZIndex = 44 }, { corner(2) })
-		accentGrad(fill, 0)
-		fill.Parent = track
-		track.Parent = ctr
-		ctr.Parent = shut
-		shut.Parent = holder
-		local spin = RunService.Heartbeat:Connect(function() rG.Rotation = (os.clock() * 320) % 360 end)
-
-		-- giris
-		tween(ringS, 0.55, { Scale = 1 }, Enum.EasingStyle.Back)
-		tween(markS, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
-		task.wait(0.22)
-		tween(title, 0.5, { TextTransparency = 0 })
-		tween(status, 0.5, { TextTransparency = 0 })
-		tween(track, 0.5, { BackgroundTransparency = 0.9 })
-		task.wait(0.25)
-
-		-- yukleme: ilerleme cubugu yavaslayarak dolar
-		local msgs = { { 0, "Initializing" }, { 28, "Loading modules" }, { 62, "Syncing settings" }, { 88, "Almost ready" } }
-		local steps, total, mi = 26, 0.9, 1
-		for i = 1, steps do
-			local p = i / steps
-			local e = 1 - (1 - p) ^ 3
-			local pct = math.floor(e * 100)
-			fill.Size = UDim2.new(e, 0, 1, 0)
-			while msgs[mi + 1] and pct >= msgs[mi + 1][1] do
-				mi = mi + 1
-				sfx("tick", 0.12, 1 + mi * 0.12, 0.02)
-			end
-			status.Text = msgs[mi][2] .. "   " .. pct .. "%"
-			task.wait(total / steps)
-		end
-		fill.Size = UDim2.fromScale(1, 1)
-		status.Text = "Ready"
-		sfx("whoosh", 0.35, 1.3)
-		tween(markS, 0.16, { Scale = 1.14 }, Enum.EasingStyle.Quad)
-		task.wait(0.16)
-
-		-- acilis: logo buyuyerek solar, perde erir
-		tween(ctrS, 0.5, { Scale = 1.3 }, Enum.EasingStyle.Quint)
-		tween(ctr, 0.4, { GroupTransparency = 1 })
-		tween(shut, 0.6, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-		spin:Disconnect()
-		task.delay(0.7, function() shut:Destroy() end)
-		local sweep = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(-0.25, 0, 0.5, 0), Size = UDim2.new(0, 140, 2, 0), Rotation = 18, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 })
-		new("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.88), NumberSequenceKeypoint.new(1, 1) }) }).Parent = sweep
-		sweep.Parent = bgLayer
-		tween(sweep, 1.2, { Position = UDim2.new(1.25, 0, 0.5, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut)
-		task.delay(1.3, function() sweep:Destroy() end)
-		for i, n in ipairs(tabOrder) do
-			local tb = tabBtns[n]
-			if tb then
-				local tx = tb.text
-				tx.Position = UDim2.fromOffset(60, 0)
-				tx.TextTransparency = 1
-				task.delay(0.1 + i * 0.055, function()
-					tween(tx, 0.5, { Position = UDim2.fromOffset(40, 0), TextTransparency = 0 })
-				end)
-			end
-		end
-		if current then selectTab(current) end
-	end
-
 	function Window:Open()
-		-- Yukleme ekrani kaldirildi. Key system Welcome ekrani oynarken menu ACILMAZ, bitince acilir.
+		local splash = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(300, 170), BackgroundColor3 = T.bg0, BorderSizePixel = 0 }, { corner(20), stroke(accent, 1.5, 0.2) })
+		onThemeChange(function(k, c) if k == "bg0" then splash.BackgroundColor3 = c end end)
+		local sScale = new("UIScale", { Scale = 0.6 })
+		sScale.Parent = splash
+		local sl = new("Frame", { Size = UDim2.fromOffset(52, 52), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 22), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(16) })
+		accentGrad(sl, 45)
+		label({ Text = "A", Font = Enum.Font.GothamBlack, TextSize = 28, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = sl
+		sl.Parent = splash
+		label({ Text = string.upper(titleText or "Aurora X"), Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = T.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 84) }).Parent = splash
+		local st = label({ Text = "Loading modules...", TextSize = 11, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 106) })
+		st.Parent = splash
+		local tr = new("Frame", { Size = UDim2.new(1, -56, 0, 5), Position = UDim2.fromOffset(28, 136), BackgroundColor3 = T.bg1, BorderSizePixel = 0 }, { corner(3) })
+		onThemeChange(function(k, c) if k == "bg1" then tr.BackgroundColor3 = c end end)
+		local fl = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(3) })
+		accentGrad(fl, 0)
+		fl.Parent = tr
+		tr.Parent = splash
+		splash.Parent = gui
+
+		tween(sScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
 		task.spawn(function()
-			local t0 = os.clock()
-			while AuroraEnv and AuroraEnv.AuroraWelcomeDone == false and gui.Parent and os.clock() - t0 < 25 do
-				task.wait(0.05)
+			local steps = { { "Loading modules...", 0.35 }, { "Applying theme...", 0.7 }, { "Almost there...", 1 } }
+			for _, s in ipairs(steps) do
+				st.Text = s[1]
+				tween(fl, 0.4, { Size = UDim2.fromScale(s[2], 1) })
+				task.wait(0.45)
 			end
-			if not gui.Parent then return end
+			tween(sScale, 0.3, { Scale = 0.8 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+			tween(splash, 0.3, { BackgroundTransparency = 1 })
+			task.wait(0.25)
+			splash:Destroy()
 			setOpen(true)
 			if Window.AfterOpen then task.spawn(Window.AfterOpen) end
 		end)
@@ -5433,20 +2633,18 @@ gui.Destroying:Connect(function()
 end)
 
 ------------------------------------------------------------------ SEKMELER VE MENU KURULUMU (Slap lite)
-local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
+local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Free Edition")
 
 -- HOME SEKME
-Window:AddCategory("Overview")
 local Home = Window:AddTab("Home", "o")
 Home:AddDashboard()
-local hDiscord = Home:AddSection("COMMUNITY")
-hDiscord:AddChannelCard("Aurora X Discord", "discord.gg/tHUHTVzxxV", "https://discord.gg/tHUHTVzxxV", "Official community server")
+local hDiscord = Home:AddSection("DISCORD")
+hDiscord:AddCopyCard("Discord Server", "discord.gg/tHUHTVzxxV", "https://discord.gg/tHUHTVzxxV")
 local hCredits = Home:AddSection("CREDITS")
-hCredits:AddCreditCard("kpudfr", "UI Designer", 1)
-hCredits:AddCreditCard("3qr311", "Scripter", 2)
+hCredits:AddCredit("kpudfr", "UI Designer")
+hCredits:AddCredit("3qr311", "Scripter")
 
 -- PLAYER SEKME (oyuna ozel: Kill / Auto Dodge / Slap Button / Third Person)
-Window:AddCategory("Gameplay")
 local Player = Window:AddTab("Player", "o")
 do
 	local pS = Player:AddSection("Slap Battle")
@@ -5960,7 +3158,6 @@ v3:AddButton("Reset Sky", function()
 	Aurora:Notify("Custom Sky", "Sky reset", 2.5)
 end)
 
-Window:AddCategory("System")
 local Settings = Window:AddTab("Settings", "o")
 local s1 = Settings:AddSection("Appearance & Scale")
 -- Rainbow Accent aciksa tema rengi secilemez (renk surekli degistigi icin): uyari ver, secimi geri al
@@ -6008,20 +3205,6 @@ s1:AddButton("Reset Theme Colors", function()
 	Aurora:ResetTheme()
 	Aurora:Notify("Reset", "All theme colors and backgrounds were restored to defaults.", 3, "success")
 end)
-
-local sSnd = Settings:AddSection("Sound")
-do
-	local f0 = AuroraEnv and AuroraEnv.AuroraSFXEnabled
-	local cur = true
-	if type(f0) == "function" then cur = f0() and true or false end
-	sSnd:AddToggle("Sound Effects", cur, function(on)
-		local f = AuroraEnv and AuroraEnv.AuroraSFXEnabled
-		if type(f) == "function" then f(on) end
-		if on then sfx("ui_on", 0.5) end
-		Aurora:Notify("Sound", on and "Sound effects on" or "Sound effects off", 2, on and "success" or nil)
-	end)
-	sSnd:AddButton("Test Sound", function() sfx("ui_on", 0.6) end)
-end
 
 local sPack = Settings:AddSection("Theme Packs & Backgrounds")
 do
