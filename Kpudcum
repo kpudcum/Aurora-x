@@ -2219,12 +2219,13 @@ gui.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() en
 Aurora.Orig = { Gravity = workspace.Gravity, FOV = workspace.CurrentCamera and workspace.CurrentCamera.FieldOfView or 70 }
 
 ------------------------------------------------------------------ BILDIRIMLER
-local notifHolder = new("Frame", { Size = UDim2.new(0, 300, 1, -28), Position = UDim2.new(1, -316, 0, 14), BackgroundTransparency = 1 }, {
+local notifHolder = new("Frame", { Size = UDim2.new(0, 336, 1, -28), Position = UDim2.new(1, -352, 0, 14), BackgroundTransparency = 1 }, {
 	new("UIListLayout", { Padding = UDim.new(0, 10), VerticalAlignment = Enum.VerticalAlignment.Bottom, SortOrder = Enum.SortOrder.LayoutOrder }),
 })
 notifHolder.Parent = gui
 
 local notifN = 0
+local NOTIF_TAGS = { success = "SUCCESS", warn = "WARNING", error = "ERROR" }
 function Aurora:Notify(title, body, duration, kind)
 	if not notifHolder.Parent then return end
 	title = T_(tostring(title)); body = T_(tostring(body))
@@ -2232,53 +2233,104 @@ function Aurora:Notify(title, body, duration, kind)
 	notifN = notifN + 1
 	sfx("ui_pop", 0.3, kind == "error" and 0.8 or kind == "warn" and 0.92 or 1.05, 0.08)
 	local col = ({ success = T.ok, warn = T.warn, error = T.err })[kind]
-	local glyph = ({ success = "+", warn = "!", error = "X" })[kind] or "i"
+	local WH = Color3.new(1, 1, 1)
 
 	local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = notifN })
-	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(1.3, 0, 0, 0), BackgroundColor3 = T.card, BorderSizePixel = 0 }, {
-		corner(14), pad(14, 12, 14, 12), list(8),
-	})
+	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(1.3, 0, 0, 0), BackgroundColor3 = T.card, BorderSizePixel = 0 }, { corner(16) })
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(185, 181, 206)) }).Parent = card
 	onThemeChange(function(k, c) if k == "card" then card.BackgroundColor3 = c end end)
-	local edge = stroke(T.line)
+	local edge = stroke(WH, 1.4, 0.1)
+	local edgeG = new("UIGradient", { Rotation = 0 })
+	edgeG.Parent = edge
 	edge.Parent = card
-	edge.Transparency = 0.35
 
-	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 1 })
-	local ic = new("Frame", { Size = UDim2.fromOffset(34, 34), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(10) })
-	ic.Parent = head
-	label({ Text = glyph, Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = ic
-	label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 13, Size = UDim2.new(1, -46, 0, 16), Position = UDim2.fromOffset(46, 1) }).Parent = head
-	label({ Text = body, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -46, 0, 14), Position = UDim2.fromOffset(46, 19) }).Parent = head
-	head.Parent = card
+	-- sol vurgu seridi
+	local side = new("Frame", { Size = UDim2.new(0, 3, 1, -24), Position = UDim2.fromOffset(7, 12), BackgroundColor3 = WH, BorderSizePixel = 0, ZIndex = 3 }, { corner(2) })
+	local sideG = new("UIGradient", { Rotation = 90 })
+	sideG.Parent = side
+	side.Parent = card
 
-	local track = new("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = T.row2, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(2) })
-	onThemeChange(function(k, c) if k == "row2" then track.BackgroundColor3 = c end end)
-	local bar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(2) })
-	bar.Parent = track
-	track.Parent = card
+	local content = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, BorderSizePixel = 0 }, { pad(20, 13, 16, 14), list(11) })
+	content.Parent = card
 
-	-- rainbow aciksa bildirim rengi (cerceve, ikon, sure cubugu) de gokkusagi renginde akar; kapaliysa turune gore sabit renk
-	local function paint(a)
-		local c = (isRainbowAccent or not col) and a or col
-		edge.Color = c; ic.BackgroundColor3 = c; bar.BackgroundColor3 = c
+	local rowF = new("Frame", { Size = UDim2.new(1, 0, 0, 40), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = 1 })
+	-- ikon karosu: gradyanli, sekillerden cizilmis simge
+	local ic = new("Frame", { Size = UDim2.fromOffset(40, 40), BackgroundColor3 = WH, BorderSizePixel = 0 }, { corner(13), stroke(WH, 1, 0.6) })
+	local icG = new("UIGradient", { Rotation = 45 })
+	icG.Parent = ic
+	local function piece(ox, oy, w, h, rot, r)
+		new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, ox, 0.5, oy), Size = UDim2.fromOffset(w, h), Rotation = rot or 0, BackgroundColor3 = WH, BorderSizePixel = 0, ZIndex = 2 }, { corner(r or 1) }).Parent = ic
 	end
-	paint(accent)
+	if kind == "success" then
+		piece(-4.5, 3.5, 3, 9, -45) piece(3.5, 0, 3, 17, 45)
+	elseif kind == "error" then
+		piece(0, 0, 3, 18, 45) piece(0, 0, 3, 18, -45)
+	elseif kind == "warn" then
+		piece(0, -3.5, 3.4, 13, 0, 2) piece(0, 9, 4, 4, 0, 2)
+	else
+		piece(0, -9, 4, 4, 0, 2) piece(0, 3, 3.4, 13, 0, 2)
+	end
+	local icS = new("UIScale", { Scale = 0 })
+	icS.Parent = ic
+	ic.Parent = rowF
+
+	local tagL = label({ Text = NOTIF_TAGS[kind] or "INFO", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = WH, TextTransparency = 0.25, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(70, 12), Position = UDim2.new(1, 0, 0, 1) })
+	tagL.Parent = rowF
+
+	local textCol = new("Frame", { Size = UDim2.new(1, -54, 0, 0), Position = UDim2.fromOffset(54, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1 }, { list(3) })
+	label({ Text = title, Font = Enum.Font.GothamBlack, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -70, 0, 18) }).Parent = textCol
+	local bodyL = label({ Text = body, TextSize = 12, TextColor3 = T.sub, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y })
+	bodyL.LayoutOrder = 2
+	bodyL.Parent = textCol
+	textCol.Parent = rowF
+	rowF.Parent = content
+
+	local track = new("Frame", { Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = T.row2, BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(2) })
+	onThemeChange(function(k, c) if k == "row2" then track.BackgroundColor3 = c end end)
+	local bar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WH, BorderSizePixel = 0 }, { corner(2) })
+	local barG = new("UIGradient", { Rotation = 0 })
+	barG.Parent = bar
+	bar.Parent = track
+	track.Parent = content
+
+	-- rainbow aciksa renkler vurgu ile akar; degilse bildirim turunun rengi
+	local function paint(a, b)
+		local fixed = col and not isRainbowAccent
+		local c1 = fixed and col or a
+		local c2 = fixed and col:Lerp(WH, 0.3) or (b or a)
+		edgeG.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, c1), ColorSequenceKeypoint.new(0.55, T.line), ColorSequenceKeypoint.new(1, c2) })
+		sideG.Color = ColorSequence.new(c1, c2)
+		icG.Color = ColorSequence.new(c1, c2)
+		barG.Color = ColorSequence.new(c1, c2)
+		tagL.TextColor3 = c1:Lerp(WH, 0.2)
+	end
+	paint(accent, accent2)
 	table.insert(hooks, paint)
 	local function unhook()
 		local ix = table.find(hooks, paint)
 		if ix then table.remove(hooks, ix) end
 	end
 
-	card.Parent = holder
-	holder.Parent = notifHolder
-	tween(card, 0.45, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
-	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
-	task.delay(duration, function()
+	-- tiklayinca erken kapanir
+	local dead = false
+	local function close()
+		if dead then return end
+		dead = true
 		if not card.Parent then unhook() return end
 		tween(card, 0.35, { Position = UDim2.new(1.3, 0, 0, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
 		unhook()
 		holder:Destroy()
-	end)
+	end
+	local hit = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 8 })
+	hit.MouseButton1Click:Connect(function() task.spawn(close) end)
+	hit.Parent = card
+
+	card.Parent = holder
+	holder.Parent = notifHolder
+	tween(card, 0.5, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
+	task.delay(0.15, function() if ic.Parent then tween(icS, 0.45, { Scale = 1 }, Enum.EasingStyle.Back) end end)
+	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+	task.delay(duration, close)
 end
 
 ------------------------------------------------------------------ KONTROL KAYIT DEFTERI (config kaydet/yukle icin)
@@ -3970,7 +4022,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 			local gL = label({ Text = string.gsub(greet, "(.)", "%1 "), Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = accent, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 54), ZIndex = 3 })
 			onAccent(function(a) gL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.25) end)
 			gL.Parent = hero
-			-- cipin altindaki karsilama yazisi: her giriste farkli
+			-- isim altindaki karsilama yazisi: her giriste farkli
 			local TAGS = {
 				"Aurora X is ready.", "Everything is set. Let's go.", "Locked, loaded, ready.", "Welcome to the aurora.",
 				"Smooth. Fast. Yours.", "Built for the bold.", "Your edge is online.", "Light up the game.",
@@ -3986,7 +4038,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 				return TAGS[i]
 			end
 			local tagText = pickTag()
-			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -210, 0, 14), Position = UDim2.fromOffset(26, 182), ZIndex = 3 })
+			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 126), ZIndex = 3 })
 			onAccent(function(a) tagL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.55) end)
 			tagL.Parent = hero
 			local typeTok = 0
@@ -4014,7 +4066,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 			end)
 			nameG.Parent = nameL
 			nameL.Parent = hero
-			label({ Text = "@" .. lp.Name .. "   -   ID " .. tostring(lp.UserId), Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.dim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 126), ZIndex = 3 }).Parent = hero
 
 			-- cipler: cevrimici, lisans, oturum suresi
 			local chipScales = {}
@@ -4048,7 +4099,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 			chip("ONLINE", 24, 82, T.ok)
 			local licL = chip("KEY: LIFETIME", 112, 112)
 			chip("V2", 230, 38)
-			chip("umutfxrce", 274, 76)
 			task.spawn(function()
 				while licL.Parent do
 					local lic = AuroraEnv and AuroraEnv.AuroraLicense
