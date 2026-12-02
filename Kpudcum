@@ -3958,14 +3958,19 @@ function Aurora:CreateWindow(titleText, subtitle)
 			accentGrad(lgBox, 45)
 			pcall(function() logoMark(lgBox, 24) end)
 			lgBox.Parent = hero
-			local brand = label({ Text = "AURORA X  V2", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
+			local brand = label({ Text = "AURORA X  /  SLAP", Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(160, 24), Position = UDim2.fromOffset(56, 18), ZIndex = 3 })
 			brand.Parent = hero
 			local brandW = 112
-			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X  V2", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
+			pcall(function() brandW = game:GetService("TextService"):GetTextSize("AURORA X  /  SLAP", 11, Enum.Font.GothamBlack, Vector2.new(400, 24)).X end)
 			local pc = goldChip(hero, 64, 16, "PREMIUM", 8, UDim2.fromOffset(56 + brandW + 10, 22))
 			pc.ZIndex = 3
 
-			-- imza satiri + her giriste degisen karsilama yazisi
+			local hr = tonumber(os.date("%H")) or 12
+			local greet = hr < 5 and "GOOD NIGHT" or hr < 12 and "GOOD MORNING" or hr < 18 and "GOOD AFTERNOON" or "GOOD EVENING"
+			local gL = label({ Text = string.gsub(greet, "(.)", "%1 "), Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = accent, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 54), ZIndex = 3 })
+			onAccent(function(a) gL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.25) end)
+			gL.Parent = hero
+			-- cipin altindaki karsilama yazisi: her giriste farkli
 			local TAGS = {
 				"Aurora X is ready.", "Everything is set. Let's go.", "Locked, loaded, ready.", "Welcome to the aurora.",
 				"Smooth. Fast. Yours.", "Built for the bold.", "Your edge is online.", "Light up the game.",
@@ -3980,11 +3985,9 @@ function Aurora:CreateWindow(titleText, subtitle)
 				pcall(function() AuroraEnv.AuroraLastTag = i end)
 				return TAGS[i]
 			end
-			local gL = label({ Text = string.gsub("BY UMUTFXRCE", "(.)", "%1 "), Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = accent, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 44), ZIndex = 3 })
-			onAccent(function(a) gL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.25) end)
-			gL.Parent = hero
 			local tagText = pickTag()
-			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 60), ZIndex = 3 })
+			local tagL = label({ Text = tagText, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -210, 0, 14), Position = UDim2.fromOffset(26, 182), ZIndex = 3 })
+			onAccent(function(a) tagL.TextColor3 = a:Lerp(Color3.new(1, 1, 1), 0.55) end)
 			tagL.Parent = hero
 			local typeTok = 0
 			local function typeTag(txt)
@@ -4000,8 +4003,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end
 				tagL.MaxVisibleGraphemes = -1
 			end
-			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.sub, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 78), ZIndex = 3 }).Parent = hero
-			local nameL = label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = Color3.new(1, 1, 1), TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 38), Position = UDim2.fromOffset(22, 92), ZIndex = 3 })
+			label({ Text = "Welcome back,", Font = Enum.Font.GothamMedium, TextSize = 13, TextColor3 = T.sub, Size = UDim2.new(1, -240, 0, 16), Position = UDim2.fromOffset(24, 70), ZIndex = 3 }).Parent = hero
+			local nameL = label({ Text = lp.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 32, TextColor3 = Color3.new(1, 1, 1), TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 38), Position = UDim2.fromOffset(22, 86), ZIndex = 3 })
 			local nameG = new("UIGradient", {})
 			onAccent(function(a, b)
 				nameG.Color = ColorSequence.new({
@@ -4011,7 +4014,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 			end)
 			nameG.Parent = nameL
 			nameL.Parent = hero
-			label({ Text = "@" .. lp.Name .. "   -   ID " .. tostring(lp.UserId), Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.dim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 132), ZIndex = 3 }).Parent = hero
+			label({ Text = "@" .. lp.Name .. "   -   ID " .. tostring(lp.UserId), Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = T.dim, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -240, 0, 14), Position = UDim2.fromOffset(24, 126), ZIndex = 3 }).Parent = hero
 
 			-- cipler: cevrimici, lisans, oturum suresi
 			local chipScales = {}
@@ -4043,7 +4046,9 @@ function Aurora:CreateWindow(titleText, subtitle)
 				return l
 			end
 			chip("ONLINE", 24, 82, T.ok)
-			local licL = chip("KEY: LIFETIME", 114, 132)
+			local licL = chip("KEY: LIFETIME", 112, 112)
+			chip("V2", 230, 38)
+			chip("umutfxrce", 274, 76)
 			task.spawn(function()
 				while licL.Parent do
 					local lic = AuroraEnv and AuroraEnv.AuroraLicense
@@ -5875,10 +5880,6 @@ s1:AddToggle("Rainbow Accent", false, function(on)
 		Aurora:SetAccent(savedAccent, false)
 	end
 end)
-s1:AddToggle("UI Sounds", true, function(on)
-	local f = AuroraEnv and AuroraEnv.AuroraSFXEnabled
-	if type(f) == "function" then f(on) end
-end)
 s1:AddSlider("Menu Scale (Size)", 0.4, 1.5, ((UIS.TouchEnabled and not UIS.MouseEnabled) and 0.65 or 0.85), function(v)
 	Aurora:SetMenuScale(v)
 end, 0.05)
@@ -5886,6 +5887,20 @@ s1:AddButton("Reset Theme Colors", function()
 	Aurora:ResetTheme()
 	Aurora:Notify("Reset", "All theme colors and backgrounds were restored to defaults.", 3, "success")
 end)
+
+local sSnd = Settings:AddSection("Sound")
+do
+	local f0 = AuroraEnv and AuroraEnv.AuroraSFXEnabled
+	local cur = true
+	if type(f0) == "function" then cur = f0() and true or false end
+	sSnd:AddToggle("Sound Effects", cur, function(on)
+		local f = AuroraEnv and AuroraEnv.AuroraSFXEnabled
+		if type(f) == "function" then f(on) end
+		if on then sfx("ui_on", 0.5) end
+		Aurora:Notify("Sound", on and "Sound effects on" or "Sound effects off", 2, on and "success" or nil)
+	end)
+	sSnd:AddButton("Test Sound", function() sfx("ui_on", 0.6) end)
+end
 
 local sPack = Settings:AddSection("Theme Packs & Backgrounds")
 do
