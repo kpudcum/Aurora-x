@@ -1341,13 +1341,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 					local img = new("ImageLabel", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Image = carId, ScaleType = Enum.ScaleType.Crop, ZIndex = 3 }, { corner(14) })
 					new("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 1, Transparency = 0.75, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }).Parent = img
 					img.Parent = ic
-					task.delay(4, function()
-						if img.Parent and not img.IsLoaded then
-							img:Destroy()
-							ic.BackgroundTransparency = 0
-							showShapes(true)
-						end
-					end)
 				end
 				ic.Parent = r
 				-- yazilar: ikon ile pill arasini doldurur, tasarsa "..." ile kesilir
@@ -2017,7 +2010,7 @@ end))
 ------------------------------------------------------------------ CUSTOM SKY
 local SkyAPI = (function()
 	local function C(r, g, b) return Color3.fromRGB(r, g, b) end
-	local SKY = { Name = "Default", Cur = nil, Particles = true, Density = 1, useTime = true, Detail = true, Shooting = true, Screen = true, Lightning = true, Sound = true, Thunder = true, Vol = 0.6, Ambient = false, AmbVol = 0.5, Post = not (UIS.TouchEnabled and not UIS.MouseEnabled), over = {} }
+	local SKY = { Name = "Default", Cur = nil, Particles = true, Density = 1, useTime = true, Detail = true, Shooting = true, Screen = true, Lightning = true, Sound = true, Thunder = true, Vol = 0.6, over = {} }
 	local nebPart, nebLow, nebGlit, cloudOrig = nil, nil, nil, nil
 	local shootT = 3
 	local lastNeb = 0
@@ -2025,7 +2018,6 @@ local SkyAPI = (function()
 	local hidden = {}
 	local fxPart, fxEm = nil, nil
 	local acc = 0
-	local X = { tex = {}, snd = {}, layers = {}, curt = {}, t = 0, chk = 0, curtT = 0, covered = false }
 
 	local PRESETS = {
 		Space = { time = 0, amb = C(8, 8, 28), out = C(25, 20, 60), top = C(90, 50, 220), bot = C(10, 10, 40), fog = C(4, 4, 18), fs = 0, fe = 100000, bri = 1, exp = 0.2,
@@ -2080,31 +2072,10 @@ local SkyAPI = (function()
 			atmo = { d = 0.45, col = C(220, 90, 40), dec = C(150, 50, 20), gl = 1, hz = 2.5 }, tint = C(255, 195, 150), sat = 0.2, con = 0.15, cb = 0,
 			bloom = { 0.8, 28, 1.4 }, rays = 0.1, stars = 0,
 			fx = { rate = 40, c1 = C(255, 170, 40), c2 = C(255, 60, 10), size = 0.35, speed = 6, life = 6, acc = Vector3.new(1, 0, 0), light = 1, tr = 0.1, spread = 35, up = true } },
-		Sakura = { time = 7.3, amb = C(190, 150, 170), out = C(225, 170, 190), top = C(255, 185, 210), bot = C(210, 170, 215), fog = C(250, 205, 220), fs = 40, fe = 1400, bri = 2.1, exp = 0.1,
-			atmo = { d = 0.35, col = C(255, 205, 220), dec = C(245, 160, 190), gl = 0.9, hz = 1.4 }, tint = C(255, 232, 240), sat = 0.18, con = 0.04, cb = 0.02,
-			bloom = { 0.5, 26, 1.7 }, rays = 0.2, stars = 0 },
-		Autumn = { time = 16.6, amb = C(150, 100, 70), out = C(200, 120, 70), top = C(255, 150, 70), bot = C(170, 100, 80), fog = C(240, 160, 100), fs = 50, fe = 1400, bri = 2.2, exp = 0.1,
-			atmo = { d = 0.36, col = C(255, 175, 110), dec = C(220, 110, 60), gl = 1.2, hz = 1.6 }, tint = C(255, 225, 190), sat = 0.22, con = 0.08, cb = 0,
-			bloom = { 0.5, 26, 1.7 }, rays = 0.25, stars = 0 },
-		Desert = { time = 13.2, amb = C(190, 160, 110), out = C(225, 185, 120), top = C(255, 215, 140), bot = C(200, 160, 110), fog = C(235, 200, 145), fs = 60, fe = 1600, bri = 2.8, exp = 0.2,
-			atmo = { d = 0.3, col = C(240, 205, 150), dec = C(215, 170, 110), gl = 0.6, hz = 2.2 }, tint = C(255, 235, 200), sat = 0.12, con = 0.1, cb = 0.02,
-			bloom = { 0.5, 26, 1.7 }, rays = 0.18, stars = 0 },
-		Fireflies = { time = 21.5, amb = C(25, 50, 45), out = C(35, 75, 65), top = C(70, 150, 120), bot = C(15, 30, 35), fog = C(15, 35, 35), fs = 40, fe = 1100, bri = 1.3, exp = -0.05,
-			atmo = { d = 0.4, col = C(40, 90, 80), dec = C(20, 50, 50), gl = 0, hz = 2 }, tint = C(205, 255, 230), sat = 0.05, con = 0.1, cb = -0.02,
-			bloom = { 0.7, 26, 1.5 }, rays = 0, stars = 2500 },
-		Blizzard = { time = 11, amb = C(135, 150, 170), out = C(160, 175, 195), top = C(205, 222, 245), bot = C(140, 155, 178), fog = C(205, 218, 235), fs = 5, fe = 300, bri = 1.8, exp = 0,
-			atmo = { d = 0.65, col = C(210, 224, 240), dec = C(175, 195, 220), gl = 0, hz = 3.5 }, tint = C(220, 232, 255), sat = -0.2, con = 0.05, cb = 0.03,
-			bloom = { 0.3, 20, 2 }, rays = 0, stars = 0 },
-		Synthwave = { time = 0, amb = C(70, 20, 100), out = C(60, 40, 130), top = C(255, 40, 170), bot = C(40, 200, 255), fog = C(50, 10, 90), fs = 40, fe = 1400, bri = 1.7, exp = 0.15,
-			atmo = { d = 0.34, col = C(255, 60, 190), dec = C(60, 200, 255), gl = 2.2, hz = 1.4 }, tint = C(255, 200, 255), sat = 0.55, con = 0.22, cb = 0,
-			bloom = { 1.6, 40, 0.9 }, rays = 0, stars = 3200 },
 	}
 
 	-- varsayilan mavi Roblox skybox'i hicbir gokyuzunde gorunmesin: tum renk atmosfer + bulut/nebula katmanlarindan gelir
 	for _, pr in pairs(PRESETS) do pr.blank = true end
-	-- eski tek katmanli parcaciklar: yildizli gokyuzlerinde yeni dokular, yeni katmanlari olanlarda kaldirildi
-	for _, n in ipairs({ "Space", "Galaxy", "Neon", "Aurora" }) do if PRESETS[n].fx then PRESETS[n].fx.tex = "spark" end end
-	for _, n in ipairs({ "Snow", "BloodMoon", "Toxic", "Volcano" }) do PRESETS[n].fx = nil end
 
 	-- Her gokyuzu icin: bulut (Clouds), gokyuzu yildiz/nebula katmani (buyuk parcacik dokusu), gunes/ay boyutu
 	local DETAIL = {
@@ -2122,14 +2093,8 @@ local SkyAPI = (function()
 		Aurora = { cover = 0.15, den = 0.3, col = C(150, 230, 200), c1 = C(70, 255, 190), c2 = C(150, 110, 255), c3 = C(60, 200, 255), rate = 1.1, size = 300, tr = 0.78, light = 1, h = 520, moon = 14 },
 		Mist = { cover = 1, den = 1, col = C(170, 185, 175), c1 = C(190, 200, 195), c2 = C(150, 165, 158), c3 = C(210, 225, 215), rate = 0.6, size = 400, tr = 0.86, light = 0.2, h = 450, sun = 10 },
 		Volcano = { cover = 0.85, den = 0.9, col = C(60, 35, 30), c1 = C(255, 90, 30), c2 = C(70, 40, 35), c3 = C(255, 150, 30), rate = 0.7, size = 380, tr = 0.84, light = 0.6, h = 500, sun = 25 },
-		Sakura = { cover = 0.45, den = 0.55, col = C(255, 205, 220), c1 = C(255, 170, 205), c2 = C(215, 170, 255), c3 = C(255, 215, 225), rate = 0.6, size = 340, tr = 0.88, light = 0.5, h = 480, sun = 30 },
-		Autumn = { cover = 0.7, den = 0.75, col = C(240, 150, 90), c1 = C(255, 140, 60), c2 = C(220, 70, 50), c3 = C(255, 190, 90), rate = 0.65, size = 360, tr = 0.86, light = 0.5, h = 450, sun = 38 },
-		Desert = { cover = 0.15, den = 0.3, col = C(255, 235, 200), c1 = C(255, 215, 150), c2 = C(255, 170, 100), c3 = C(255, 240, 200), rate = 0.5, size = 320, tr = 0.9, light = 0.4, h = 520, sun = 34 },
-		Fireflies = { cover = 0.25, den = 0.45, col = C(60, 100, 95), c1 = C(60, 200, 150), c2 = C(40, 90, 160), c3 = C(120, 255, 170), rate = 0.55, size = 330, tr = 0.88, light = 0.8, h = 560, moon = 26 },
-		Blizzard = { cover = 1, den = 1, col = C(200, 212, 228), c1 = C(215, 225, 240), c2 = C(170, 185, 205), c3 = C(235, 242, 250), rate = 1, size = 420, tr = 0.8, light = 0.2, flat = true, h = 420, sun = 6 },
-		Synthwave = { cover = 0.25, den = 0.5, col = C(255, 80, 200), c1 = C(255, 50, 190), c2 = C(50, 220, 255), c3 = C(190, 70, 255), rate = 1, size = 360, tr = 0.8, light = 1, h = 600, moon = 40 },
 	}
-	local ORDER = { "Default", "Space", "Galaxy", "Snow", "Rain", "Storm", "Sunset", "Dawn", "Midnight", "Neon", "BloodMoon", "Toxic", "Aurora", "Mist", "Volcano", "Sakura", "Autumn", "Desert", "Fireflies", "Blizzard", "Synthwave" }
+	local ORDER = { "Default", "Space", "Galaxy", "Snow", "Rain", "Storm", "Sunset", "Dawn", "Midnight", "Neon", "BloodMoon", "Toxic", "Aurora", "Mist", "Volcano" }
 
 	local function save()
 		if orig then return end
@@ -2335,22 +2300,9 @@ local SkyAPI = (function()
 		a.Decay = SKY.over.dec or p.atmo.dec
 		a.Glare = p.atmo.gl
 		a.Haze = p.atmo.hz
-		if SKY.Post then
-			local cc = ensure("ColorCorrectionEffect", "AuroraSky_CC")
-			cc.TintColor = p.tint or Color3.new(1, 1, 1)
-			cc.Saturation = p.sat or 0
-			cc.Contrast = p.con or 0
-			cc.Brightness = p.cb or 0
-			local bl = ensure("BloomEffect", "AuroraSky_Bloom")
-			if p.bloom then bl.Intensity, bl.Size, bl.Threshold = p.bloom[1] * 0.6, p.bloom[2], p.bloom[3] end
-			local ry = ensure("SunRaysEffect", "AuroraSky_Rays")
-			ry.Intensity = (p.rays or 0) * 0.6
-			ry.Spread = 0.85
-		else
-			for _, n in ipairs({ "AuroraSky_CC", "AuroraSky_Bloom", "AuroraSky_Rays" }) do
-				local o = Lighting:FindFirstChild(n)
-				if o then o:Destroy() end
-			end
+		for _, n in ipairs({ "AuroraSky_CC", "AuroraSky_Bloom", "AuroraSky_Rays" }) do
+			local o = Lighting:FindFirstChild(n)
+			if o then o:Destroy() end
 		end
 		local sk = Lighting:FindFirstChild("AuroraSky_Sky")
 		if sk and sk:GetAttribute("blank") ~= (p.blank and true or false) then sk:Destroy() end
@@ -2387,7 +2339,7 @@ local SkyAPI = (function()
 		part.Transparency = 1
 		part.Size = Vector3.new(80, 1, 80)
 		local em = Instance.new("ParticleEmitter")
-		em.Texture = f.tex and X.texId(f.tex) or "rbxasset://textures/particles/sparkles_main.dds"
+		em.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		em.Color = ColorSequence.new(f.c1, f.c2)
 		em.Size = NumberSequence.new(f.size)
 		em.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, f.tr), NumberSequenceKeypoint.new(0.85, f.tr), NumberSequenceKeypoint.new(1, 1) })
@@ -2543,711 +2495,6 @@ local SkyAPI = (function()
 		s:Play()
 		task.delay(10, function() s:Destroy() end)
 	end
-
-	------------------------------------------------ EKSTRA KATMANLAR (v2.1): ozel dokular, ortam sesleri, hava katmanlari, vinyet, aurora perdeleri, kayan yildiz/komet, yeni simsek
-	local V3 = Vector3.new
-	X.B64TEX = {
-		petal = [[
-iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAE5UlEQVR42u2b34tUZRjHP8+ZXXdzZa0117Qtw4qk2CwqaiMqSoIKo24KzCiCJbJ/oB833QXddlUXXURFREREIAiRIkZBhUKmbaZRrR
-Wataubq+Ocp4vznHqZZlvnvO95z6zOA3M1w5l5P+f7fJ/nfc470I1udONcDinjoqr6n+uKiJ71NFstvPn9+T6zYBWgqiIiqqo9wCAwDCTAcWAamBaR1P3sWZcCqjoC3AvcDKw2AMeASWAXsBM4ICKz
-nQIipAJGgaeA+4AL7doCKJCaCvYCnwAfAPs6QQUSSPYrgReAR4BFtuDmSJyU2Am8A2wXkcMLWgGq2gs8Djxndz6d47rqgAA4BHwMvAl8ISKnq0iJJIDjXwY8ACz/n8XjpERqr1XARuBFYL2q9pqaZE
-EAcOJa4Oo2VZeDSIBbgOeBh1V1MDaExDP3zzMA589z9+cCkct9HfAsMK6qwzEh+CrgAmAt0OcspogHpVY2nwGeVtVVsSD4AhgwCL4/VIAGsAx4EtgcC4IvgGXAUMG73wpCakA3ARtVdWnZEHwBXGz5
-H6p05UoYMiU8qqpLyoTgUwYTK30DAQG4EEaAcWBDXiI7UQFlSTOHsMba67tUNSlDBT4AFDgZ+O638oTrgM3AujJSoRAAR461EgG4ChsDNqnq8tAQEs8f11tiGrhK6wc2AA+qal9ICJ2cAs1+cJGVx5
-vMgKtvhQ1AI9KuNQVGgceAFaFU4EtyBqhHSINccT3AncBYKBX4XuSoDTgkogqGbRt9ZQgV+AL4DTgcCYD7m8eA+1V1kW+DFCIFpiJPsVKyqfPd1ijhowJfANPAL5GMsBnCKHC7qvb4qCCEAiaBU00D
-jhhesBS4B7jERwW+nWDDAMwSZrzWLojrgdt8KoLXUNRA/AT8HtkI3QHKDcBA0YoQ4q59DxygmqiZF6ypygMAjgATwOnIKsjN8CrgVlWtFTHDwgCcLztB9shrOqIRumY4CFwDLClihl4KcHxgn5XDWg
-VpIMAVtlmqJAVyH9jtlMPYMWKvuADyNBCRI2RPfafsmhrZB4aAtaqatOsD3gpwcu5b4McKyqECi8meUfa36wMhm5f9ZI+9ZyNDUPu+/iIe5A0gb0BE5Biw1Rqj2GmgNpdIqzLBPHYD26xL66jDUKUC
-cNrQP8kOPfxM+RPj5nX0VZICLarC58B2snlhrMZIi27Jk8CLz0viW8CeSDvEfGM0ZX1IpR6Qx1fAFmuTy1RBXgFO2Z6k3tSmxwdgFeEk8BGwI4IZim3H94pII+peYB5D/AZ43XaKZRpiYqZ7sFIPaA
-EiNTN8g2x8XgYEAf4CPiM7dtcZAJzmaAZ4H/jQqkLIBkntegeBrSIyU+ScYZkKyCFMAq8aiOMBIeTmtw34utJG6Awg7AFeAl4Dfg0AIXf/L4H3RGSq6CnTqO2qqg6RPeEdBy61hWgbv8M9l7ALeNn2
-H/WizwYk4uLzw5WDZEfqnwButF1c4wwVkdhnJ4BXgHdFpO6bR1QAoYfshOlDwB1kg83Fzl3WOVL1qA1e3gZ2iMiJEEZSWajqANk54/X8O95eaapQZ5t7CPgO+BTYIiI/hKyjVS3+H9NS1T6y84argc
-uBFbbwhrXTE2Rzxz9EpN5Jf7nxhtCqdVXV2lzH4kKfEpNOAdFqZ9n8/jnx17tudKMbUeNvf7cdaO8MDpkAAAAASUVORK5CYII=
-]],
-		leaf = [[
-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
-]],
-		flake = [[
-iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAIyElEQVR42u2be4xVVxXGf/vODHOZAUoJRh7OAKUIpmE0JaDYR1ArLZa0NE2LktpEqbaWphajjcbUxKJ/qQUCgtSmUm1MqxiatNTYoq
-TBB4EQLZhYKgJShodQoDxanvP5B9+JOyf3ce6dO9xBZic3M/fsfdZea+2911rf2utCX+trfa0nmqQgKVcDOjlJ4ZIQ+HJe7VxaEZKGSvqEpNZu0G01jaEp2rla7K5aK6Eh3vaSZkvaK+matJKyKlTS
-NaYxu1IaWVuuRmf9JmAlMPbCI+WAO4BtwPZkaCVk/Xe7adxhmvLO+q6kWZIa6mngkk+DpF/pQlvg/g9KOiDpgWoMWWonPWBa4/39y57r6YRu8qmHIhrNxK2STko6ImmCpC9IOihpXLVbN1LAONOaK2
-mIpJ2S9kv6sOdurMfq5ws8X+SVWSXp95JejIQIlTBqxcYGb43pfc9zPFrgnXw1u6CibRlCkAX5PtDh87kL2AH0BxYCw4AzwD0hhFV+dwjwA+D5EMIrCa0i9KcDs4FvhBAOu+9u4GdAI7AH+Kr/HwWM
-AcYDW4BvhxDOFaJfrGVelYjgeeAFCz0WmAp8BsjbeAXgCPB6tCKTgDnA6kjxKrAYAvp57HPAq6ax0TRHAk3Ao8ApP/u3+dli3sgqfC2PRV5Sm6TrJf1V0nlJ30wdj62SBhQLmqItP8BjF0V9MySdlr
-RO0hRJ7ZKa6xr4RJ+Q6rtN0llJuyWNcTCzLRGo1DmNlLDI7wyyQtZLOiXp04W8Ra8JjOwS85JW21j9UNLdko5KmlrOI0RGc6qkY5JmSvps5PYaa+37Qw2EHgm0Ap0hhJN+NgFYC7QAh4G3gFtCCKdL
-GajIEPYDXgUagCG2L58KIexMQmTbg5MhhM7u8N/YnWMQQugCZgL3A4clHQI67Rn+CUwDrgSWWfjknaKG1mPOSHrRngMrY4aksRZ8qBWzAlhRjm6PKCCa8HlgPXAVcDXQBnwc6ALeAQYBJ6uY4h+mcc
-J83gDsBTY4RN7h71QrfE/bg2ZJD0nqsmcYnsEGJGFtP0nP+Ow/VFeLnzVuL+QZJPWX9FsL8ngFRvAWv/O7JOosNU9vVUyD/06XdELSIUnXFlNCtPpXSHpN0nuJ26sb6qsRYsxJetIr+oykpkLoLVr9
-+zz2qbohvWLbtFJmIqE6JHU6mrs9hSRzCfhxNLld0j5JE6tIpBTlr6aBUpVK+JZXdoOkgUXGLvCY71QjfE0CIUktwPuB3UBXHLRIGgGcDSEczIq4IsaGAK8A1wILgNeBieZhC3AW+LmDpunA/gserr
-yLiwKo9wFNIYS9qflzQDtwIITwbrmVmiLpDUl3poxZTtJySS/HlrnCXfB544R065J03P/fV8nqRx4nb96WR/MlvN9pmaaUpO0z1CRpiZORk5PzGimn05NkMlDRuP6me94Cd/n/8ylF/MRjK6EdzFNn
-JGTC82TLsiQxwFm02WxAs1VSW0qbNxuozE9lg4t9ktV4OCVoegd0Rc8fjnOJJT4JT/PN080pXtssw+okmCq7ayMlDJe0ycFI/xThBz3hrHJew39HO5en1IqnW9K3U9LoUgxHip1lXh5M8djfvG+Kot
-CQ1ZU0RO5rt6Rl3hVx3yJJe2KYW2KF5hRZeRWxB5I0p8QOi2HznijXkIxtNs+7JXXEfQW9QIKmfH4WRPcF52yphwN/dBoqZ5AywKBnF/CGAUuhNNc5YJzBUhYIntDYYURZiu4EYDTwZ4OmhLc8cD2w
-D9gagb4u4LEQwsZE5jQaHAR8JKWAFn/vsKsKUV+X4WlrCcHk/qz5hyQ3ONz8lKI72DxcFQkp5w1zwEDLEytgUNE4wO5tqF8+a+0+68Tj/cC7JnYKmO/s7DxgDdDsCdI3T6d9S7Q8SpqW2wEB+IqTqK
-Xo3gr8GFjsjHQ+WrQVzhrf413aZDqHQginssLZtY7c2lN9dznNNS+jr26rwgi2ZaQ9z7zclXrebt7XZobTkZHJS1rpG5iOlF+dJultSYtTCdJCcDUXGcIsblApN9hQhGaIE6GSFpunaSleOyzDyuTi
-pGwc4GBhqa+jbiwQVOxzgjKfBZOnAqGlZQKhcx5TSSCUMy9Pm7d08HajZVlaMhCKtDlZ0puS7k25lpxdy7oEzFQRCs+UdKaI6zttBcysMhQeaN6WRbsk2X33WqbJadrFwNAwGz7FYKSbYKgF+DUwA1
-gCvGbPgoHRFTaUG4HbnE8k6xwlwFDOco4C9hcFQxcBDs/1am+T9IEiY5+qBhB1Bw5frIRIu9FYl6S5JRIiE220tkcYpPclRKpIi/3IK/uypJYyKbEkcbKw5itbp6ToZBdOHJV0Q4ak6JVOo5+QNKnX
-J0XLpMUbJf3GK7o8w+VoLgWeXogUecmlxfOSvuQM0K4s5TLRLmiS9JJjhM8VqkjpTZejg4ERqauxEc4rTjIg+XoI4Yksd3gRMp0N/BI4BmwGDvoq7K34aiyEcLQ7/Oe6IXjy7mwDpkeAj/nZeoOSBM
-1Vc3c30vwNBo6bJp7jEc/ZY/WDlShipMviWqNnY+zKjhvY/CFLSiqyHf18O/Qn03lT0rBoXKvnHNnrLL/P/rM2Ysts0I5UUSDxjqtNvmhaP43D23oLWqpEZobj/b2SPmRg050SmVZJm12HeF0pD1RP
-hTQb81/nbStJj0X93S2Sut1KrXmRVGMVwgYbog4ulMmN4kIVSN7fRwBvA6sjQdc4ozQNeInSZXLT7E2+Fs33N+A/7ltloPaepKRM7l++XdpQaYlcJdWbCfprAGbxv0LJv9gltQBPRDnA8SGEv/vdzX
-ZpZ1KJz0LJ0DMeuzlBg5I+aiWfd1rucc+RFErOshveBFRUKFlt5FeoVHZhD5fKronmmF8k8Ar1sPo5SZ90rH/sIhVLH6hbsXSBO7m4XH5hxPT/f7l8xOxNkn4h6erINT1nq53tTq74HeU600qErf8P
-Jkoch0vuJzM1zyBdzj+aunx/NlfOkNUg7O5Tbl/raz3T/gt2ilcY5EaX6wAAAABJRU5ErkJggg==
-]],
-		glow = [[
-iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFgklEQVR42uVba3PbOAwEKdlOmnbu///QXvyQyH6RZva2AAhKctJrPMMhk0iKdokXATjVWuUrf7J88c/4if870c/1byUgdfxOI6H+Hw
-lIgbV3nwW6/ukEpODcAlxhTs7f/xgCEGBk7X0QPK+ZjPrZBHhgtWGpRHUI4CFHEjEeCB5H7iBBOsAXIsJTk6cSkALAs0OI5wYtwAWAFkMy6kcQYIHGWVt7kuDtfFlGhnUCEsoeAznuAO8B1gbe05KA
-QuAReCISRCGiPoMAD/w6BmPdIiECflbW6wclpIuEcSd4BjwY62yoA0tAVcDPAHCG3Z/pOZtIGA8APwQGXp/gEMYSgLs/wzwDgQh8pnftJmHc4Oos8KMxMxGaFGi7P9OY6F7rU+i5rovskQBN3xmwNl
-okSAf4KehKhdzmJgmw/Hw2dv8EoHmNREUJmJb50bAfVuhsXdetApb+DwrgkzIsEiwCGPwAJKRGFLmODCTIFhVgMdPAayScadbIYCkQY/cZfDZ21RqZDlEqET0qoNmAkQhYwfNgEjwCVvCjIjHSiBiz
-Ajz1qoC3+57+I/jLMs4wIwkoBUK7/4BxV8jyYoYCBJSIFIw79N+TgAuMF4WI9X58qRkIuIvIDa6xjKU3MklB3WIDUtANWlLwuhCARJxJtIV0/+6QpEWI83LdTO9XFAxNG5CUhEXLBQ5k7c8AeB2vsF
-5J0Ai4L+Oq2IhKMcIJwA8KCcnA8x81GDsMoCcFA+k4S8G3ZX4lVUACWPSzoh4TuMhJCa740FV6JSCa9LDCYCThQhLwDYh4ATEX0P3r8qykGMdpuQe9RCvMTq3QueUFIsfgli1AAr4DCRci4EakVIoJ
-VtvA4K3jtoWj2wtII+2lEeGpwncReQMpENh9JGQ1iGcA7wH3Um9hCUjBXH9qZIGQDJaENxH5scyX5Zk3EflJ6nAjjzEEMk2tOsRvGeUxWLVJDTJanoLtwpuI/AM7/gKScKOAaWgkVaJFGJWEHAQcAR
-+1FSfSf1nWFwLd0u0ICU1Cvnx5PAcKFNbvaqCAUZQkxyrmmM5avcADrsN7rVqAVReoDSyqEazBio1HQjGyOg8AfgWDx0bwCkQ86BlMSAt8DdQff/MCtZGvl8YuM/iJwlv08w/FDf4Ukfdlvd43GSRY
-0tEiIRwH1GC5SgONx9k1vB2VwId/fheRf5f5Bvevz5saElEMyejKCGnFx4huTwr4EwQ4ify8FQojCVeDhKnDVohHREQCaiBtjTm8EfSdEx91ufbWOAy9AwFsFx70P5kIz0iG8wERq64ZujX6uyvneT
-zyRo7DV0cVPANZGhVkl4CqnJtbFp6zt1bWd833RRIid9h5lII7qMFDeQ/LU5hqMHaIv2fpM2VvcyPdFU2J3Ql81BaUqBpEbQDW3DDrMhmHE5YgLd0VTYreaGYCNFvgGcOQFxDqxuCaPJNgVWww1d2b
-FmdXem+4Rc8jbPYCHPgk2i0v88KVnolsRKQw8lDIsCSgpQLdXsCSggjwapwBtpTGLDI08Z97dj9SG+TODSbBsx0FsrfTzuIoSpC23qT/URXgFxRqTmhVbOaDyuPaiB6WdvUHMHiRdotbFHxvg4Q2t9
-zgrhYZ7rDQ2tLE0f8jW2S8UUgFwr2DUQnArossem+eFTEe1SQ1G+uyVf+jBLRI0OryWKCc5XltctGT4G4CIpKABGSq1x/VKKkB3gy+lwCNBNzB7DQsHNEqawEOBz1HEKAZFezGysrZ4chm6RpIkMqz
-CeCX5eprUpoTihzfLr+7U3wPAZqL5N896wsTVlucfDQBYoBnyRA57iszhwE/igCPiCrHfGmqN+f/KQSIAyQpqbZeQuVo4M8ioPWiLSL+mi9ORkB9ma/O9krJh36+fHn8F5prqbwHuLr2AAAAAElFTk
-SuQmCC
-]],
-		ring = [[
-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
-]],
-		spark = [[
-iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFY0lEQVR42t1a21IbORA9kmWckBtgJ7D7uv+Rj9//yHOAQAIBs8EzI+2DW1VdXS3N2IyEbVV1DYymbJ3Tpy/S2IQQUGlMAbwDcALgAs
-A/AL7S3L8AvgG4BHAHYAmgqbEoWwm8oe+yACbsb9MzV3w41Bs2ARTKPVtzUbW+xygkRAVI8KbW2lzlEJgw0xTA5w4qBGzCTM/8QYSAZTKfJFSgzVUJA1tJ/hpYq+SEiZIjDkIBWoxrSTCVI/aWAJuR
-ud1gfm+ToEmAcwwkxL2q1cBWAG8FcJdJgql5s48E5DL8kCpQJRfYStJ3ikkCUs8UDQVbwftOAdgXAk7JFXZfkmCfV10mCaasA+ABBLruLAEmAX4qrjkC+LONQkC0nSPA9Hh+qtyzbB25ZyUBfiwS3M
-jgNSCacRWg5/lOEAAA7VgkuELgOYAjxWZkR/QZ/H9uLSNASn8UElyBhJcC/gbAMYD3AD7Q9T19Trz3BOAZwIqsVeTPR5zztQkwG4Cf0WHoBwCf6FA02kf6vBMAjwSee12TvxHW0XUrNbgXAE9lew78
-WAA/BXAGYE52Sp87B/AfZX3N4xr4uIZWKGEjItwGUjc9jYv0fgQfgc8BLAB8JluQga7PLNaHqK5h62iFWgb3DG7Dg8xceyu9r4H/QnZOFsc5S2q5IfcJrbBOUUOWDMfYlaBNZsPCW9WpQsA7kn0EH7
-1+jvVLkQsmf9DfnViLURSwZIQ3BLph4Fsld3imLElGiAu3CZmndmouI/83zPtc9hH8X3RfjoUCOihHa3+oQjQMvKYCSYQWHt6Rt2wCeM7zLqGAY+b9BZP8BYC/KQmmxjyz64treWIEtAoJKSVoRHhH
-npps4Plcq3tENf2EgH4mAqLnzwYk3LNE9o/fOxMEtAMISCmhc7S4nOetcmSVImIm5M+lP9+g3M4Z+Pj9U1ZanwcAbwVoVQkO67e02ju7yQBFyJwwYwqI8X8uEt7QsRBef0uf/SgI6DKWkn7HQ+CryP
-wyGZrMmxuZO2IIfGQ54CXjlOwGwC8Av4mAVaLc+UwJ9EolCNXewu7qcFj/OGEXQwDk9StSwC3WP54YPQS+FUiCj9Tb883NpuFwg/UvRq4A/GAEPIydBC9HLoNxS8s3NrGUDa0Et7Su7wCuiYCfTAGj
-lsG7kRsh7vWgtLd9vcBPAn5J4K9ZErwv0QgtR26FV8LzUNrbecbz35n0r0X8P5RohZuRN0MrZVur9fiLRMzzuI/go/eX7LRotM0Qbzk70Xu3A7bDDSOgVeQvNzaBbW1PWbbnMX8twPPkt8rkgK23w9
-rwjBQtPFrl6Jpb3wGLYwRcMcmnwD8J8E0P+BcfiGhkeFq876m9vudkZ0Il84bJ/4ci+wh+2eP94kdiXMadIEJ+cUhkfyM2Nm8JZEx+t1QBIvB75vlnRoD0frcN8JeeCgdxVh8S4CPgpcgdsWP8Tc/e
-MbtPeF3z/qsdi/PQ0M7rjfKq7A95M25pH8lA1we6PrFSt+qJ+1d/MQKWbFqFAO51DoZLGuL/FPDRwY/5blCSEL3fsCPsJhG/YP83CWtLgB/77XBg1cGIctlmgEC5n+vzRwM/NgGShJYRoPXtneg12s
-yzRcCXICAmRiNA5byJDZ71Yy+21O8EvVBCl+naIPbw2q6uCPiSBATRLW6rgK6U9EsTIFWQa5sx4BlfapElCQgKCUNDYOi+YqcJ0EJBO69D5hirKPgaBPhMKHixy0zN+30mIJULvDg06RLP+NKLq0FA
-UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESHl5srOv4HAN7AICM4XQ4AAAAASUVORK5CYII=
-]],
-	}
-	X.B64SND = {}
-	X.FALLBACK = "rbxasset://textures/particles/sparkles_main.dds"
-	X.SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-	X.rp = RaycastParams.new()
-	X.rp.FilterType = Enum.RaycastFilterType.Exclude
-	X.rp.IgnoreWater = true
-
-	-- ortam sesi (key) eslemeleri ve taban ses seviyeleri
-	X.SOUND = { Space = "space", Galaxy = "chime", Aurora = "chime", Snow = "snowwind", Rain = "breeze", Storm = "gale", Sunset = "breeze", Dawn = "birds",
-		Midnight = "night", Neon = "neon", BloodMoon = "dread", Toxic = "bubbles", Mist = "breeze", Volcano = "rumble", Sakura = "sakura",
-		Autumn = "leaves", Desert = "desert", Fireflies = "night", Blizzard = "gale", Synthwave = "neon" }
-	X.AMBV = { space = 0.6, chime = 0.65, breeze = 0.8, snowwind = 0.85, gale = 0.95, night = 0.75, birds = 0.75, neon = 0.5, dread = 0.75,
-		bubbles = 0.65, rumble = 0.95, desert = 0.85, leaves = 0.85, sakura = 0.75 }
-
-	function X.loadTex()
-		if X.texTried then return end
-		X.texTried = true
-		local gca = getcustomasset or getsynasset
-		if not (writefile and gca) then return end
-		for k, s in pairs(X.B64TEX) do
-			pcall(function()
-				local fn = "AuroraX_t_" .. k .. ".png"
-				writefile(fn, b64dec((s:gsub("%s", ""))))
-				X.tex[k] = gca(fn)
-			end)
-		end
-		X.B64TEX = nil
-	end
-	function X.texId(k)
-		if k == "smoke" then return X.SMOKE end
-		X.loadTex()
-		return X.tex[k] or X.FALLBACK
-	end
-
-	function X.ambId(k)
-		if X.snd[k] ~= nil then return X.snd[k] or nil end
-		X.snd[k] = false
-		local src = X.B64SND and X.B64SND[k]
-		if not src then return nil end
-		local ok, id = pcall(function()
-			local gca = getcustomasset or getsynasset
-			if not (writefile and gca) then return nil end
-			local fn = "AuroraX_a_" .. k .. ".ogg"
-			writefile(fn, b64dec((src:gsub("%s", ""))))
-			return gca(fn)
-		end)
-		if ok and id and id ~= "" then
-			X.snd[k] = id
-			return id
-		end
-		return nil
-	end
-	function X.ambVol()
-		return SKY.AmbVol * (X.AMBV[X.ambKey] or 0.7) * (X.covered and 0.5 or 1)
-	end
-	function X.ambStop()
-		local s = X.amb
-		X.amb, X.ambEq, X.ambKey = nil, nil, nil
-		if s then
-			tween(s, 0.8, { Volume = 0 })
-			task.delay(0.9, function() s:Destroy() end)
-		end
-	end
-	function X.ambStart(key)
-		X.ambStop()
-		if not key or not SKY.Ambient then return end
-		local id = X.ambId(key)
-		if not id then return end
-		local s = Instance.new("Sound")
-		s.Name = "AuroraAmbience"
-		s.SoundId = id
-		s.Looped = true
-		s.Volume = 0
-		local eq = Instance.new("EqualizerSoundEffect")
-		eq.HighGain = X.covered and -18 or 0
-		eq.Parent = s
-		s.Parent = game:GetService("SoundService")
-		X.amb, X.ambEq, X.ambKey = s, eq, key
-		s:Play()
-		tween(s, 2.5, { Volume = X.ambVol() })
-	end
-	-- tek seferlik efekt sesi (kayan yildiz vb.)
-	function X.sfx(key, vol)
-		if not SKY.Ambient then return end
-		local id = X.ambId(key)
-		if not id then return end
-		local s = Instance.new("Sound")
-		s.SoundId = id
-		s.Volume = math.clamp(vol * SKY.AmbVol * 2, 0, 2)
-		s.PlaybackSpeed = 0.9 + math.random() * 0.25
-		s.Parent = game:GetService("SoundService")
-		s:Play()
-		task.delay(6, function() s:Destroy() end)
-	end
-
-	-- ===== katman tanimlari: tex, c1/c2 renk, size/life/speed {min,max}, rate, box (alan), off (kameraya gore konum), dir (yayilim yonu), weather (cati altinda kapanir)
-	X.LAYERS = {
-		Space = {
-			{ tex = "spark", c1 = C(255, 255, 255), c2 = C(190, 175, 255), size = { 0.8, 2.2 }, life = { 4, 8 }, speed = { 0, 0.2 }, rate = 14, box = V3(300, 160, 300), off = V3(0, 40, 0), tr = 0.1, light = 1, twinkle = true, rs = { -25, 25 } },
-			{ tex = "glow", c1 = C(120, 80, 255), c2 = C(255, 110, 220), size = { 8, 18 }, life = { 9, 14 }, speed = { 0.2, 0.8 }, rate = 3.5, box = V3(260, 120, 260), off = V3(0, 50, 0), tr = 0.72, light = 1 },
-		},
-		Galaxy = {
-			{ tex = "spark", c1 = C(255, 190, 245), c2 = C(150, 190, 255), size = { 0.9, 2.6 }, life = { 4, 8 }, speed = { 0, 0.3 }, rate = 16, box = V3(300, 160, 300), off = V3(0, 40, 0), tr = 0.1, light = 1, twinkle = true, rs = { -30, 30 } },
-			{ tex = "glow", c1 = C(255, 90, 210), c2 = C(110, 130, 255), size = { 10, 22 }, life = { 9, 15 }, speed = { 0.3, 1 }, rate = 4, box = V3(260, 120, 260), off = V3(0, 50, 0), tr = 0.7, light = 1 },
-			{ tex = "glow", c1 = C(190, 120, 255), c2 = C(255, 170, 230), size = { 0.6, 1.6 }, life = { 6, 10 }, speed = { 0.5, 1.5 }, rate = 12, box = V3(120, 50, 120), off = V3(0, 10, 0), tr = 0.25, light = 1, sway = { 0.8, 0.5 } },
-		},
-		Snow = {
-			{ tex = "flake", c1 = C(255, 255, 255), c2 = C(220, 235, 255), size = { 0.25, 0.55 }, life = { 8, 11 }, speed = { 2, 4 }, rate = 110, acc = V3(2, -0.4, 1), sway = { 3, 0.6 }, box = V3(150, 1, 150), off = V3(0, 48, 0), spread = 22, tr = 0.05, weather = true, rs = { -90, 90 }, light = 0.15 },
-			{ tex = "flake", c1 = C(255, 255, 255), c2 = C(235, 245, 255), size = { 0.8, 1.3 }, life = { 6, 8 }, speed = { 3, 5 }, rate = 16, acc = V3(2, -0.4, 1), sway = { 4, 0.45 }, box = V3(60, 1, 60), off = V3(0, 30, 0), spread = 20, tr = 0.1, weather = true, rs = { -70, 70 }, light = 0.2 },
-			{ tex = "smoke", c1 = C(238, 243, 252), c2 = C(220, 230, 245), size = { 30, 55 }, life = { 8, 12 }, speed = { 6, 10 }, rate = 2.5, box = V3(1, 40, 220), off = V3(-130, 10, 0), dir = "Right", spread = 8, tr = 0.9, light = 0.1 },
-			{ tex = "smoke", c1 = C(235, 242, 252), c2 = C(215, 228, 245), size = { 20, 40 }, life = { 9, 14 }, speed = { 1, 3 }, rate = 3, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.9, light = 0.1 },
-		},
-		Rain = {
-			{ tex = "smoke", c1 = C(165, 175, 190), c2 = C(140, 150, 165), size = { 25, 45 }, life = { 9, 14 }, speed = { 1, 3 }, rate = 2.5, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.9, light = 0 },
-		},
-		Storm = {
-			{ tex = "leaf", c1 = C(95, 105, 80), c2 = C(130, 105, 60), size = { 0.8, 1.6 }, life = { 3, 4.5 }, speed = { 40, 60 }, rate = 14, box = V3(1, 50, 150), off = V3(-130, 5, 0), dir = "Right", spread = 12, acc = V3(0, -1, 3), sway = { 4, 1.2 }, tr = 0.1, weather = true, rs = { -300, 300 } },
-			{ tex = "smoke", c1 = C(70, 78, 92), c2 = C(55, 62, 76), size = { 40, 70 }, life = { 6, 9 }, speed = { 25, 40 }, rate = 3, box = V3(1, 60, 220), off = V3(-140, 15, 0), dir = "Right", spread = 6, tr = 0.88, light = 0 },
-		},
-		Sunset = {
-			{ tex = "glow", c1 = C(255, 205, 120), c2 = C(255, 150, 90), size = { 0.5, 1.5 }, life = { 6, 10 }, speed = { 0.3, 1 }, rate = 14, box = V3(120, 30, 120), off = V3(0, 15, 0), tr = 0.2, light = 1, sway = { 0.8, 0.5 } },
-			{ tex = "smoke", c1 = C(255, 175, 125), c2 = C(255, 130, 110), size = { 60, 100 }, life = { 10, 15 }, speed = { 0.5, 1.5 }, rate = 1.6, box = V3(260, 20, 260), off = V3(0, 30, 0), tr = 0.93, light = 0.6 },
-		},
-		Dawn = {
-			{ tex = "spark", c1 = C(255, 255, 255), c2 = C(255, 215, 235), size = { 0.5, 1.2 }, life = { 3, 6 }, speed = { 0, 0.3 }, rate = 12, box = V3(100, 20, 100), off = V3(0, 8, 0), tr = 0.15, light = 1, twinkle = true },
-			{ tex = "smoke", c1 = C(255, 228, 232), c2 = C(245, 205, 225), size = { 30, 55 }, life = { 9, 14 }, speed = { 1, 2.5 }, rate = 2.6, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.9, light = 0.4 },
-			{ tex = "glow", c1 = C(255, 190, 215), c2 = C(215, 190, 255), size = { 1, 2.5 }, life = { 7, 11 }, speed = { 0.2, 0.8 }, rate = 5, box = V3(140, 40, 140), off = V3(0, 15, 0), tr = 0.55, light = 1 },
-		},
-		Midnight = {
-			{ tex = "glow", c1 = C(200, 255, 120), c2 = C(255, 255, 170), size = { 0.5, 1 }, life = { 5, 9 }, speed = { 0.5, 1.5 }, rate = 6, box = V3(90, 14, 90), off = V3(0, 5, 0), tr = 0.1, light = 1, twinkle = true, sway = { 1.5, 0.7 } },
-			{ tex = "spark", c1 = C(190, 210, 255), c2 = C(140, 170, 255), size = { 0.6, 1.4 }, life = { 4, 8 }, speed = { 0, 0.2 }, rate = 8, box = V3(260, 140, 260), off = V3(0, 40, 0), tr = 0.15, light = 1, twinkle = true },
-		},
-		Neon = {
-			{ tex = "spark", c1 = C(255, 60, 220), c2 = C(60, 230, 255), size = { 0.6, 1.5 }, life = { 4, 7 }, speed = { 3, 6 }, rate = 22, box = V3(100, 1, 100), off = V3(0, -4, 0), dir = "Top", spread = 20, tr = 0.1, light = 1, twinkle = true, rs = { -60, 60 } },
-			{ tex = "glow", c1 = C(255, 60, 220), c2 = C(60, 230, 255), size = { 8, 16 }, life = { 6, 10 }, speed = { 1, 2 }, rate = 2.5, box = V3(200, 40, 200), off = V3(0, 20, 0), tr = 0.75, light = 1 },
-		},
-		BloodMoon = {
-			{ tex = "glow", c1 = C(255, 200, 80), c2 = C(255, 50, 30), size = { 0.3, 0.8 }, life = { 5, 8 }, speed = { 2, 5 }, rate = 28, acc = V3(1, 2, 0.5), box = V3(100, 1, 100), off = V3(0, -5, 0), dir = "Top", spread = 35, tr = 0.05, light = 1, sway = { 1.5, 0.8 } },
-			{ tex = "smoke", c1 = C(160, 20, 28), c2 = C(110, 12, 20), size = { 30, 55 }, life = { 9, 13 }, speed = { 1, 3 }, rate = 3, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.85, light = 0.3 },
-			{ tex = "flake", c1 = C(90, 80, 80), c2 = C(60, 50, 50), size = { 0.25, 0.5 }, life = { 8, 11 }, speed = { 1.5, 3 }, rate = 18, box = V3(130, 1, 130), off = V3(0, 45, 0), spread = 25, tr = 0.25, weather = true, sway = { 2, 0.5 }, rs = { -60, 60 } },
-		},
-		Toxic = {
-			{ tex = "ring", c1 = C(195, 255, 110), c2 = C(120, 225, 60), size = { 0.6, 2.2 }, life = { 4, 7 }, speed = { 1.5, 3.5 }, rate = 14, box = V3(100, 1, 100), off = V3(0, -6, 0), dir = "Top", spread = 15, tr = 0.35, light = 0.6, sway = { 1, 0.6 }, rs = { -20, 20 } },
-			{ tex = "smoke", c1 = C(135, 215, 60), c2 = C(90, 170, 40), size = { 30, 55 }, life = { 9, 13 }, speed = { 1, 3 }, rate = 3, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.85, light = 0.4 },
-			{ tex = "glow", c1 = C(200, 255, 90), c2 = C(140, 235, 70), size = { 0.4, 1 }, life = { 5, 9 }, speed = { 0.4, 1.2 }, rate = 9, box = V3(100, 20, 100), off = V3(0, 6, 0), tr = 0.1, light = 1, twinkle = true, sway = { 1.2, 0.6 } },
-		},
-		Aurora = {
-			{ tex = "spark", c1 = C(255, 255, 255), c2 = C(170, 255, 230), size = { 0.8, 2.2 }, life = { 4, 8 }, speed = { 0, 0.2 }, rate = 16, box = V3(300, 160, 300), off = V3(0, 40, 0), tr = 0.1, light = 1, twinkle = true, rs = { -25, 25 } },
-			{ tex = "glow", c1 = C(70, 255, 190), c2 = C(160, 120, 255), size = { 1, 3 }, life = { 6, 10 }, speed = { 0.3, 1 }, rate = 8, box = V3(120, 60, 120), off = V3(0, 30, 0), tr = 0.45, light = 1, sway = { 0.8, 0.4 } },
-		},
-		Mist = {
-			{ tex = "smoke", c1 = C(205, 215, 210), c2 = C(180, 195, 188), size = { 40, 70 }, life = { 9, 14 }, speed = { 1, 3 }, rate = 5, box = V3(220, 12, 220), off = V3(0, -2, 0), dir = "Right", spread = 30, tr = 0.86, light = 0.2 },
-			{ tex = "spark", c1 = C(255, 255, 255), c2 = C(220, 240, 230), size = { 0.4, 1 }, life = { 4, 7 }, speed = { 0, 0.3 }, rate = 6, box = V3(100, 20, 100), off = V3(0, 8, 0), tr = 0.2, light = 0.8, twinkle = true },
-		},
-		Volcano = {
-			{ tex = "glow", c1 = C(255, 205, 60), c2 = C(255, 70, 20), size = { 0.4, 1 }, life = { 3, 5 }, speed = { 6, 14 }, rate = 45, acc = V3(2, 3, 1), box = V3(100, 1, 100), off = V3(0, -6, 0), dir = "Top", spread = 40, tr = 0.05, light = 1, sway = { 2, 1 } },
-			{ tex = "flake", c1 = C(150, 140, 135), c2 = C(95, 88, 84), size = { 0.3, 0.7 }, life = { 8, 11 }, speed = { 2, 4 }, rate = 32, box = V3(130, 1, 130), off = V3(0, 45, 0), spread = 20, tr = 0.2, weather = true, sway = { 2, 0.5 }, rs = { -80, 80 } },
-			{ tex = "smoke", c1 = C(55, 44, 40), c2 = C(35, 28, 26), size = { 40, 80 }, life = { 8, 12 }, speed = { 3, 6 }, rate = 2.6, box = V3(150, 1, 150), off = V3(0, -8, 0), dir = "Top", spread = 15, tr = 0.8, light = 0 },
-		},
-		Sakura = {
-			{ tex = "petal", c1 = C(255, 170, 200), c2 = C(255, 215, 228), size = { 0.5, 1 }, life = { 9, 13 }, speed = { 1.5, 3 }, rate = 36, acc = V3(1.5, -0.3, 0.5), sway = { 3, 0.5 }, box = V3(150, 1, 150), off = V3(0, 42, 0), spread = 28, tr = 0.05, weather = true, rs = { -180, 180 }, light = 0.15 },
-			{ tex = "petal", c1 = C(255, 160, 195), c2 = C(255, 205, 225), size = { 1, 1.7 }, life = { 7, 10 }, speed = { 2, 3.5 }, rate = 7, acc = V3(1.5, -0.3, 0.5), sway = { 3.5, 0.4 }, box = V3(60, 1, 60), off = V3(0, 30, 0), spread = 25, tr = 0.1, weather = true, rs = { -140, 140 }, light = 0.2 },
-			{ tex = "spark", c1 = C(255, 235, 245), c2 = C(255, 190, 225), size = { 0.5, 1.2 }, life = { 3, 6 }, speed = { 0, 0.3 }, rate = 10, box = V3(110, 24, 110), off = V3(0, 10, 0), tr = 0.15, light = 1, twinkle = true },
-			{ tex = "smoke", c1 = C(255, 215, 228), c2 = C(245, 190, 215), size = { 30, 55 }, life = { 9, 14 }, speed = { 1, 2.5 }, rate = 2.4, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.9, light = 0.4 },
-		},
-		Autumn = {
-			{ tex = "leaf", c1 = C(235, 115, 30), c2 = C(255, 150, 50), size = { 0.8, 1.5 }, life = { 8, 12 }, speed = { 2, 4 }, rate = 9, acc = V3(2, -0.5, 1), sway = { 4, 0.55 }, box = V3(140, 1, 140), off = V3(0, 40, 0), spread = 28, tr = 0.05, weather = true, rs = { -200, 200 } },
-			{ tex = "leaf", c1 = C(200, 45, 25), c2 = C(230, 70, 35), size = { 0.8, 1.5 }, life = { 8, 12 }, speed = { 2, 4 }, rate = 7, acc = V3(2, -0.5, 1), sway = { 4, 0.5 }, box = V3(140, 1, 140), off = V3(0, 40, 0), spread = 28, tr = 0.05, weather = true, rs = { -200, 200 } },
-			{ tex = "leaf", c1 = C(255, 205, 70), c2 = C(240, 170, 40), size = { 0.7, 1.3 }, life = { 8, 12 }, speed = { 2, 4 }, rate = 7, acc = V3(2, -0.5, 1), sway = { 4, 0.6 }, box = V3(140, 1, 140), off = V3(0, 40, 0), spread = 28, tr = 0.05, weather = true, rs = { -200, 200 } },
-			{ tex = "glow", c1 = C(255, 190, 110), c2 = C(255, 150, 80), size = { 0.4, 1 }, life = { 5, 9 }, speed = { 0.3, 1 }, rate = 9, box = V3(110, 24, 110), off = V3(0, 10, 0), tr = 0.25, light = 1, sway = { 0.8, 0.5 } },
-		},
-		Desert = {
-			{ tex = "glow", c1 = C(235, 205, 150), c2 = C(215, 180, 125), size = { 0.3, 0.6 }, life = { 2.5, 3.5 }, speed = { 30, 50 }, rate = 120, box = V3(1, 40, 180), off = V3(-100, 8, 0), dir = "Right", spread = 8, acc = V3(0, -1, 2), tr = 0.35, light = 0.1, weather = true, sway = { 3, 1 } },
-			{ tex = "smoke", c1 = C(225, 190, 135), c2 = C(205, 165, 110), size = { 50, 90 }, life = { 8, 12 }, speed = { 8, 14 }, rate = 3, box = V3(1, 40, 220), off = V3(-140, 5, 0), dir = "Right", spread = 8, tr = 0.85, light = 0.2 },
-			{ tex = "spark", c1 = C(255, 245, 215), c2 = C(255, 225, 170), size = { 0.4, 1 }, life = { 3, 5 }, speed = { 0.3, 1 }, rate = 10, box = V3(110, 14, 110), off = V3(0, 6, 0), tr = 0.2, light = 1, twinkle = true },
-		},
-		Fireflies = {
-			{ tex = "glow", c1 = C(210, 255, 110), c2 = C(255, 245, 150), size = { 0.5, 1.1 }, life = { 5, 9 }, speed = { 0.5, 1.5 }, rate = 14, box = V3(100, 16, 100), off = V3(0, 5, 0), tr = 0.05, light = 1, twinkle = true, sway = { 1.6, 0.7 } },
-			{ tex = "glow", c1 = C(170, 255, 140), c2 = C(255, 255, 170), size = { 2, 4 }, life = { 7, 11 }, speed = { 0.3, 0.9 }, rate = 2.5, box = V3(120, 20, 120), off = V3(0, 8, 0), tr = 0.7, light = 1, sway = { 1, 0.5 } },
-			{ tex = "smoke", c1 = C(70, 130, 120), c2 = C(50, 100, 100), size = { 30, 55 }, life = { 9, 13 }, speed = { 1, 2.5 }, rate = 3, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 25, tr = 0.88, light = 0.3 },
-			{ tex = "spark", c1 = C(200, 255, 230), c2 = C(150, 230, 255), size = { 0.5, 1.2 }, life = { 4, 8 }, speed = { 0, 0.2 }, rate = 8, box = V3(260, 140, 260), off = V3(0, 40, 0), tr = 0.15, light = 1, twinkle = true },
-		},
-		Blizzard = {
-			{ tex = "flake", c1 = C(255, 255, 255), c2 = C(225, 238, 255), size = { 0.35, 0.7 }, life = { 3, 4 }, speed = { 40, 60 }, rate = 260, box = V3(1, 60, 200), off = V3(-110, 15, 0), dir = "Right", spread = 10, acc = V3(0, -3, 3), sway = { 5, 1.4 }, tr = 0.05, weather = true, rs = { -200, 200 }, light = 0.2 },
-			{ tex = "smoke", c1 = C(235, 242, 252), c2 = C(210, 222, 240), size = { 40, 70 }, life = { 5, 8 }, speed = { 25, 40 }, rate = 5, box = V3(1, 60, 220), off = V3(-140, 12, 0), dir = "Right", spread = 6, tr = 0.82, light = 0.2 },
-			{ tex = "smoke", c1 = C(230, 238, 250), c2 = C(205, 218, 238), size = { 25, 45 }, life = { 6, 9 }, speed = { 8, 16 }, rate = 4, box = V3(200, 2, 200), off = V3(0, -3, 0), dir = "Right", spread = 20, tr = 0.85, light = 0.2 },
-		},
-		Synthwave = {
-			{ tex = "spark", c1 = C(255, 60, 200), c2 = C(60, 230, 255), size = { 0.7, 1.6 }, life = { 4, 7 }, speed = { 3, 7 }, rate = 26, box = V3(110, 1, 110), off = V3(0, -4, 0), dir = "Top", spread = 18, tr = 0.1, light = 1, twinkle = true, rs = { -70, 70 } },
-			{ tex = "glow", c1 = C(255, 230, 90), c2 = C(255, 90, 190), size = { 0.5, 1.2 }, life = { 5, 8 }, speed = { 0.5, 1.5 }, rate = 10, box = V3(120, 30, 120), off = V3(0, 12, 0), tr = 0.2, light = 1, sway = { 1, 0.6 } },
-			{ tex = "glow", c1 = C(255, 50, 190), c2 = C(50, 220, 255), size = { 10, 20 }, life = { 6, 10 }, speed = { 1, 2 }, rate = 2.6, box = V3(220, 40, 220), off = V3(0, 20, 0), tr = 0.78, light = 1 },
-		},
-	}
-
-	-- ekran kenarlari vinyet (renk, kenar saydamligi, kalinlik, nabiz hizi/miktari, istege bagli 2. renk)
-	X.VIG = {
-		Snow = { c = C(195, 220, 255), tr = 0.82, size = 0.2 },
-		Blizzard = { c = C(220, 235, 255), tr = 0.62, size = 0.3, pulse = { 0.7, 0.18 } },
-		Rain = { c = C(20, 28, 40), tr = 0.8, size = 0.2 },
-		Storm = { c = C(10, 14, 24), tr = 0.68, size = 0.26, pulse = { 0.5, 0.1 } },
-		Sunset = { c = C(255, 110, 60), tr = 0.88, size = 0.2 },
-		Dawn = { c = C(255, 170, 200), tr = 0.9, size = 0.18 },
-		Sakura = { c = C(255, 150, 190), tr = 0.88, size = 0.2 },
-		Autumn = { c = C(220, 100, 30), tr = 0.86, size = 0.2 },
-		Desert = { c = C(235, 180, 90), tr = 0.88, size = 0.2 },
-		Neon = { c = C(255, 40, 210), c2 = C(40, 220, 255), tr = 0.75, size = 0.24, pulse = { 1.2, 0.12 } },
-		Synthwave = { c = C(255, 40, 180), c2 = C(50, 200, 255), tr = 0.72, size = 0.26, pulse = { 1.4, 0.12 } },
-		BloodMoon = { c = C(190, 15, 20), tr = 0.6, size = 0.3, pulse = { 1.1, 0.22 } },
-		Toxic = { c = C(110, 200, 40), tr = 0.78, size = 0.24, pulse = { 0.9, 0.15 } },
-		Volcano = { c = C(255, 90, 20), tr = 0.7, size = 0.26, pulse = { 1.6, 0.2 } },
-		Fireflies = { c = C(10, 40, 30), tr = 0.75, size = 0.24 },
-		Midnight = { c = C(10, 15, 40), tr = 0.8, size = 0.22 },
-		Aurora = { c = C(40, 200, 150), c2 = C(130, 90, 230), tr = 0.9, size = 0.18, pulse = { 0.3, 0.1 } },
-		Mist = { c = C(200, 215, 210), tr = 0.8, size = 0.24 },
-	}
-
-	-- aurora perdeleri: gokyuzunde dalgalanan dikey isik huzmeleri (SurfaceGui)
-	X.CURT = {
-		Aurora = { n = 3, cols = { C(60, 255, 170), C(70, 235, 255), C(165, 100, 255), C(90, 255, 140) } },
-		Galaxy = { n = 2, cols = { C(255, 90, 210), C(130, 140, 255), C(190, 100, 255) } },
-		Synthwave = { n = 3, cols = { C(255, 50, 190), C(50, 220, 255), C(190, 70, 255) } },
-	}
-
-	function X.clear()
-		if X.folder then X.folder:Destroy() end
-		if X.gui then X.gui:Destroy() end
-		X.folder, X.gui, X.layers, X.vig, X.curt = nil, nil, {}, nil, {}
-	end
-
-	function X.add(c)
-		local part = Instance.new("Part")
-		part.Name = "AuroraXL"
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Transparency = 1
-		part.Size = c.box or V3(120, 1, 120)
-		local em = Instance.new("ParticleEmitter")
-		em.Texture = X.texId(c.tex or "glow")
-		em.Color = ColorSequence.new(c.c1, c.c2 or c.c1)
-		local s0, s1 = c.size[1], c.size[2]
-		local mean, env = (s0 + s1) / 2, (s1 - s0) / 2
-		local g = c.grow or 1
-		em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, mean, env), NumberSequenceKeypoint.new(1, mean * g, env * g) })
-		local tr = c.tr or 0.2
-		if c.twinkle then
-			local hi = math.min(1, tr + 0.6)
-			em.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.12, tr), NumberSequenceKeypoint.new(0.28, hi), NumberSequenceKeypoint.new(0.44, tr), NumberSequenceKeypoint.new(0.6, hi), NumberSequenceKeypoint.new(0.78, tr), NumberSequenceKeypoint.new(1, 1) })
-		else
-			em.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.15, tr), NumberSequenceKeypoint.new(0.85, tr), NumberSequenceKeypoint.new(1, 1) })
-		end
-		em.Lifetime = NumberRange.new(c.life[1], c.life[2])
-		em.Speed = NumberRange.new(c.speed[1], c.speed[2])
-		local rate0 = c.rate * 0.6 * (LITE and 0.6 or 1)
-		em.Rate = rate0 * SKY.Density
-		em.Acceleration = c.acc or Vector3.new(0, 0, 0)
-		em.EmissionDirection = Enum.NormalId[c.dir or "Bottom"]
-		local sp = c.spread or 180
-		em.SpreadAngle = Vector2.new(sp, sp)
-		em.Rotation = NumberRange.new(0, 360)
-		local rs = c.rs or { -30, 30 }
-		em.RotSpeed = NumberRange.new(rs[1], rs[2])
-		em.LightEmission = c.light or 0
-		em.LightInfluence = c.li or 0.2
-		em.LockedToPart = false
-		em.Parent = part
-		part.Parent = X.folder
-		table.insert(X.layers, { part = part, em = em, off = c.off or V3(0, 40, 0), sway = c.sway, acc = c.acc or Vector3.new(0, 0, 0), weather = c.weather, ph = math.random() * 6.28, rate0 = rate0 })
-		if c.weather and X.covered then em.Enabled = false end
-	end
-
-	function X.vigBuild(name)
-		local v = X.VIG[name]
-		if not v then return end
-		v = { c = v.c, c2 = v.c2, tr = 1 - (1 - v.tr) * 0.5, size = v.size * 0.8, pulse = v.pulse and { v.pulse[1], v.pulse[2] * 0.6 } or nil }
-		local sg = Instance.new("ScreenGui")
-		sg.Name = "AuroraSkyVig"
-		sg.ResetOnSpawn = false
-		sg.IgnoreGuiInset = true
-		sg.DisplayOrder = 80
-		sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-		local sz, wz = v.size, v.size * 0.6
-		local defs = {
-			{ UDim2.new(1, 0, sz, 0), UDim2.new(0, 0, 0, 0), 90 },
-			{ UDim2.new(1, 0, sz, 0), UDim2.new(0, 0, 1 - sz, 0), 270 },
-			{ UDim2.new(wz, 0, 1, 0), UDim2.new(0, 0, 0, 0), 0 },
-			{ UDim2.new(wz, 0, 1, 0), UDim2.new(1 - wz, 0, 0, 0), 180 },
-		}
-		local frames = {}
-		for _, d in ipairs(defs) do
-			local f = Instance.new("Frame")
-			f.Size, f.Position = d[1], d[2]
-			f.BackgroundColor3 = v.c
-			f.BorderSizePixel = 0
-			f.Active = false
-			local ug = Instance.new("UIGradient")
-			ug.Rotation = d[3]
-			ug.Transparency = NumberSequence.new(v.tr, 1)
-			ug.Parent = f
-			f.Parent = sg
-			table.insert(frames, f)
-		end
-		sg.Enabled = SKY.Screen
-		sg.Parent = host
-		X.gui = sg
-		X.vig = { cfg = v, frames = frames }
-	end
-
-	function X.curtBuild(name)
-		local cf = X.CURT[name]
-		if not cf then return end
-		local NR = LITE and 16 or 26
-		for i = 1, cf.n do
-			local part = Instance.new("Part")
-			part.Name = "AuroraXCurtain"
-			part.Anchored = true
-			part.CanCollide = false
-			part.CanQuery = false
-			part.CanTouch = false
-			part.CastShadow = false
-			part.Transparency = 1
-			part.Size = Vector3.new(1100, 360, 1)
-			local rays = {}
-			for face = 1, 2 do
-				local sgui = Instance.new("SurfaceGui")
-				sgui.Face = face == 1 and Enum.NormalId.Front or Enum.NormalId.Back
-				sgui.SizingMode = Enum.SurfaceGuiSizing.FixedSize
-				sgui.CanvasSize = Vector2.new(1100, 360)
-				sgui.LightInfluence = 0
-				sgui.Brightness = 1.2
-				sgui.AlwaysOnTop = false
-				sgui.Parent = part
-				for r = 0, NR - 1 do
-					local fr = Instance.new("Frame")
-					fr.BorderSizePixel = 0
-					fr.Active = false
-					fr.AnchorPoint = Vector2.new(0, 1)
-					fr.Position = UDim2.new(r / NR, 0, 1, 0)
-					fr.Size = UDim2.new(1 / NR + 0.004, 0, 0.35 + 0.65 * ((math.sin(r * 1.7 + i * 2.3) + 1) / 2), 0)
-					local col = cf.cols[(r + i) % #cf.cols + 1]
-					fr.BackgroundColor3 = col
-					local ug = Instance.new("UIGradient")
-					ug.Rotation = 90
-					ug.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.35, 0.8), NumberSequenceKeypoint.new(0.82, 0.3), NumberSequenceKeypoint.new(1, 0.7) })
-					ug.Parent = fr
-					fr.Parent = sgui
-					table.insert(rays, { f = fr, ph = r * 0.55 + i * 1.7, base = col, alt = cf.cols[(r + i + 1) % #cf.cols + 1] })
-				end
-			end
-			part.Parent = X.folder
-			table.insert(X.curt, { part = part, a0 = (i - 1) / cf.n * math.pi * 2, rays = rays, i = i })
-		end
-	end
-
-	function X.build(name)
-		X.clear()
-		if not SKY.Cur then return end
-		local cam = workspace.CurrentCamera
-		local folder = Instance.new("Folder")
-		folder.Name = "AuroraXLayers"
-		folder.Parent = cam
-		X.folder = folder
-		if SKY.Particles then
-			for _, c in ipairs(X.LAYERS[name] or {}) do
-				local ok, e = pcall(X.add, c)
-				if not ok then warn("[Aurora Sky] layer failed: " .. tostring(e)) end
-			end
-		end
-		pcall(X.vigBuild, name)
-		if SKY.Detail then pcall(X.curtBuild, name) end
-	end
-
-	function X.onCover()
-		for _, l in ipairs(X.layers) do
-			if l.weather then l.em.Enabled = not X.covered end
-		end
-		if X.amb then
-			tween(X.amb, 0.6, { Volume = X.ambVol() })
-			if X.ambEq then tween(X.ambEq, 0.6, { HighGain = X.covered and -18 or 0 }) end
-		end
-	end
-
-	function X.update(dt)
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		X.t = X.t + dt
-		local cp = cam.CFrame.Position
-		if X.folder and X.folder.Parent ~= cam then X.folder.Parent = cam end
-		X.chk = X.chk - dt
-		if X.chk <= 0 then
-			X.chk = 0.5
-			local ign = { cam }
-			if lp.Character then table.insert(ign, lp.Character) end
-			X.rp.FilterDescendantsInstances = ign
-			local up = workspace:Raycast(cp, Vector3.new(0, 90, 0), X.rp)
-			local cov = up ~= nil and up.Instance.Transparency < 0.9
-			if cov ~= X.covered then
-				X.covered = cov
-				X.onCover()
-			end
-		end
-		for _, l in ipairs(X.layers) do
-			l.part.CFrame = CFrame.new(cp + l.off)
-			local s = l.sway
-			if s then
-				l.em.Acceleration = l.acc + Vector3.new(math.sin(X.t * s[2] + l.ph) * s[1], 0, math.cos(X.t * s[2] * 0.8 + l.ph) * s[1] * 0.7)
-			end
-		end
-		local v = X.vig
-		if v and X.gui then
-			X.gui.Enabled = SKY.Screen
-			local cfg = v.cfg
-			local p = cfg.pulse
-			local bt = 0
-			if p then bt = (math.sin(X.t * p[1]) * 0.5 + 0.5) * p[2] end
-			local col = cfg.c
-			if cfg.c2 then col = cfg.c:Lerp(cfg.c2, math.sin(X.t * (p and p[1] or 1) * 0.5) * 0.5 + 0.5) end
-			for _, f in ipairs(v.frames) do
-				f.BackgroundTransparency = bt
-				f.BackgroundColor3 = col
-			end
-		end
-		if #X.curt > 0 then
-			for _, c in ipairs(X.curt) do
-				local a = c.a0 + X.t * 0.012
-				local pos = cp + Vector3.new(math.cos(a) * 640, 330 + math.sin(X.t * 0.2 + c.i) * 25, math.sin(a) * 640)
-				c.part.CFrame = CFrame.lookAt(pos, Vector3.new(cp.X, pos.Y, cp.Z))
-			end
-			X.curtT = X.curtT - dt
-			if X.curtT <= 0 then
-				X.curtT = 0.09
-				for _, c in ipairs(X.curt) do
-					for _, r in ipairs(c.rays) do
-						local w = math.sin(X.t * 0.9 + r.ph) * 0.5 + 0.5
-						r.f.BackgroundTransparency = 0.35 + 0.5 * (1 - w)
-						r.f.BackgroundColor3 = r.base:Lerp(r.alt, math.sin(X.t * 0.35 + r.ph * 0.3) * 0.5 + 0.5)
-					end
-				end
-			end
-		end
-	end
-
-	-- kayan yildiz + komet: renkler gokyuzu temasindan gelir, komet daha buyuk ve parcacikli
-	function X.shoot()
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local dt0 = DETAIL[SKY.Name]
-		local ca = dt0 and dt0.c1 or Color3.fromRGB(150, 190, 255)
-		local cb = dt0 and dt0.c2 or Color3.fromRGB(190, 150, 255)
-		local cp = cam.CFrame.Position
-		local comet = math.random() < 0.22
-		local ang = math.random() * math.pi * 2
-		local startP = cp + Vector3.new(math.cos(ang) * 700, math.random(380, 650), math.sin(ang) * 700)
-		local dir = Vector3.new(-math.sin(ang), -0.3, math.cos(ang)).Unit
-		if math.random() < 0.5 then dir = -dir end
-		local part = Instance.new("Part")
-		part.Name = "AuroraShootingStar"
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Shape = Enum.PartType.Ball
-		part.Material = Enum.Material.Neon
-		part.Color = Color3.new(1, 1, 1)
-		part.Size = comet and Vector3.new(14, 14, 14) or Vector3.new(7, 7, 7)
-		part.Position = startP
-		local w = comet and 16 or 8
-		local a0 = Instance.new("Attachment")
-		a0.Position = Vector3.new(0, w, 0)
-		a0.Parent = part
-		local a1 = Instance.new("Attachment")
-		a1.Position = Vector3.new(0, -w, 0)
-		a1.Parent = part
-		local tr = Instance.new("Trail")
-		tr.Attachment0, tr.Attachment1 = a0, a1
-		tr.Lifetime = comet and 2.4 or 1.1
-		tr.LightEmission = 1
-		tr.LightInfluence = 0
-		tr.FaceCamera = true
-		tr.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(0.3, ca), ColorSequenceKeypoint.new(1, cb) })
-		tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.6, 0.5), NumberSequenceKeypoint.new(1, 1) })
-		tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
-		tr.Parent = part
-		if comet then
-			local em = Instance.new("ParticleEmitter")
-			em.Texture = X.texId("spark")
-			em.Color = ColorSequence.new(ca, cb)
-			em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 9), NumberSequenceKeypoint.new(1, 0) })
-			em.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
-			em.Lifetime = NumberRange.new(0.8, 1.6)
-			em.Speed = NumberRange.new(8, 24)
-			em.SpreadAngle = Vector2.new(180, 180)
-			em.Rate = 70
-			em.LightEmission = 1
-			em.LockedToPart = false
-			em.Parent = part
-		end
-		part.Parent = cam
-		local dur = comet and 2.4 or 1
-		tween(part, dur, { Position = startP + dir * (comet and 760 or 560) }, Enum.EasingStyle.Linear)
-		task.delay(dur + 1.6, function() part:Destroy() end)
-	end
-
-	-- yeni simsek: govde + dallar + parlama katmani, titreyerek sonen cok asamali vurus; bazen sadece bulut ici parlama (sheet)
-	function X.bolt()
-		local cam = workspace.CurrentCamera
-		if not cam then return 700 end
-		if math.random() < 0.28 then return 1100 end
-		local cp = cam.CFrame.Position
-		local ang = math.random() * math.pi * 2
-		local dist = 650 + math.random() * 500
-		local base = cp + Vector3.new(math.cos(ang) * dist, 0, math.sin(ang) * dist)
-		local top = base + Vector3.new(math.random(-80, 80), 430, math.random(-80, 80))
-		local bot = Vector3.new(base.X, rain.gy or (cp.Y - 4), base.Z)
-		local N = 18
-		local pts = {}
-		for i = 0, N do
-			local p = top:Lerp(bot, i / N)
-			if i > 0 and i < N then
-				local j = 34 * (1 - i / N * 0.5)
-				p = p + Vector3.new((math.random() - 0.5) * 2 * j, 0, (math.random() - 0.5) * 2 * j)
-			end
-			pts[i + 1] = p
-		end
-		local model = Instance.new("Folder")
-		model.Name = "AuroraBolt"
-		local cores, glows = {}, {}
-		local function seg(a, b, w)
-			local len = (b - a).Magnitude
-			local cf = CFrame.lookAt(a, b) * CFrame.new(0, 0, -len / 2)
-			local pt = Instance.new("Part")
-			pt.Anchored = true
-			pt.CanCollide = false
-			pt.CanQuery = false
-			pt.CanTouch = false
-			pt.CastShadow = false
-			pt.Material = Enum.Material.Neon
-			pt.Color = Color3.fromRGB(235, 242, 255)
-			pt.Size = Vector3.new(w, w, len)
-			pt.CFrame = cf
-			pt.Parent = model
-			table.insert(cores, pt)
-			local gl = Instance.new("Part")
-			gl.Anchored = true
-			gl.CanCollide = false
-			gl.CanQuery = false
-			gl.CanTouch = false
-			gl.CastShadow = false
-			gl.Material = Enum.Material.Neon
-			gl.Color = Color3.fromRGB(130, 165, 255)
-			gl.Transparency = 0.82
-			gl.Size = Vector3.new(w * 3.6, w * 3.6, len)
-			gl.CFrame = cf
-			gl.Parent = model
-			table.insert(glows, gl)
-		end
-		for i = 1, N do seg(pts[i], pts[i + 1], 5.5 * (1 - i / N * 0.45)) end
-		for _ = 1, math.random(3, 5) do
-			local prev = pts[math.random(3, 12)]
-			local dx, dz = (math.random() - 0.5) * 110, (math.random() - 0.5) * 110
-			for k = 1, math.random(3, 5) do
-				local nx = prev + Vector3.new(dx / 3 + (math.random() - 0.5) * 36, -48, dz / 3 + (math.random() - 0.5) * 36)
-				seg(prev, nx, 2.6 * (1 - k * 0.12))
-				prev = nx
-			end
-		end
-		model.Parent = cam
-		local function setT(core, glow)
-			for _, p in ipairs(cores) do if p.Parent then p.Transparency = core end end
-			for _, p in ipairs(glows) do if p.Parent then p.Transparency = glow end end
-		end
-		setT(0, 0.8)
-		task.delay(0.06, function() setT(0.8, 0.95) end)
-		task.delay(0.11, function() setT(0, 0.7) end)
-		task.delay(0.19, function() setT(0.6, 0.92) end)
-		task.delay(0.27, function() setT(0, 0.6) end)
-		task.delay(0.4, function()
-			for _, p in ipairs(cores) do if p.Parent then tween(p, 0.5, { Transparency = 1 }) end end
-			for _, p in ipairs(glows) do if p.Parent then tween(p, 0.5, { Transparency = 1 }) end end
-		end)
-		task.delay(1, function() model:Destroy() end)
-		return dist
-	end
-	gui.Destroying:Connect(function()
-		pcall(X.clear)
-		pcall(X.ambStop)
-	end)
 
 	local function rainClear()
 		stopRainSound()
@@ -3507,7 +2754,7 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 			rain.boltT = rain.boltT - dt
 			if rain.boltT <= 0 then
 				rain.boltT = 7 + math.random() * 13
-				local ok, dist = pcall(X.bolt)
+				local ok, dist = pcall(rainBolt)
 				if not ok then dist = 700 end
 				if show then rainFlash() end
 				if rain.exp0 then
@@ -3564,8 +2811,6 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 		rainClear()
 		nebClear()
 		unClouds()
-		pcall(X.clear)
-		pcall(X.ambStop)
 		for _, n in ipairs({ "AuroraSky_Atmo", "AuroraSky_CC", "AuroraSky_Bloom", "AuroraSky_Rays", "AuroraSky_Sky" }) do
 			local o = Lighting:FindFirstChild(n)
 			if o then o:Destroy() end
@@ -3609,8 +2854,6 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 		stepSky("effects", fxBuild, p)
 		stepSky("rain", rainBuild, p)
 		stepSky("nebula", nebBuild, DETAIL[name])
-		stepSky("layers", X.build, name)
-		stepSky("ambience", X.ambStart, X.SOUND[name])
 	end
 
 	-- oyun ayarlari ezmesin diye ayarlari yarim saniyede bir tekrar uygula; parcaciklar kamerayi takip eder
@@ -3648,7 +2891,7 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 			shootT = shootT - dt
 			if shootT <= 0 then
 				shootT = 5 + math.random() * 8
-				pcall(X.shoot)
+				pcall(shoot)
 			end
 		end
 		if fxPart then
@@ -3659,7 +2902,6 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 				fxPart.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, up and -8 or 40, 0))
 			end
 		end
-		if X.folder or X.gui then pcall(X.update, dt) end
 	end))
 
 	return {
@@ -3689,7 +2931,6 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 					nebClear()
 					unClouds()
 				end
-				pcall(X.build, SKY.Name)
 			end
 		end,
 		SetShooting = function(on) SKY.Shooting = on end,
@@ -3698,13 +2939,11 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 			if SKY.Cur then
 				pcall(fxBuild, SKY.Cur)
 				pcall(rainBuild, SKY.Cur)
-				pcall(X.build, SKY.Name)
 			end
 		end,
 		SetDensity = function(v)
 			SKY.Density = v
 			if fxEm and SKY.Cur and SKY.Cur.fx then fxEm.Rate = SKY.Cur.fx.rate * v end
-			for _, l in ipairs(X.layers) do l.em.Rate = l.rate0 * v end
 			if rain.cfg then
 				rain.rb = rain.rb + 1
 				local t = rain.rb
@@ -3727,18 +2966,6 @@ UI6ncgrwCkF7r4CwRRUIh6IAIP/eLjePQyEg9MS4r539X0MBQakKMgludKC5TwRoJVFTQFX5v0YI+ESH
 			if snd.loop then snd.loop.Volume = volTarget() end
 		end,
 		SetScreen = function(on) SKY.Screen = on end,
-		SetAmbient = function(on)
-			SKY.Ambient = on
-			if on and SKY.Cur then pcall(X.ambStart, X.SOUND[SKY.Name]) else pcall(X.ambStop) end
-		end,
-		SetAmbVolume = function(v)
-			SKY.AmbVol = v
-			if X.amb then X.amb.Volume = X.ambVol() end
-		end,
-		SetPost = function(on)
-			SKY.Post = on
-			if SKY.Cur then pcall(applyLight, SKY.Cur) end
-		end,
 		SetLightning = function(on) SKY.Lightning = on end,
 		Over = function(k, v)
 			SKY.over[k] = v
@@ -4278,7 +3505,6 @@ v3:AddToggle("Lightning (Storm)", true, function(on) SkyAPI.SetLightning(on) end
 v3:AddToggle("Rain Sound", true, function(on) SkyAPI.SetSound(on) end)
 v3:AddToggle("Thunder Sound", true, function(on) SkyAPI.SetThunder(on) end)
 v3:AddSlider("Rain Volume (%)", 0, 100, 60, function(v) SkyAPI.SetVolume(v / 100) end, 5)
-v3:AddToggle("Post Effects (bloom / color / rays)", not (UIS.TouchEnabled and not UIS.MouseEnabled), function(on) SkyAPI.SetPost(on) end)
 v3:AddSlider("Cloud Cover", 0, 1, 0.5, function(v) SkyAPI.Over("cover", v) end, 0.05)
 v3:AddToggle("Particles (petal / snow / ember)", true, function(on) SkyAPI.SetParticles(on) end)
 v3:AddSlider("Particle Density", 0.2, 3, 1, function(v) SkyAPI.SetDensity(v) end, 0.1)
