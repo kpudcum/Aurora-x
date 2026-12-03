@@ -1,5 +1,5 @@
 --[[
-  AURORA X - SLAP FREE (PlaceId 106683702021527: Player + Custom Sky + Settings)
+  AURORA X - SLAP LITE (PlaceId 106683702021527: Player + Custom Sky + Settings)
   - Mobil cihazlar icin ekran olceklendirmesi ve baslangic boyutu optimize edildi.
 ]]
 
@@ -17,23 +17,6 @@ local Stats = game:GetService("Stats")
 local lp = Players.LocalPlayer
 local Aurora = {}
 
--- ===== FREE SURUM KILITLERI =====
--- Asagidaki isimli kontroller Free surumde kilitli (PRO). Kilidi acmak icin satiri sil.
--- Kontrol adi, menudeki yazisiyla birebir ayni olmali.
-local FREE_LOCKED = {
-	["Enable All"] = true,
-	["Kill"] = true,
-	["Rapid Hit"] = true,
-	["Rapid Hit Count"] = true,
-	["Rapid Hit Speed (per sec)"] = true,
-	["Star Count"] = true,
-	["Atmosphere Density"] = true,
-	["Atmosphere Color"] = true,
-	["Horizon Color"] = true,
-	["Rainbow Accent"] = true,
-	["Custom accent"] = true,
-	["Theme Pack (color + background)"] = true,
-}
 -- ===== Discord kartindaki ozel resim (araba) =====
 -- Resim scriptin icine gomulu (base64). Calisirken diske yazilir ve getcustomasset ile gosterilir:
 -- Roblox'a yuklemeye gerek yok. Executor writefile/getcustomasset desteklemiyorsa eski Discord ikonu kalir.
@@ -330,11 +313,6 @@ local function getCarAsset()
 	return carAsset or nil
 end
 
--- Komple kilitli bolumler (icindeki her sey kilitlenir):
-local FREE_LOCKED_SECTIONS = {
-	["Theme Backgrounds"] = true,
-	["Config"] = true,
-}
 
 ------------------------------------------------------------------ TEMA & RENKLER
 local DEFAULT_T = {
@@ -870,7 +848,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 	label({ Text = lp.DisplayName, Font = Enum.Font.GothamBold, TextSize = 12, TextColor3 = T.text, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -60, 0, 16), Position = UDim2.fromOffset(54, 10) }).Parent = prof
 	local badge = new("Frame", { Size = UDim2.fromOffset(62, 16), Position = UDim2.fromOffset(54, 29), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(8) })
 	accentGrad(badge, 0)
-	label({ Text = "FREE", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = badge
+	label({ Text = "PREMIUM", Font = Enum.Font.GothamBlack, TextSize = 9, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = badge
 	badge.Parent = prof
 	prof.Parent = side
 
@@ -1701,61 +1679,6 @@ function Aurora:CreateWindow(titleText, subtitle)
 				end)
 			end
 
-
-			-- ===== FREE: kilitli kontrolleri devre disi birak =====
-			local function lockRow(r)
-				local ov = new("TextButton", { Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.55, BorderSizePixel = 0, ZIndex = 50 }, { corner(10) })
-				-- sag tarafta ince cerceveli, vurgu rengine uyan "PREMIUM" etiketi + kucuk kilit
-				local pro = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), Size = UDim2.fromOffset(80, 22), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.3, BorderSizePixel = 0, ZIndex = 51 }, { corner(11) })
-				local ps = new("UIStroke", { Color = accent, Thickness = 1, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-				ps.Parent = pro
-				local lkBody = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(13, 12), Size = UDim2.fromOffset(7, 5), BackgroundColor3 = accent, BorderSizePixel = 0, ZIndex = 52 }, { corner(1) })
-				local lkArc = new("Frame", { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0), Size = UDim2.fromOffset(5, 5), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 52 }, { corner(3) })
-				local lkSt = new("UIStroke", { Color = accent, Thickness = 1.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-				lkSt.Parent = lkArc
-				lkArc.Parent = lkBody
-				lkBody.Parent = pro
-				local pl = label({ Text = "PREMIUM", Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = accent, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, -22, 1, 0), Position = UDim2.fromOffset(21, 0), ZIndex = 52 })
-				pl.Parent = pro
-				onAccent(function(c)
-					ps.Color = c
-					lkBody.BackgroundColor3 = c
-					lkSt.Color = c
-					pl.TextColor3 = c:Lerp(Color3.new(1, 1, 1), 0.3)
-				end)
-				pro.Parent = ov
-				ov.MouseButton1Click:Connect(function()
-					Aurora:Notify("Premium feature", "This feature is only available in the Premium version.", 3, "warn")
-				end)
-				ov.Parent = r
-			end
-			local CB_INDEX = { AddToggle = 2, AddSlider = 4, AddButton = 1, AddDropdown = 3, AddKeybind = 2, AddColorPicker = 2, AddTextbox = 2 }
-			for mname, ci in pairs(CB_INDEX) do
-				local orig = Section[mname]
-				if orig then
-					Section[mname] = function(self, t, ...)
-						if FREE_LOCKED[t] or FREE_LOCKED_SECTIONS[title] then
-							local args = table.pack(...)
-							if args.n >= ci then args[ci] = function() end end -- islevi bos fonksiyonla degistir
-							local n0 = #rows
-							local res = orig(self, t, table.unpack(args, 1, args.n))
-							for i = n0 + 1, #rows do lockRow(rows[i].frame) end
-							return res
-						end
-						return orig(self, t, ...)
-					end
-				end
-			end
-			if FREE_LOCKED_SECTIONS[title] then
-				local hp = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -44, 0.5, 0), Size = UDim2.fromOffset(64, 18), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.3, BorderSizePixel = 0 }, { corner(9) })
-				local hs = new("UIStroke", { Color = accent, Thickness = 1, Transparency = 0.3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-				hs.Parent = hp
-				local hl = label({ Text = "PREMIUM", Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = accent, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
-				hl.Parent = hp
-				onAccent(function(c) hs.Color = c hl.TextColor3 = c:Lerp(Color3.new(1, 1, 1), 0.3) end)
-				hp.Parent = head
-			end
-
 			return Section
 		end
 
@@ -1828,8 +1751,8 @@ function Aurora:CreateWindow(titleText, subtitle)
 				c.Parent = hero
 			end
 			chip('<font color="#4ADE9B">*</font>  ONLINE', 24, 84)
-			chip("FREE", 116, 56)
-			chip("v2.0", 180, 52)
+			chip("PREMIUM", 116, 76)
+			chip("v2.0", 200, 52)
 			hero.Parent = scroll
 
 			local statsRow = new("Frame", { Size = UDim2.new(1, 0, 0, 92), BackgroundTransparency = 1, LayoutOrder = -99 }, {
@@ -2994,7 +2917,7 @@ gui.Destroying:Connect(function()
 end)
 
 ------------------------------------------------------------------ SEKMELER VE MENU KURULUMU (Slap lite)
-local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Free Edition")
+local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
 
 -- HOME SEKME
 local Home = Window:AddTab("Home", "o")
