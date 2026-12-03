@@ -21,18 +21,7 @@ local Aurora = {}
 -- Asagidaki isimli kontroller Free surumde kilitli (PRO). Kilidi acmak icin satiri sil.
 -- Kontrol adi, menudeki yazisiyla birebir ayni olmali.
 local FREE_LOCKED = {
-	["Enable All"] = true,
-	["Kill"] = true,
-	["Rapid Hit"] = true,
-	["Rapid Hit Count"] = true,
-	["Rapid Hit Speed (per sec)"] = true,
-	["Star Count"] = true,
-	["Atmosphere Density"] = true,
-	["Atmosphere Color"] = true,
-	["Horizon Color"] = true,
-	["Rainbow Accent"] = true,
-	["Custom accent"] = true,
-	["Theme Pack (color + background)"] = true,
+	-- ornek: ["Kill"] = true,
 }
 -- ===== Discord kartindaki ozel resim (araba) =====
 -- Resim scriptin icine gomulu (base64). Calisirken diske yazilir ve getcustomasset ile gosterilir:
@@ -332,8 +321,7 @@ end
 
 -- Komple kilitli bolumler (icindeki her sey kilitlenir):
 local FREE_LOCKED_SECTIONS = {
-	["Theme Backgrounds"] = true,
-	["Config"] = true,
+	-- ornek: ["Config"] = true,
 }
 
 ------------------------------------------------------------------ TEMA & RENKLER
