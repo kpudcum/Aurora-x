@@ -2570,7 +2570,9 @@ local SkyAPI = (function()
 end)()
 
 ------------------------------------------------------------------ SAF ESP MODULU ENTEGRASYONU
-local ESP = {
+local ESP, WHITE, BLACK, world, overlay, targets, npcs, pcache, rainbow, show, clearAllESP, scanNPCs
+do -- [aurora] bolum: local sinirini asmamak icin
+ESP = {
 	Player = false,
 	NPC = false,
 	Box = false,
@@ -2601,7 +2603,7 @@ local ESP = {
 	Color = Color3.fromRGB(157, 102, 255)
 }
 
-local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local GREEN, RED = Color3.fromRGB(73, 238, 148), Color3.fromRGB(255, 85, 115)
 local R15 = {{'Head', 'UpperTorso'}, {'UpperTorso', 'LowerTorso'}, {'UpperTorso', 'LeftUpperArm'}, {'LeftUpperArm', 'LeftLowerArm'}, {'LeftLowerArm', 'LeftHand'}, {'UpperTorso', 'RightUpperArm'}, {'RightUpperArm', 'RightLowerArm'}, {'RightLowerArm', 'RightHand'}, {'LowerTorso', 'LeftUpperLeg'}, {'LeftUpperLeg', 'LeftLowerLeg'}, {'LeftLowerLeg', 'LeftFoot'}, {'LowerTorso', 'RightUpperLeg'}, {'RightUpperLeg', 'RightLowerLeg'}, {'RightLowerLeg', 'RightFoot'}}
 local R6 = {{'Head', 'Torso'}, {'Torso', 'Left Arm'}, {'Torso', 'Right Arm'}, {'Torso', 'Left Leg'}, {'Torso', 'Right Leg'}}
@@ -2614,11 +2616,11 @@ if oldWorld then oldWorld:Destroy() end
 local oldOverlay = host:FindFirstChild('KPUD_ESP_GUI')
 if oldOverlay then oldOverlay:Destroy() end
 
-local world = Instance.new('Folder')
+world = Instance.new('Folder')
 world.Name = 'KPUD_ESP_WORLD'
 world.Parent = workspace
 
-local overlay = Instance.new('ScreenGui')
+overlay = Instance.new('ScreenGui')
 overlay.Name = 'KPUD_ESP_GUI'
 overlay.ResetOnSpawn = false
 overlay.IgnoreGuiInset = true
@@ -2626,10 +2628,10 @@ overlay.DisplayOrder = 50
 overlay.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 overlay.Parent = host
 
-local targets, npcs, pcache = {}, {}, {}
+targets, npcs, pcache = {}, {}, {}
 local slowTimer, VW, VH = 0, 800, 600
 local esp_lp, esp_lq = {0, 0, 0, 0}, {0, 0, 0, 0}
-local rainbow = WHITE
+rainbow = WHITE
 local vParams = RaycastParams.new()
 vParams.FilterType = Enum.RaycastFilterType.Exclude
 vParams.IgnoreWater = true
@@ -2670,7 +2672,7 @@ local function setLine(f, x1, y1, x2, y2, c, th)
 end
 
 local function put(f, x, y, sw, sh, c) f.Position = UDim2.fromOffset(x, y); f.Size = UDim2.fromOffset(sw, sh); f.BackgroundColor3 = c end
-local function show(g, v)
+show = function(g, v)
 	if g then
 		local l = g.list
 		for i = 1, #l do
@@ -2894,7 +2896,7 @@ local function dropESP(model)
 	pcall(function() d.gui:Destroy(); d.carrier:Destroy(); d.box3:Destroy(); d.hl:Destroy() end)
 end
 
-local function clearAllESP()
+clearAllESP = function()
 	local l = {}
 	for m in pairs(targets) do l[#l + 1] = m end
 	for _, m in ipairs(l) do dropESP(m) end
@@ -2910,7 +2912,7 @@ local function addNPC(h)
 	local m = h and h.Parent
 	if m and m:IsA('Model') and m ~= lp.Character and not Players:GetPlayerFromCharacter(m) then npcs[m] = true end
 end
-local function scanNPCs()
+scanNPCs = function()
 	for _, o in ipairs(workspace:GetDescendants()) do
 		if o:IsA('Humanoid') then addNPC(o) end
 	end
@@ -3145,9 +3147,12 @@ RunService:BindToRenderStep('KPUD_PURE_ESP_RENDER', Enum.RenderPriority.Camera.V
 end)
 
 ------------------------------------------------------------------ AIMBOT ENTEGRASYONU
-local AIM_MOBILE = UIS.TouchEnabled and not UIS.MouseEnabled -- saf dokunmatik cihaz (telefon/tablet)
-local AimButton = {}
-local Aim = {
+end -- [aurora] bolum sonu
+local AIM_MOBILE, AimButton, Aim, holding, latched, aimTarget, btnHold, matchesKey, isAiming, aimNpcs, scanAimNpcs
+do -- [aurora] bolum: local sinirini asmamak icin
+AIM_MOBILE = UIS.TouchEnabled and not UIS.MouseEnabled -- saf dokunmatik cihaz (telefon/tablet)
+AimButton = {}
+Aim = {
 	Enabled = false,
 	Mode = AIM_MOBILE and "Toggle" or "Hold", -- mobilde dokun-ac/kapat, PC'de basili tut
 	Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 },
@@ -3171,8 +3176,8 @@ local Aim = {
 	NPC = false,
 }
 
-local holding, latched, aimTarget = false, false, false
-local btnHold = false -- ekrandaki aim butonu basili mi
+holding, latched, aimTarget = false, false, false
+btnHold = false -- ekrandaki aim butonu basili mi
 local fovCircle = new("Frame", {
 	Name = "AimFOV", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0,
 	Size = UDim2.fromOffset(300, 300), Visible = false, ZIndex = 5,
@@ -3195,7 +3200,7 @@ aimRayParams.IgnoreWater = true
 
 local CLOSEST_PARTS = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart" }
 
-local function matchesKey(input, b)
+matchesKey = function(input, b)
 	if not b then return false end
 	if type(b) == "table" then
 		if b.kind == "mouse" then return input.UserInputType == b.value end
@@ -3206,7 +3211,7 @@ local function matchesKey(input, b)
 	return false
 end
 
-local function isAiming()
+isAiming = function()
 	if not Aim.Enabled then return false end
 	if Aim.Mode == "Always" then return true end
 	if Aim.Mode == "Toggle" then return latched end
@@ -3247,12 +3252,12 @@ local function pickAimPart(char, cursor, cam)
 end
 
 -- NPC hedef listesi: sadece "NPCs" acikken doldurulur (workspace'teki oyuncu olmayan Humanoid modelleri)
-local aimNpcs = {}
+aimNpcs = {}
 local function addAimNpc(h)
 	local m = h and h.Parent
 	if m and m:IsA("Model") and m ~= lp.Character and not Players:GetPlayerFromCharacter(m) then aimNpcs[m] = true end
 end
-local function scanAimNpcs()
+scanAimNpcs = function()
 	task.spawn(function()
 		local all = workspace:GetDescendants()
 		for i = 1, #all do
@@ -3379,6 +3384,7 @@ end))
 -- SADECE MOBILDE (saf dokunmatik cihaz) olusur, PC'de hic cikmaz.
 -- Aimbot acikken ekranda belirir. Surukleyerek tasinir.
 -- Toggle modu: dokun = ac/kapat | Hold modu: basili tut = nisan al | Always: sadece gosterge
+end -- [aurora] bolum sonu
 if AIM_MOBILE then
 	local aimBtn = new("TextButton", {
 		Name = "AimButton", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5),
@@ -3510,7 +3516,9 @@ if AIM_MOBILE then
 end
 
 ------------------------------------------------------------------ HITBOX ENTEGRASYONU
-local Hit = {
+local Hit, records, restoreAll
+do -- [aurora] bolum: local sinirini asmamak icin
+Hit = {
 	Enabled = false,
 	Groups = { Head = false, Torso = false, Root = false, Arms = false, Legs = false },
 	Uniform = true,
@@ -3533,7 +3541,7 @@ local PART_GROUPS = {
 	Legs = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot", "Left Leg", "Right Leg" },
 }
 local GROUP_ORDER = { "Head", "Torso", "Root", "Arms", "Legs" }
-local records = {}
+records = {}
 
 local function getScale()
 	if Hit.Uniform then return Hit.Scale, Hit.Scale, Hit.Scale end
@@ -3554,7 +3562,7 @@ local function restorePart(part, o)
 	end)
 end
 
-local function restoreAll(rec)
+restoreAll = function(rec)
 	for part, o in pairs(rec.parts) do restorePart(part, o) end
 	rec.parts = {}
 end
@@ -3674,12 +3682,15 @@ end)
 
 
 ------------------------------------------------------------------ VADI HAPISHANESI MODULU (WORLD ESP, HUD, VISUALS, FEEDBACK, PRISON)
+end -- [aurora] bolum sonu
+local FovLock, VadiCfg, refreshVadiWorldESP, vadiCleanup
+do -- [aurora] bolum: local sinirini asmamak icin
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 
 Aurora.FlyFlag = Aurora.FlyFlag or { On = false }
-local FovLock = { On = false, Value = nil }
+FovLock = { On = false, Value = nil }
 pcall(function() RunService:UnbindFromRenderStep("AuroraFovLock") end)
 RunService:BindToRenderStep("AuroraFovLock", Enum.RenderPriority.Camera.Value + 5, function()
 	if FovLock.On and FovLock.Value then
@@ -3690,7 +3701,7 @@ RunService:BindToRenderStep("AuroraFovLock", Enum.RenderPriority.Camera.Value + 
 	end
 end)
 
-local VadiCfg = {
+VadiCfg = {
 	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
 	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
 	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
@@ -3852,7 +3863,7 @@ local function anyWorldESPOn()
 	return VadiCfg.WorldESP.Materials or VadiCfg.WorldESP.TrashBins or VadiCfg.WorldESP.Armory or VadiCfg.WorldESP.Fusebox
 end
 
-local function refreshVadiWorldESP()
+refreshVadiWorldESP = function()
 	clearVadiWorldESP()
 	if not anyWorldESPOn() then return end
 	local seen = {}
@@ -4119,7 +4130,7 @@ vConnect(RunService.RenderStepped, function(dt)
 	end
 end)
 
-local function vadiCleanup()
+vadiCleanup = function()
 	for _, c in ipairs(vadiConns) do pcall(function() c:Disconnect() end) end
 	vadiConns = {}
 	pcall(clearVadiWorldESP)
@@ -4137,6 +4148,9 @@ local function vadiCleanup()
 end
 
 ------------------------------------------------------------------ SEKMELER VE MENU KURULUMU
+end -- [aurora] bolum sonu
+local Window
+do -- [aurora] bolum: local sinirini asmamak icin
 gui.Destroying:Connect(function()
 	Aim.Enabled = false
 	Hit.Enabled = false
@@ -4154,7 +4168,7 @@ gui.Destroying:Connect(function()
 	for plr, rec in pairs(records) do pcall(restoreAll, rec) end
 end)
 
-local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
+Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
 
 -- 1. HOME SEKME
 local Home = Window:AddTab("Home", "o")
@@ -5500,6 +5514,7 @@ do
 	end
 end
 
+end -- [aurora] bolum sonu
 Window:Open()
 return Aurora
 
