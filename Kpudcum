@@ -3743,7 +3743,7 @@ end)
 VadiCfg = {
 	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
 	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
-	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
+	Feedback = { Hitmarker = true, HitSound = true, DamagePopup = true, StaffAlert = false },
 }
 
 local VadiState = { hits = 0, damage = 0, kills = 0, lastDamageChar = nil, staffNotified = {}, fps = 60 }
@@ -4098,8 +4098,12 @@ do
 	local StatsSvc = game:GetService("Stats")
 	A.HM = { Style = "X", Size = 22, Thick = 2, Color = WHITE, HSColor = Color3.fromRGB(255, 70, 70), Dur = 0.35, Pos = "Cursor" }
 	A.DN = { Size = 16, Color = WHITE, HSColor = Color3.fromRGB(255, 205, 60), Drift = true }
-	A.SND = { Pack = "Classic", Vol = 0.5, Kill = false, HS = false }
-	A.FX = { Feed = false, Streak = false, Flash = false, FeedMax = 5 }
+	A.SND = { Pack = "Aurora", Vol = 0.6, Kill = true, HS = true, HitOn = true }
+	A.FX = { Feed = true, Streak = true, Flash = true, FeedMax = 5 }
+	A.EV = {}
+	A.Backup = true
+	A.hookStart = os.clock()
+	A.lastEv = nil
 	A.AL = { Join = false, Leave = false, Friend = false }
 	A.ESPF = { FriendsOnly = false, HideFriends = false, Ignore = {} }
 	A.KB = { ESP = nil, TPM = nil, HUD = nil, stamp = 0 }
@@ -4245,6 +4249,8 @@ do
 	local hmRingSt = new("UIStroke", { Color = WHITE, Thickness = 2 })
 	local hmRing = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), hmRingSt })
 	hmRing.Parent = hm
+	local hmGlow = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageTransparency = 0.55, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0 })
+	hmGlow.Parent = hm
 	hm.Parent = vadiHitGui
 	local function layoutHM(col)
 		local st, sz, th = A.HM.Style, A.HM.Size, A.HM.Thick
@@ -4268,6 +4274,8 @@ do
 		hmRing.Size = UDim2.fromOffset(sz * 1.2, sz * 1.2)
 		hmRingSt.Color = col
 		hmRingSt.Thickness = th
+		hmGlow.ImageColor3 = col
+		hmGlow.Size = UDim2.fromOffset(sz * 2.4, sz * 2.4)
 	end
 	local hmTok = 0
 	function A.hit(headshot)
@@ -4333,7 +4341,13 @@ do
 		new("UIGradient", { Transparency = NumberSequence.new(0.75, 1) }).Parent = glow
 		glow.Parent = inner
 		new("Frame", { Size = UDim2.new(0, 3, 1, -10), Position = UDim2.fromOffset(5, 5), BackgroundColor3 = tagCol, BorderSizePixel = 0 }, { corner(2) }).Parent = inner
-		new("TextLabel", { Text = "☠", BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 15, TextColor3 = tagCol, Size = UDim2.fromOffset(22, 32), Position = UDim2.fromOffset(12, 0) }).Parent = inner
+		do
+			local icon = new("Frame", { Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(13, 7), BackgroundTransparency = 1 })
+			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), stroke(tagCol, 2, 0) }).Parent = icon
+			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(18, 2), BackgroundColor3 = tagCol, BorderSizePixel = 0 }).Parent = icon
+			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(2, 18), BackgroundColor3 = tagCol, BorderSizePixel = 0 }).Parent = icon
+			icon.Parent = inner
+		end
 		new("TextLabel", { Text = A.nm(name), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -130, 1, 0), Position = UDim2.fromOffset(36, 0) }).Parent = inner
 		local tag = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(headshot and 74 or 44, 20), BackgroundColor3 = tagCol, BackgroundTransparency = 0.2, BorderSizePixel = 0 }, { corner(6) })
 		new("TextLabel", { Text = (headshot and "HEADSHOT" or "KILL") .. (extra and (" " .. extra) or ""), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = tag
@@ -4940,8 +4954,87 @@ do
 	function A.buildTabs(Window, ESPTab)
 		------------------------------------------------ HIT EFFECTS
 		local FxTab = Window:AddTab("Hit Effects", "o")
+		local h0 = FxTab:AddSection("Live Status")
+		do
+			local box = h0:AddContainer()
+			local W = Color3.new(1, 1, 1)
+			local OK, BAD, WAIT = Color3.fromRGB(74, 222, 155), Color3.fromRGB(255, 96, 112), Color3.fromRGB(245, 185, 76)
+			local grid = new("Frame", { Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, LayoutOrder = 1 })
+			new("UIGridLayout", { CellSize = UDim2.new(0.25, -6, 0, 66), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = grid
+			grid.Parent = box
+			local chips = {}
+			for i, d in ipairs({ { "SendHit", "HIT EVENT" }, { "SendDamage", "DAMAGE EVENT" }, { "SendKill", "KILL EVENT" }, { "Backup", "BACKUP DETECT" } }) do
+				local c = new("Frame", { BackgroundColor3 = T.row2, BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = i }, { corner(12) })
+				local st = stroke(WAIT, 1, 0.45)
+				st.Parent = c
+				local dot = new("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(12, 14), BackgroundColor3 = WAIT, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+				dot.Parent = c
+				local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(16, 18), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), stroke(WAIT, 1.5, 0.2) })
+				ring.Parent = c
+				label({ Text = d[2], Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = T.dim, Size = UDim2.new(1, -32, 0, 12), Position = UDim2.fromOffset(26, 12) }).Parent = c
+				local v = label({ Text = "Searching...", Font = Enum.Font.GothamBlack, TextSize = 13, Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(12, 32), TextTruncate = Enum.TextTruncate.AtEnd })
+				v.Parent = c
+				c.Parent = grid
+				chips[d[1]] = { st = st, dot = dot, ring = ring, v = v }
+			end
+			local info = label({ Text = "", RichText = true, TextSize = 12, TextColor3 = T.sub, TextWrapped = true, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2 })
+			info.Parent = box
+			local acc, pulse = 0, 0
+			local conn
+			conn = RunService.Heartbeat:Connect(function(dt)
+				if not box.Parent then conn:Disconnect() return end
+				pulse = pulse + dt
+				for _, c in pairs(chips) do
+					local p = (pulse % 1.4) / 1.4
+					c.ring.Size = UDim2.fromOffset(8 + p * 14, 8 + p * 14)
+					local rs = c.ring:FindFirstChildOfClass("UIStroke")
+					if rs then rs.Transparency = 0.2 + p * 0.8 end
+				end
+				acc = acc + dt
+				if acc < 0.4 then return end
+				acc = 0
+				local searching = os.clock() - A.hookStart < 60
+				for _, k in ipairs({ "SendHit", "SendDamage", "SendKill" }) do
+					local c = chips[k]
+					local on = A.EV[k]
+					local col = on and OK or (searching and WAIT or BAD)
+					c.v.Text = on and "Connected" or (searching and "Searching..." or "Not found")
+					c.v.TextColor3 = col
+					c.dot.BackgroundColor3 = col
+					c.st.Color = col
+					local rs = c.ring:FindFirstChildOfClass("UIStroke")
+					if rs then rs.Color = col end
+				end
+				local b = chips.Backup
+				local bcol = A.Backup and OK or BAD
+				b.v.Text = A.Backup and "Active" or "Off"
+				b.v.TextColor3 = bcol
+				b.dot.BackgroundColor3 = bcol
+				b.st.Color = bcol
+				local rs = b.ring:FindFirstChildOfClass("UIStroke")
+				if rs then rs.Color = bcol end
+				local le = A.lastEv
+				local last = le and string.format('Last event: <b>%s</b> from <b>%s</b>, %ds ago', le.kind, le.src, math.floor(os.clock() - le.t)) or "Last event: <b>none yet</b> - shoot someone or press a Test button"
+				info.Text = last .. string.format("   |   Hits <b>%d</b>  Kills <b>%d</b>  Damage <b>%s</b>", VadiState.hits, VadiState.kills, A.fmt(VadiState.damage))
+			end)
+		end
+		h0:AddToggle("Backup Hit Detection (if events are not found)", true, function(on) A.Backup = on end)
+		h0:AddButton("Play Full Effects Demo", function()
+			local cam = workspace.CurrentCamera
+			for i = 1, 3 do
+				A.hit(i == 3)
+				if A.SND.HitOn then A.play(i == 3 and A.SND.HS and "hs" or "hit") end
+				if cam then A.damage(math.random(22, 48), cam.CFrame.Position + cam.CFrame.LookVector * 12 + cam.CFrame.RightVector * (i - 2) * 2, i == 3) end
+				task.wait(0.28)
+			end
+			for i = 1, 3 do
+				A.killFx(({ "Enemy", "Prisoner", "Guard" })[i], i == 2, i, i == 3 and 3 or i)
+				task.wait(0.85)
+			end
+		end)
+
 		local h1 = FxTab:AddSection("Hitmarker")
-		h1:AddToggle("Hitmarker", false, function(on) VadiCfg.Feedback.Hitmarker = on end)
+		h1:AddToggle("Hitmarker", true, function(on) VadiCfg.Feedback.Hitmarker = on end)
 		h1:AddDropdown("Style", { "X", "Cross", "Dot", "Ring" }, "X", function(o) A.HM.Style = o end)
 		h1:AddDropdown("Position", { "Cursor", "Center" }, (UIS.TouchEnabled and not UIS.MouseEnabled) and "Center" or "Cursor", function(o) A.HM.Pos = o end)
 		h1:AddSlider("Size", 10, 48, 22, function(v) A.HM.Size = v end, 1)
@@ -4956,7 +5049,7 @@ do
 		end)
 
 		local h2 = FxTab:AddSection("Damage Numbers")
-		h2:AddToggle("Damage Numbers", false, function(on) VadiCfg.Feedback.DamagePopup = on end)
+		h2:AddToggle("Damage Numbers", true, function(on) VadiCfg.Feedback.DamagePopup = on end)
 		h2:AddSlider("Text Size", 10, 32, 16, function(v) A.DN.Size = v end, 1)
 		h2:AddToggle("Random Drift", true, function(on) A.DN.Drift = on end)
 		h2:AddColorPicker("Damage Color", A.DN.Color, function(c) A.DN.Color = c end)
@@ -4971,11 +5064,11 @@ do
 		end)
 
 		local h3 = FxTab:AddSection("Sounds")
-		h3:AddToggle("Hit Sound", false, function(on) VadiCfg.Feedback.HitSound = on end)
-		h3:AddToggle("Headshot Sound", false, function(on) A.SND.HS = on end)
-		h3:AddToggle("Kill Sound", false, function(on) A.SND.Kill = on end)
+		h3:AddToggle("Hit Sound", true, function(on) VadiCfg.Feedback.HitSound = on A.SND.HitOn = on end)
+		h3:AddToggle("Headshot Sound", true, function(on) A.SND.HS = on end)
+		h3:AddToggle("Kill Sound", true, function(on) A.SND.Kill = on end)
 		h3:AddDropdown("Sound Pack", A.PackOrder, "Aurora", function(o) A.SND.Pack = o end)
-		h3:AddSlider("Volume (%)", 0, 100, 50, function(v) A.SND.Vol = v / 100 end, 5)
+		h3:AddSlider("Volume (%)", 0, 100, 60, function(v) A.SND.Vol = v / 100 end, 5)
 		h3:AddButton("Preview Sounds", function()
 			A.play("hit")
 			task.wait(0.35)
@@ -4985,10 +5078,10 @@ do
 		end)
 
 		local h4 = FxTab:AddSection("Kill Feed & Streaks")
-		h4:AddToggle("Kill Feed", false, function(on) A.FX.Feed = on end)
+		h4:AddToggle("Kill Feed", true, function(on) A.FX.Feed = on end)
 		h4:AddSlider("Max Feed Entries", 3, 8, 5, function(v) A.FX.FeedMax = math.floor(v) end, 1)
-		h4:AddToggle("Streak Announcer (Double / Triple / Rampage)", false, function(on) A.FX.Streak = on end)
-		h4:AddToggle("Kill Screen Flash", false, function(on) A.FX.Flash = on end)
+		h4:AddToggle("Streak Announcer (Double / Triple / Rampage)", true, function(on) A.FX.Streak = on end)
+		h4:AddToggle("Kill Screen Flash", true, function(on) A.FX.Flash = on end)
 		h4:AddButton("Test Kill Effects", function()
 			local names = { "Enemy", "Prisoner", "Guard" }
 			for i = 1, 3 do
@@ -5085,8 +5178,10 @@ do
 			local r = findRemote("SendHit")
 			if r then
 				hooked.SendHit = true
+				A.EV.SendHit = true
 				vConnect(r.OnClientEvent, function(hs)
 					A.lastRemoteHit = os.clock()
+					A.lastEv = { kind = "hit", src = "game event", t = os.clock() }
 					fireHit(hs)
 				end)
 			end
@@ -5095,6 +5190,7 @@ do
 			local r = findRemote("SendDamage")
 			if r then
 				hooked.SendDamage = true
+				A.EV.SendDamage = true
 				vConnect(r.OnClientEvent, function(amount, pos, hs, ch)
 					A.lastRemoteHit = os.clock()
 					fireDamage(amount, pos, hs, ch)
@@ -5105,8 +5201,10 @@ do
 			local r = findRemote("SendKill")
 			if r then
 				hooked.SendKill = true
+				A.EV.SendKill = true
 				vConnect(r.OnClientEvent, function()
 					A.lastRemoteKill = os.clock()
+					A.lastEv = { kind = "kill", src = "game event", t = os.clock() }
 					fireKill()
 				end)
 			end
@@ -5172,19 +5270,22 @@ do
 			myHit[p] = os.clock()
 			local head = h.Parent and h.Parent:FindFirstChild("Head")
 			local pos = head and head.Position
+			if not A.Backup then return end
 			task.delay(0.2, function()
 				if os.clock() - A.lastRemoteHit < 0.5 then return end
+				A.lastEv = { kind = "hit", src = "backup", t = os.clock() }
 				fireHit(false)
 				fireDamage(drop, pos, false, h.Parent)
 			end)
 		end)
 		vConnect(h.Died, function()
 			local mine = creatorIsMe(h) or (myHit[p] and os.clock() - myHit[p] < 2.5)
-			if not mine then return end
+			if not mine or not A.Backup then return end
 			myHit[p] = nil
 			local ch = h.Parent
 			task.delay(0.25, function()
 				if os.clock() - A.lastRemoteKill < 0.8 then return end
+				A.lastEv = { kind = "kill", src = "backup", t = os.clock() }
 				fireKill(ch)
 			end)
 		end)
