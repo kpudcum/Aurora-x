@@ -281,73 +281,39 @@ function Aurora:Notify(title, body, duration, kind)
 	if not notifHolder.Parent then return end
 	title = T_(tostring(title)); body = T_(tostring(body))
 	duration = duration or 4
-	if kind == "warning" then kind = "warn" end
 	notifN = notifN + 1
 	local col = ({ success = T.ok, warn = T.warn, error = T.err })[kind]
-	local W = Color3.new(1, 1, 1)
-
-	-- en fazla 5 bildirim: eskisi kayarak gider
-	local live = {}
-	for _, ch in ipairs(notifHolder:GetChildren()) do
-		if ch:IsA("Frame") and ch:GetAttribute("live") then table.insert(live, ch) end
-	end
-	table.sort(live, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
-	for i = 1, #live - 4 do pcall(function() live[i]:SetAttribute("live", false) live[i]:Destroy() end) end
+	local glyph = ({ success = "+", warn = "!", error = "X" })[kind] or "i"
 
 	local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = notifN })
-	holder:SetAttribute("live", true)
-	local card = new("CanvasGroup", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(0, 60, 0, 0), BackgroundColor3 = Color3.fromRGB(13, 12, 22), BackgroundTransparency = 0.04, GroupTransparency = 1, BorderSizePixel = 0 }, { corner(14) })
-	local sc = new("UIScale", { Scale = 0.92 })
-	sc.Parent = card
-	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(175, 170, 200)) }).Parent = card
-	local edge = stroke(W, 1, 0.45)
+	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(1.3, 0, 0, 0), BackgroundColor3 = T.card, BorderSizePixel = 0 }, {
+		corner(14), pad(14, 12, 14, 12), list(8),
+	})
+	onThemeChange(function(k, c) if k == "card" then card.BackgroundColor3 = c end end)
+	local edge = stroke(T.line)
 	edge.Parent = card
+	edge.Transparency = 0.35
 
-	-- sol renk seridi + hafif renk parlamasi
-	local glow = new("Frame", { Size = UDim2.new(0.55, 0, 1, 0), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 0 })
-	local glowG = new("UIGradient", { Transparency = NumberSequence.new(0.8, 1) })
-	glowG.Parent = glow
-	glow.Parent = card
-	local strip = new("Frame", { Size = UDim2.new(0, 3, 1, -16), Position = UDim2.fromOffset(0, 8), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 2 }, { corner(2) })
-	strip.Parent = card
+	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 1 })
+	local ic = new("Frame", { Size = UDim2.fromOffset(34, 34), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(10) })
+	ic.Parent = head
+	label({ Text = glyph, Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = ic
+	label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 13, Size = UDim2.new(1, -46, 0, 16), Position = UDim2.fromOffset(46, 1) }).Parent = head
+	label({ Text = body, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -46, 0, 14), Position = UDim2.fromOffset(46, 19) }).Parent = head
+	head.Parent = card
 
-	local body0 = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 2 }, { pad(14, 12, 14, 14) })
-	-- ikon: cizilmis isaretler (her fontta ayni gorunur)
-	local ic = new("Frame", { Size = UDim2.fromOffset(32, 32), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 3 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-	local icG = new("UIGradient", { Rotation = 45 })
-	icG.Parent = ic
-	local function bar(w, h, x, y, rot)
-		new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, y), Size = UDim2.fromOffset(w, h), Rotation = rot or 0, BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 4 }, { corner(1) }).Parent = ic
-	end
-	if kind == "success" then
-		bar(7, 3, -4, 2, 45) bar(13, 3, 2, 0, -50)
-	elseif kind == "error" then
-		bar(14, 3, 0, 0, 45) bar(14, 3, 0, 0, -45)
-	elseif kind == "warn" then
-		bar(3, 10, 0, -3) bar(3, 3, 0, 7)
-	else
-		bar(3, 3, 0, -7) bar(3, 10, 0, 3)
-	end
-	ic.Parent = body0
-	label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = W, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -46, 0, 18), Position = UDim2.fromOffset(44, 0), ZIndex = 3 }).Parent = body0
-	label({ Text = body, TextSize = 12, TextColor3 = Color3.fromRGB(178, 180, 202), TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.new(1, -46, 0, 14), Position = UDim2.fromOffset(44, 19), ZIndex = 3 }).Parent = body0
-	body0.Parent = card
-
-	local track = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -6), Size = UDim2.new(1, -28, 0, 2), BackgroundColor3 = Color3.fromRGB(40, 38, 58), BorderSizePixel = 0, ZIndex = 3 }, { corner(1) })
-	local tbar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 4 }, { corner(1) })
-	tbar.Parent = track
+	local track = new("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = T.row2, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(2) })
+	onThemeChange(function(k, c) if k == "row2" then track.BackgroundColor3 = c end end)
+	local bar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(2) })
+	bar.Parent = track
 	track.Parent = card
 
-	local function paint(a, b)
-		local c1 = (isRainbowAccent or not col) and a or col
-		local c2 = (isRainbowAccent or not col) and (b or a) or col:Lerp(W, 0.25)
-		edge.Color = c1
-		glow.BackgroundColor3 = c1
-		strip.BackgroundColor3 = c1
-		tbar.BackgroundColor3 = c1
-		icG.Color = ColorSequence.new(c1, c2)
+	-- rainbow aciksa bildirim rengi (cerceve, ikon, sure cubugu) de gokkusagi renginde akar; kapaliysa turune gore sabit renk
+	local function paint(a)
+		local c = (isRainbowAccent or not col) and a or col
+		edge.Color = c; ic.BackgroundColor3 = c; bar.BackgroundColor3 = c
 	end
-	paint(accent, accent2)
+	paint(accent)
 	table.insert(hooks, paint)
 	local function unhook()
 		local ix = table.find(hooks, paint)
@@ -356,14 +322,11 @@ function Aurora:Notify(title, body, duration, kind)
 
 	card.Parent = holder
 	holder.Parent = notifHolder
-	tween(card, 0.4, { Position = UDim2.new(0, 0, 0, 0), GroupTransparency = 0 }, Enum.EasingStyle.Quint)
-	tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
-	tween(tbar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+	tween(card, 0.45, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
+	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 	task.delay(duration, function()
 		if not card.Parent then unhook() return end
-		holder:SetAttribute("live", false)
-		tween(card, 0.3, { Position = UDim2.new(0, 50, 0, 0), GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		tween(sc, 0.3, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
+		tween(card, 0.35, { Position = UDim2.new(1.3, 0, 0, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
 		unhook()
 		holder:Destroy()
 	end)
@@ -685,7 +648,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 		end
 	end
 	table.insert(conns, UIS.InputBegan:Connect(function(i, gp)
-		if not gp and i.KeyCode == (Aurora.MenuKey or Enum.KeyCode.RightShift) then setOpen(not isOpen) end
+		if not gp and i.KeyCode == Enum.KeyCode.RightShift then setOpen(not isOpen) end
 	end))
 	closeB.MouseButton1Click:Connect(function()
 		if Aurora.FCActive or os.clock() < (Aurora.NoClose or 0) then return end
@@ -1231,7 +1194,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 					if not b then return "None" end
 					if type(b) == "table" then
 						if b.kind == "mouse" then
-							return (b.value == Enum.UserInputType.MouseButton2 and "Mouse 2") or (b.value == Enum.UserInputType.MouseButton3 and "Mouse 3") or "Mouse"
+							return (b.value == Enum.UserInputType.MouseButton1 and "Mouse 1") or (b.value == Enum.UserInputType.MouseButton2 and "Mouse 2") or (b.value == Enum.UserInputType.MouseButton3 and "Mouse 3") or "Mouse"
 						elseif b.kind == "key" then
 							return b.value.Name
 						end
@@ -1245,15 +1208,17 @@ function Aurora:CreateWindow(titleText, subtitle)
 				onThemeChange(function(k, c) if k == "bg1" then kb.BackgroundColor3 = c end end)
 				kb.Parent = r
 				
+				local listenReadyAt = 0
 				kb.MouseButton1Click:Connect(function()
 					if listening then return end
 					listening = true
+					listenReadyAt = os.clock() + 0.12
 					kb.Text = "..."
 					kb.TextColor3 = accent
 				end)
 
 				table.insert(conns, UIS.InputBegan:Connect(function(i, gp)
-					if listening then
+					if listening and os.clock() >= listenReadyAt then
 						if i.UserInputType == Enum.UserInputType.Keyboard then
 							if i.KeyCode ~= Enum.KeyCode.Escape and i.KeyCode ~= Enum.KeyCode.Unknown then
 								listening = false
@@ -1266,10 +1231,10 @@ function Aurora:CreateWindow(titleText, subtitle)
 								kb.Text = getBindName(key)
 								kb.TextColor3 = T.sub
 							end
-						elseif i.UserInputType == Enum.UserInputType.MouseButton2 or i.UserInputType == Enum.UserInputType.MouseButton3 then
+						elseif i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.MouseButton2 or i.UserInputType == Enum.UserInputType.MouseButton3 then
 							listening = false
 							key = { kind = "mouse", value = i.UserInputType }
-							kb.Text = (i.UserInputType == Enum.UserInputType.MouseButton2 and "Mouse 2") or "Mouse 3"
+							kb.Text = (i.UserInputType == Enum.UserInputType.MouseButton1 and "Mouse 1") or (i.UserInputType == Enum.UserInputType.MouseButton2 and "Mouse 2") or "Mouse 3"
 							kb.TextColor3 = T.sub
 							if cb then cb(key) end
 						end
@@ -1610,7 +1575,7 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 	Window.SetOpen = setOpen
 	Window.IsOpen = function() return isOpen end
-	Window.IsOpen = function() return isOpen end
+	Aurora.IsMenuOpen = Window.IsOpen
 	Window.Instance = holder
 	return Window
 end
@@ -2608,9 +2573,7 @@ local SkyAPI = (function()
 end)()
 
 ------------------------------------------------------------------ SAF ESP MODULU ENTEGRASYONU
-local ESP, WHITE, BLACK, world, overlay, targets, npcs, pcache, rainbow, show, clearAllESP, scanNPCs
-do -- [aurora] bolum: local sinirini asmamak icin
-ESP = {
+local ESP = {
 	Player = false,
 	NPC = false,
 	Box = false,
@@ -2641,7 +2604,7 @@ ESP = {
 	Color = Color3.fromRGB(157, 102, 255)
 }
 
-WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
+local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
 local GREEN, RED = Color3.fromRGB(73, 238, 148), Color3.fromRGB(255, 85, 115)
 local R15 = {{'Head', 'UpperTorso'}, {'UpperTorso', 'LowerTorso'}, {'UpperTorso', 'LeftUpperArm'}, {'LeftUpperArm', 'LeftLowerArm'}, {'LeftLowerArm', 'LeftHand'}, {'UpperTorso', 'RightUpperArm'}, {'RightUpperArm', 'RightLowerArm'}, {'RightLowerArm', 'RightHand'}, {'LowerTorso', 'LeftUpperLeg'}, {'LeftUpperLeg', 'LeftLowerLeg'}, {'LeftLowerLeg', 'LeftFoot'}, {'LowerTorso', 'RightUpperLeg'}, {'RightUpperLeg', 'RightLowerLeg'}, {'RightLowerLeg', 'RightFoot'}}
 local R6 = {{'Head', 'Torso'}, {'Torso', 'Left Arm'}, {'Torso', 'Right Arm'}, {'Torso', 'Left Leg'}, {'Torso', 'Right Leg'}}
@@ -2654,11 +2617,11 @@ if oldWorld then oldWorld:Destroy() end
 local oldOverlay = host:FindFirstChild('KPUD_ESP_GUI')
 if oldOverlay then oldOverlay:Destroy() end
 
-world = Instance.new('Folder')
+local world = Instance.new('Folder')
 world.Name = 'KPUD_ESP_WORLD'
 world.Parent = workspace
 
-overlay = Instance.new('ScreenGui')
+local overlay = Instance.new('ScreenGui')
 overlay.Name = 'KPUD_ESP_GUI'
 overlay.ResetOnSpawn = false
 overlay.IgnoreGuiInset = true
@@ -2666,10 +2629,10 @@ overlay.DisplayOrder = 50
 overlay.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 overlay.Parent = host
 
-targets, npcs, pcache = {}, {}, {}
+local targets, npcs, pcache = {}, {}, {}
 local slowTimer, VW, VH = 0, 800, 600
 local esp_lp, esp_lq = {0, 0, 0, 0}, {0, 0, 0, 0}
-rainbow = WHITE
+local rainbow = WHITE
 local vParams = RaycastParams.new()
 vParams.FilterType = Enum.RaycastFilterType.Exclude
 vParams.IgnoreWater = true
@@ -2710,7 +2673,7 @@ local function setLine(f, x1, y1, x2, y2, c, th)
 end
 
 local function put(f, x, y, sw, sh, c) f.Position = UDim2.fromOffset(x, y); f.Size = UDim2.fromOffset(sw, sh); f.BackgroundColor3 = c end
-show = function(g, v)
+local function show(g, v)
 	if g then
 		local l = g.list
 		for i = 1, #l do
@@ -2768,10 +2731,11 @@ local function buildArrow(p)
 	return {list = {t}, label = t}
 end
 
-local INV = {MAXROWS = 10, GRAY = Color3.fromRGB(150, 156, 172)}
+local TextService = game:GetService('TextService')
+local INV = {MAXROWS = 42, GRAY = Color3.fromRGB(150, 156, 172)}
 
 function INV.build(p)
-	local card = newFrame(p, 5, {BackgroundColor3 = Color3.fromRGB(12, 14, 22), BackgroundTransparency = .16})
+	local card = newFrame(p, 5, {BackgroundColor3 = Color3.fromRGB(12, 14, 22), BackgroundTransparency = .16, ClipsDescendants = true})
 	esp_make('UICorner', {CornerRadius = UDim.new(0, 6)}, card)
 	local st = esp_make('UIStroke', {Color = WHITE, Thickness = 1, Transparency = .3}, card)
 	local bar = esp_make('Frame', {BackgroundColor3 = WHITE, BorderSizePixel = 0, ZIndex = 6, Active = false, Position = UDim2.fromOffset(3, 4), Size = UDim2.fromOffset(2, 10)}, card)
@@ -2779,23 +2743,28 @@ function INV.build(p)
 	local tags, names = {}, {}
 	for i = 1, INV.MAXROWS do
 		local tg = makeLabel(card, 7); tg.TextXAlignment = Enum.TextXAlignment.Left; tg.Font = Enum.Font.GothamBlack
-		local nm = makeLabel(card, 7); nm.TextXAlignment = Enum.TextXAlignment.Left; nm.Font = Enum.Font.GothamMedium
+		local nm = makeLabel(card, 7); nm.TextXAlignment = Enum.TextXAlignment.Left; nm.Font = Enum.Font.GothamMedium; nm.TextTruncate = Enum.TextTruncate.AtEnd
 		tags[i], names[i] = tg, nm
 	end
 	return {list = {card}, card = card, st = st, bar = bar, tags = tags, names = names}
 end
 
 function INV.row(g, n, tag, txt, c, ts, ih, tagW, dim)
+	if n > INV.MAXROWS then return 0 end
 	local tg, nm = g.tags[n], g.names[n]
 	local yy = 3 + (n - 1) * ih
+	local tagTs = math.max(7, ts - 3)
+	local nmTs = math.max(7, ts - 1)
 	tg.Position = UDim2.fromOffset(9, yy); tg.Size = UDim2.fromOffset(tagW, ih)
-	tg.TextSize = math.max(7, ts - 3); tg.TextColor3 = c
+	tg.TextSize = tagTs; tg.TextColor3 = c
 	if tg.Text ~= tag then tg.Text = tag end
-	nm.Position = UDim2.fromOffset(9 + tagW, yy); nm.Size = UDim2.new(1, -(13 + tagW), 0, ih)
-	nm.TextSize = ts - 1; nm.TextColor3 = dim and INV.GRAY or WHITE
+	nm.Position = UDim2.fromOffset(12 + tagW, yy); nm.Size = UDim2.new(1, -(18 + tagW), 0, ih)
+	nm.TextSize = nmTs; nm.TextColor3 = dim and INV.GRAY or WHITE
 	if nm.Text ~= txt then nm.Text = txt end
 	if not tg.Visible then tg.Visible = true end
 	if not nm.Visible then nm.Visible = true end
+	local okS, sz = pcall(function() return TextService:GetTextSize(txt, nmTs, Enum.Font.GothamMedium, Vector2.new(1000, ih)) end)
+	return (okS and sz and sz.X) or (#txt * nmTs * 0.62)
 end
 
 function INV.scan(model, player)
@@ -2813,7 +2782,7 @@ function INV.scan(model, player)
 	sc(model, true)
 	if player then sc(player:FindFirstChildOfClass('Backpack'), false) end
 	local names = {}
-	for i = 1, math.min(24, #order) do
+	for i = 1, math.min(40, #order) do
 		local n = order[i]
 		names[i] = count[n] > 1 and (n .. ' x' .. count[n]) or n
 	end
@@ -2821,31 +2790,39 @@ function INV.scan(model, player)
 end
 
 function INV.draw(d, g, x, y, ts, far, c)
-	ts = math.max(7, math.floor(ts * ESP.InvScale / 100 + .5))
-	local ih = ts + 3
-	local tagW = math.floor(ts * 3.6)
+	local scale = (ESP.InvScale or 100) / 100
+	local fixedTs = math.max(7, math.floor(ESP.TextSize * scale + .5))
+	local ih = fixedTs + 4
+	local tagTs = math.max(7, fixedTs - 3)
 	local tr = Lang == 'tr'
-	local n = 0
+	local sampleTag = tr and 'CANTA' or 'HELD'
+	local okT, tSz = pcall(function() return TextService:GetTextSize(sampleTag, tagTs, Enum.Font.GothamBlack, Vector2.new(200, ih)) end)
+	local tagW = math.ceil((okT and tSz and tSz.X or (fixedTs * 3.6)) + 6)
+	local n, maxTxtW = 0, 0
 	if ESP.HeldItem then
 		n = n + 1
 		local hn = d.heldName
-		INV.row(g, n, tr and 'ELDE' or 'HELD', hn or (tr and 'Bos' or 'Empty'), c, ts, ih, tagW, not hn)
+		local w = INV.row(g, n, tr and 'ELDE' or 'HELD', hn or (tr and 'Bos' or 'Empty'), c, fixedTs, ih, tagW, not hn)
+		if w > maxTxtW then maxTxtW = w end
 	end
-	if ESP.Inventory and not far then
+	if ESP.Inventory then
 		local names = d.invNames
 		local total = #names
 		local cap = math.min(ESP.InvMax, total)
 		if total == 0 then
 			n = n + 1
-			INV.row(g, n, tr and 'CANTA' or 'BAG', tr and 'Bos' or 'Empty', c, ts, ih, tagW, true)
+			local w = INV.row(g, n, tr and 'CANTA' or 'BAG', tr and 'Bos' or 'Empty', c, fixedTs, ih, tagW, true)
+			if w > maxTxtW then maxTxtW = w end
 		end
 		for i = 1, cap do
 			n = n + 1
-			INV.row(g, n, i == 1 and (tr and 'CANTA' or 'BAG') or '', names[i], c, ts, ih, tagW, false)
+			local w = INV.row(g, n, i == 1 and (tr and 'CANTA' or 'BAG') or '', names[i], c, fixedTs, ih, tagW, false)
+			if w > maxTxtW then maxTxtW = w end
 		end
 		if d.invTotal > cap then
 			n = n + 1
-			INV.row(g, n, '', '+' .. (d.invTotal - cap) .. (tr and ' daha' or ' more'), c, ts, ih, tagW, true)
+			local w = INV.row(g, n, '', '+' .. (d.invTotal - cap) .. (tr and ' daha' or ' more'), c, fixedTs, ih, tagW, true)
+			if w > maxTxtW then maxTxtW = w end
 		end
 	end
 	for i = n + 1, INV.MAXROWS do
@@ -2854,7 +2831,7 @@ function INV.draw(d, g, x, y, ts, far, c)
 		if nm.Visible then nm.Visible = false end
 	end
 	if n == 0 then show(g, false) return 0 end
-	local cw = math.clamp(math.floor(ts * 13), 104, 230)
+	local cw = math.clamp(math.ceil(22 + tagW + maxTxtW), math.max(68, math.floor(fixedTs * 8)), 420)
 	g.card.Size = UDim2.fromOffset(cw, n * ih + 6)
 	g.card.Position = UDim2.fromOffset(x - math.floor(cw * .5), y)
 	g.st.Color = c; g.bar.BackgroundColor3 = c
@@ -2934,7 +2911,7 @@ local function dropESP(model)
 	pcall(function() d.gui:Destroy(); d.carrier:Destroy(); d.box3:Destroy(); d.hl:Destroy() end)
 end
 
-clearAllESP = function()
+local function clearAllESP()
 	local l = {}
 	for m in pairs(targets) do l[#l + 1] = m end
 	for _, m in ipairs(l) do dropESP(m) end
@@ -2950,7 +2927,7 @@ local function addNPC(h)
 	local m = h and h.Parent
 	if m and m:IsA('Model') and m ~= lp.Character and not Players:GetPlayerFromCharacter(m) then npcs[m] = true end
 end
-scanNPCs = function()
+local function scanNPCs()
 	for _, o in ipairs(workspace:GetDescendants()) do
 		if o:IsA('Humanoid') then addNPC(o) end
 	end
@@ -2977,7 +2954,6 @@ local function slowESP()
 		local rt = d and d.root or model:FindFirstChild('HumanoidRootPart') or model.PrimaryPart or model:FindFirstChild('Head')
 		if not rt or not rt:IsA('BasePart') or not rt.Parent then return end
 		if player and ESP.TeamCheck and lp.Team and player.Team == lp.Team then return end
-		if player and ESP.FilterFn and not ESP.FilterFn(player) then return end
 		local dist = (rt.Position - mine.Position).Magnitude
 		if dist > (d and ESP.Range * 1.04 or ESP.Range) then return end
 		d = d or createESP(model, player)
@@ -2993,7 +2969,7 @@ local function slowESP()
 		d.hp = math.clamp(hm.Health / math.max(hm.MaxHealth, 1), 0, 1)
 		d.hpNum = math.floor(hm.Health + .5)
 		d.distText = string.format('%d st', math.floor(dist + .5))
-		d.nameText = ESP.Streamer and (player and "Player" or model.Name) or (player and player.DisplayName or model.Name)
+		d.nameText = player and player.DisplayName or model.Name
 		if now - d.mStamp > .4 then d.mStamp = now; measure(d); if ESP.Skeleton then buildBones(d) end end
 		if needItems then
 			if now - d.iStamp > .5 then
@@ -3186,12 +3162,9 @@ RunService:BindToRenderStep('KPUD_PURE_ESP_RENDER', Enum.RenderPriority.Camera.V
 end)
 
 ------------------------------------------------------------------ AIMBOT ENTEGRASYONU
-end -- [aurora] bolum sonu
-local AIM_MOBILE, AimButton, Aim, holding, latched, aimTarget, btnHold, matchesKey, isAiming, aimNpcs, scanAimNpcs
-do -- [aurora] bolum: local sinirini asmamak icin
-AIM_MOBILE = UIS.TouchEnabled and not UIS.MouseEnabled -- saf dokunmatik cihaz (telefon/tablet)
-AimButton = {}
-Aim = {
+local AIM_MOBILE = UIS.TouchEnabled and not UIS.MouseEnabled -- saf dokunmatik cihaz (telefon/tablet)
+local AimButton = {}
+local Aim = {
 	Enabled = false,
 	Mode = AIM_MOBILE and "Toggle" or "Hold", -- mobilde dokun-ac/kapat, PC'de basili tut
 	Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 },
@@ -3215,8 +3188,8 @@ Aim = {
 	NPC = false,
 }
 
-holding, latched, aimTarget = false, false, false
-btnHold = false -- ekrandaki aim butonu basili mi
+local holding, latched, aimTarget = false, false, false
+local btnHold = false -- ekrandaki aim butonu basili mi
 local fovCircle = new("Frame", {
 	Name = "AimFOV", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0,
 	Size = UDim2.fromOffset(300, 300), Visible = false, ZIndex = 5,
@@ -3239,7 +3212,7 @@ aimRayParams.IgnoreWater = true
 
 local CLOSEST_PARTS = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart" }
 
-matchesKey = function(input, b)
+local function matchesKey(input, b)
 	if not b then return false end
 	if type(b) == "table" then
 		if b.kind == "mouse" then return input.UserInputType == b.value end
@@ -3250,11 +3223,23 @@ matchesKey = function(input, b)
 	return false
 end
 
-isAiming = function()
+local function isKeyHeldNow(b)
+	if not b then return false end
+	if type(b) == "table" and b.value then
+		if b.kind == "mouse" then return UIS:IsMouseButtonPressed(b.value) end
+		if b.kind == "key" then return UIS:IsKeyDown(b.value) end
+	elseif typeof(b) == "EnumItem" then
+		if b.EnumType == Enum.KeyCode then return UIS:IsKeyDown(b) end
+		if b.EnumType == Enum.UserInputType then return UIS:IsMouseButtonPressed(b) end
+	end
+	return false
+end
+
+local function isAiming()
 	if not Aim.Enabled then return false end
 	if Aim.Mode == "Always" then return true end
 	if Aim.Mode == "Toggle" then return latched end
-	return holding or btnHold
+	return holding or btnHold or isKeyHeldNow(Aim.Key)
 end
 
 local function getCursor(cam)
@@ -3291,12 +3276,12 @@ local function pickAimPart(char, cursor, cam)
 end
 
 -- NPC hedef listesi: sadece "NPCs" acikken doldurulur (workspace'teki oyuncu olmayan Humanoid modelleri)
-aimNpcs = {}
+local aimNpcs = {}
 local function addAimNpc(h)
 	local m = h and h.Parent
 	if m and m:IsA("Model") and m ~= lp.Character and not Players:GetPlayerFromCharacter(m) then aimNpcs[m] = true end
 end
-scanAimNpcs = function()
+local function scanAimNpcs()
 	task.spawn(function()
 		local all = workspace:GetDescendants()
 		for i = 1, #all do
@@ -3332,12 +3317,13 @@ local function evaluateAim(char, cam, camPos, cursor, ignoreFov)
 	return point, sd, dist, hum
 end
 
+pcall(function() RunService:UnbindFromRenderStep("AimbotUI_Step") end)
 RunService:BindToRenderStep("AimbotUI_Step", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local cursor = getCursor(cam)
 
-	local showFov = Aim.Enabled and Aim.ShowFOV
+	local showFov = Aim.ShowFOV
 	fovCircle.Visible = showFov
 	if showFov then
 		fovCircle.Position = UDim2.fromOffset(cursor.X, cursor.Y)
@@ -3380,8 +3366,12 @@ RunService:BindToRenderStep("AimbotUI_Step", Enum.RenderPriority.Camera.Value + 
 				end
 			end
 			if Aim.Players then
+				local pf = workspace:FindFirstChild("Players")
 				for _, plr in ipairs(Players:GetPlayers()) do
-					if plr ~= lp and plr.Character then consider(plr.Character) end
+					if plr ~= lp then
+						local ch = plr.Character or (pf and pf:FindFirstChild(plr.Name))
+						if ch and ch:IsA("Model") then consider(ch) end
+					end
 				end
 			end
 			if Aim.NPC then
@@ -3409,7 +3399,7 @@ RunService:BindToRenderStep("AimbotUI_Step", Enum.RenderPriority.Camera.Value + 
 end)
 
 table.insert(conns, UIS.InputBegan:Connect(function(input, gp)
-	if gp then return end
+	if gp and input.UserInputType == Enum.UserInputType.Keyboard then return end
 	if matchesKey(input, Aim.Key) then
 		holding = true
 		if Aim.Mode == "Toggle" then latched = not latched end
@@ -3423,7 +3413,6 @@ end))
 -- SADECE MOBILDE (saf dokunmatik cihaz) olusur, PC'de hic cikmaz.
 -- Aimbot acikken ekranda belirir. Surukleyerek tasinir.
 -- Toggle modu: dokun = ac/kapat | Hold modu: basili tut = nisan al | Always: sadece gosterge
-end -- [aurora] bolum sonu
 if AIM_MOBILE then
 	local aimBtn = new("TextButton", {
 		Name = "AimButton", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5),
@@ -3555,9 +3544,7 @@ if AIM_MOBILE then
 end
 
 ------------------------------------------------------------------ HITBOX ENTEGRASYONU
-local Hit, records, restoreAll
-do -- [aurora] bolum: local sinirini asmamak icin
-Hit = {
+local Hit = {
 	Enabled = false,
 	Groups = { Head = false, Torso = false, Root = false, Arms = false, Legs = false },
 	Uniform = true,
@@ -3580,7 +3567,7 @@ local PART_GROUPS = {
 	Legs = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "RightUpperLeg", "RightLowerLeg", "RightFoot", "Left Leg", "Right Leg" },
 }
 local GROUP_ORDER = { "Head", "Torso", "Root", "Arms", "Legs" }
-records = {}
+local records = {}
 
 local function getScale()
 	if Hit.Uniform then return Hit.Scale, Hit.Scale, Hit.Scale end
@@ -3601,7 +3588,7 @@ local function restorePart(part, o)
 	end)
 end
 
-restoreAll = function(rec)
+local function restoreAll(rec)
 	for part, o in pairs(rec.parts) do restorePart(part, o) end
 	rec.parts = {}
 end
@@ -3652,9 +3639,10 @@ table.insert(conns, RunService.Heartbeat:Connect(function(dt)
 	local camPos = cam and cam.CFrame.Position
 	local sx, sy, sz = getScale()
 
+	local pf = workspace:FindFirstChild("Players")
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= lp then
-			local char = plr.Character
+			local char = plr.Character or (pf and pf:FindFirstChild(plr.Name))
 			local rec = records[plr]
 			if rec and rec.char ~= char then
 				rec = nil
@@ -3720,16 +3708,656 @@ RunService:BindToRenderStep("HitboxUI_Step", Enum.RenderPriority.Last.Value, fun
 end)
 
 
------------------------------------------------------------------- VADI HAPISHANESI MODULU (WORLD ESP, HUD, VISUALS, FEEDBACK, PRISON)
-end -- [aurora] bolum sonu
-local FovLock, VadiCfg, refreshVadiWorldESP, vadiCleanup
-do -- [aurora] bolum: local sinirini asmamak icin
+------------------------------------------------------------------ VADI HAPISHANESI MODULU (WORLD ESP, VISUALS, FEEDBACK)
+Aurora.FlyFlag = Aurora.FlyFlag or { On = false }
+local FovLock = { On = false, Value = nil }
+local VadiCfg = {
+	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
+	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
+	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
+	Silent = { Enabled = false, Mode = "Raycasting", Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 140, MaxDist = 600, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, UnlockMouse = true, Prediction = 0 },
+	Trigger = { Enabled = false, Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 8, Delay = 0.08, TeamCheck = false, WallCheck = false, Prediction = 0 },
+	Rage = { Enabled = false, AutoFire = false, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.00, FireDelay = 0.08 },
+}
+local VadiHandlers = {}
+local function vadiCall(name, ...)
+	local fn = VadiHandlers[name]
+	if type(fn) == "function" then
+		pcall(fn, ...)
+	end
+end
+
+-- ---------------------------------------------------------------
+-- Vadi combat runtime: Silent Aim / Trigger Bot / Ragebot
+-- (AuraX arayuzundeki Aimbot sekmesi kontrollerini calistirir)
+-- ---------------------------------------------------------------
+do
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+	local vMouseMove = nil
+	local vGenv = nil
+	if type(getgenv) == "function" then
+		local okEnv, env = pcall(getgenv)
+		if okEnv and type(env) == "table" then vGenv = env end
+	end
+	if vGenv then
+		vMouseMove = rawget(vGenv, "mousemoverel")
+			or rawget(vGenv, "MouseMoveRel")
+			or rawget(vGenv, "mouse_move_rel")
+	end
+	if not vMouseMove and type(mousemoverel) == "function" then
+		vMouseMove = mousemoverel
+	end
+
+	local function vExecutorFn(name)
+		if vGenv then
+			local f = rawget(vGenv, name)
+			if type(f) == "function" then return f end
+		end
+		local f = rawget(_G, name)
+		if type(f) == "function" then return f end
+		return nil
+	end
+
+	local vMouse1Click = vExecutorFn("mouse1click") or (type(mouse1click) == "function" and mouse1click or nil)
+	local vMouse1Down = vExecutorFn("mouse1down") or (type(mouse1down) == "function" and mouse1down or nil)
+	local vMouse1Up = vExecutorFn("mouse1up") or (type(mouse1up) == "function" and mouse1up or nil)
+
+	local GuiService = game:GetService("GuiService")
+	local vTouchId = 7
+	local vFireBtn, vFireBtnAt = nil, 0
+	local vLastMethod = nil
+
+	local function vNote(m)
+		if vLastMethod ~= m then
+			vLastMethod = m
+			Aurora:Notify("Auto Fire", "method: " .. m, 3)
+		end
+	end
+
+	-- Mobilde silahin ekran ates butonunu bul (ContextActionGui / TouchGui icinde)
+	local function vFindFireButton()
+		if vFireBtn and vFireBtn.Parent then return vFireBtn end
+		if os.clock() - vFireBtnAt < 2 then return nil end
+		vFireBtnAt = os.clock()
+		local pg = lp:FindFirstChild("PlayerGui")
+		if not pg then return nil end
+		for _, rootName in ipairs({ "ContextActionGui", "TouchGui" }) do
+			local root = pg:FindFirstChild(rootName)
+			if root then
+				for _, d in ipairs(root:GetDescendants()) do
+					if d:IsA("GuiButton") and d.Visible then
+						local n = string.lower(d.Name)
+						if n:find("fire") or n:find("shoot") or n:find("attack") or n:find("primary") then
+							vFireBtn = d
+							return d
+						end
+					end
+				end
+			end
+		end
+		return nil
+	end
+
+	local function vPressButton(b)
+		return pcall(function()
+			local vim = game:GetService("VirtualInputManager")
+			local sg = b:FindFirstAncestorOfClass("ScreenGui")
+			local off = (sg and not sg.IgnoreGuiInset) and GuiService:GetGuiInset() or Vector2.new(0, 0)
+			local c = b.AbsolutePosition + b.AbsoluteSize / 2 + off
+			vim:SendTouchEvent(vTouchId, 0, c.X, c.Y)
+			task.delay(0.05, function()
+				pcall(function() vim:SendTouchEvent(vTouchId, 2, c.X, c.Y) end)
+			end)
+		end)
+	end
+
+	-- Elinde silah (Tool) yoksa ASLA tiklama; boylece menulere/ekrana rastgele basmaz.
+	local function vClick()
+		local ch = lp.Character
+		local tool = ch and ch:FindFirstChildOfClass("Tool")
+		if not tool then return end
+		-- sentetik tiklama Aurora'nin X / kucult butonlarina denk gelirse kapatmasin
+		Aurora.NoClose = os.clock() + 0.4
+
+		if AIM_MOBILE then
+			-- Dokunmatikte imlec yok: rastgele konuma tiklamak yerine ates butonuna bas
+			local b = vFindFireButton()
+			if b and vPressButton(b) then
+				vNote("button " .. b.Name)
+				return
+			end
+			pcall(function() tool:Activate() end)
+			vNote("tool:Activate")
+			return
+		end
+
+		if vMouse1Click then
+			pcall(vMouse1Click)
+			vNote("mouse1click")
+			return
+		end
+		if vMouse1Down and vMouse1Up then
+			pcall(vMouse1Down)
+			task.delay(0.04, function() pcall(vMouse1Up) end)
+			vNote("mouse1down/up")
+			return
+		end
+		pcall(function()
+			local vim = game:GetService("VirtualInputManager")
+			local mp = UIS:GetMouseLocation()
+			vim:SendMouseButtonEvent(mp.X, mp.Y, 0, true, game, 1)
+			task.delay(0.04, function()
+				pcall(function() vim:SendMouseButtonEvent(mp.X, mp.Y, 0, false, game, 1) end)
+			end)
+		end)
+		pcall(function() tool:Activate() end)
+		vNote("VIM mouse")
+	end
+
+	-- Imleci hedefe tasima + 1. sahista fare kilidini gecici cozme.
+	-- Vadi'de PManager Actor VM'lerinde calistigi icin ray hook'u her zaman
+	-- yakalayamaz; bu yuzden asil guvenilir yol gercek imleci hedefe goturmektir.
+	local vCursorAimActive = false
+	local vSavedMouseBehavior = nil
+	local vSavedMouseIcon = nil
+	local vSavedSensitivity = nil
+	local vStartedFirstPerson = false
+	local vCursorAimUntil = 0
+
+	local function vIsFirstPerson()
+		local ch = lp.Character
+		local head = ch and ch:FindFirstChild("Head")
+		local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+		return head ~= nil and hum ~= nil and hum.Health > 0 and head.LocalTransparencyModifier >= 1
+	end
+
+	local function vSetCursorAim(on, freeOnly)
+		if not on or VadiCfg.Silent.UnlockMouse == false then
+			if vCursorAimActive then
+				pcall(function()
+					-- Kameranin istedigi duruma gore geri yukle; yanlislikla kilitli
+					-- birakmamak icin 3. sahista varsayilan olarak serbest birak.
+					local fp = vIsFirstPerson()
+					if not freeOnly and (fp or (vSavedMouseBehavior == Enum.MouseBehavior.LockCenter and not vStartedFirstPerson)) then
+						UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+					else
+						UIS.MouseBehavior = Enum.MouseBehavior.Default
+					end
+					if vSavedMouseIcon ~= nil then UIS.MouseIconEnabled = vSavedMouseIcon end
+					if vSavedSensitivity ~= nil then UIS.MouseDeltaSensitivity = vSavedSensitivity end
+				end)
+				vCursorAimActive = false
+				vSavedMouseBehavior = nil
+				vSavedMouseIcon = nil
+				vSavedSensitivity = nil
+				vStartedFirstPerson = false
+			end
+			return
+		end
+		local mb = UIS.MouseBehavior
+		if mb == Enum.MouseBehavior.LockCenter or mb == Enum.MouseBehavior.LockCurrentPosition then
+			if not vCursorAimActive then
+				vSavedMouseBehavior = mb
+				vSavedMouseIcon = UIS.MouseIconEnabled
+				vSavedSensitivity = UIS.MouseDeltaSensitivity
+				vStartedFirstPerson = vIsFirstPerson()
+				vCursorAimActive = true
+			end
+			UIS.MouseBehavior = Enum.MouseBehavior.Default
+			UIS.MouseIconEnabled = false
+		elseif vCursorAimActive then
+			UIS.MouseBehavior = Enum.MouseBehavior.Default
+			UIS.MouseIconEnabled = false
+		end
+		if vCursorAimActive then
+			UIS.MouseDeltaSensitivity = 0
+		end
+	end
+
+	local function vKeepCursorAim()
+		-- Sunucu createbullet gonderdiginde get_mouse_hit() tekrar okunur;
+		-- imleci hedefte ping x2 + pay kadar tut (min 0.35 sn, max 0.9 sn).
+		local ping = 0
+		pcall(function() ping = Stats.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000 end)
+		vCursorAimUntil = os.clock() + math.clamp(ping * 2 + 0.2, 0.35, 0.9)
+		vSetCursorAim(true)
+	end
+
+	local function vMoveCursorTo(x, y)
+		if not vMouseMove then return false, false end
+		local cam = workspace.CurrentCamera
+		if cam then
+			local vp = cam.ViewportSize
+			x = math.clamp(x, 40, math.max(40, vp.X - 40))
+			y = math.clamp(y, 60, math.max(60, vp.Y - 40))
+		end
+		local cur = UIS:GetMouseLocation()
+		local dx, dy = x - cur.X, y - cur.Y
+		if math.abs(dx) < 0.5 and math.abs(dy) < 0.5 then return true, false end
+		local ok = pcall(vMouseMove, dx, dy)
+		return ok, ok
+	end
+
+	-- Hedefe nisan al. Kilitliyken (1. sahis, Unlock kapali) kamerayi cevir;
+	-- serbestken gercek imleci tasi. mousemoverel yoksa kamera yedegi devreye girer.
+	local function vAimAt(best)
+		if not best then return false, false end
+		local cam = workspace.CurrentCamera
+		local mb = UIS.MouseBehavior
+		local locked = mb == Enum.MouseBehavior.LockCenter or mb == Enum.MouseBehavior.LockCurrentPosition
+		if locked then
+			if not cam then return false, false end
+			local camPos = cam.CFrame.Position
+			local d = best.position - camPos
+			if d.Magnitude <= 0.05 then return false, false end
+			pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
+			return true, false
+		end
+		local ok, movedNow = false, false
+		if AIM_MOBILE then
+			-- Dokunmatikte gercek imlec yok: dogrudan kamerayi hedefe cevir.
+			if cam then
+				local camPos = cam.CFrame.Position
+				local d = best.position - camPos
+				if d.Magnitude > 0.05 then
+					pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
+					ok = true
+				end
+			end
+		else
+			if best.screen then
+				ok, movedNow = vMoveCursorTo(best.screen.X, best.screen.Y)
+			end
+			if not ok and cam then
+				local camPos = cam.CFrame.Position
+				local d = best.position - camPos
+				if d.Magnitude > 0.05 then
+					pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
+					ok = true
+				end
+			end
+		end
+		return ok, movedNow
+	end
+
+	-- Imlec yeni tasindiysa oyunun tiklamayi islemesi icin 1-2 kare bekle.
+	local function vClickAfterAim(ok, movedNow)
+		if not ok then return end
+		if movedNow then
+			task.delay(0.02, function()
+				if gui.Parent then vClick() end
+			end)
+		else
+			vClick()
+		end
+	end
+
+	gui.Destroying:Connect(function()
+		pcall(vSetCursorAim, false, true)
+		pcall(function() RunService:UnbindFromRenderStep("AuroraVadiCombat") end)
+	end)
+
+	local vadiForcedTarget, vadiForcedUntil = nil, 0
+	local function vSetForcedTarget(best, duration)
+		if not best then return end
+		vadiForcedTarget = best
+		vadiForcedUntil = os.clock() + (duration or 0.25)
+	end
+
+	local function vForcedPosition()
+		if not vadiForcedTarget or os.clock() > vadiForcedUntil then return nil end
+		local part = vadiForcedTarget.part
+		if not part or not part.Parent then return nil end
+		local pos = part.Position
+		local pred = tonumber(vadiForcedTarget.pred) or 0
+		if pred > 0 then pos = pos + part.AssemblyLinearVelocity * pred end
+		return pos, vadiForcedTarget
+	end
+
+	-- Ileri bildirim: vGetTarget asagida atanir.
+	local vGetTarget
+
+	local function vResolveHookTarget()
+		local pos = vForcedPosition()
+		if pos then return pos end
+		-- Ragebot acikken Silent devre disi: ray iki farkli hedefe cekilmesin.
+		if VadiCfg.Rage.Enabled or not VadiCfg.Silent.Enabled then return nil end
+		local silentHeld
+		if AIM_MOBILE then
+			silentHeld = VadiCfg.Silent.Always
+		else
+			silentHeld = isKeyHeldNow(VadiCfg.Silent.Key)
+				or (VadiCfg.Silent.Always and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1))
+		end
+		if silentHeld then
+			local cam = workspace.CurrentCamera
+			if cam then
+				local best = vGetTarget and vGetTarget(VadiCfg.Silent, cam, getCursor(cam), false) or nil
+				return best and best.position or nil
+			end
+		end
+		return nil
+	end
+
+	-- Raycasting:get_mouse_hit() fonksiyonunu da hedefe yonlendirmeyi dene.
+	-- Not: Vadi PManager'i Actor VM'lerinde calisir; hook her Actor'e ulasmaz.
+	-- Bu yuzden asil guvenilir yol yukaridaki gercek imlec hareketidir.
+	local vadiRayPatched = false
+	local vadiRayFailedAt = 0
+	local vadiRayModule, vadiRayOriginal = nil, nil
+	local function vEnsureRayHook()
+		if vadiRayPatched then return true end
+		if os.clock() - vadiRayFailedAt < 2 then return false end
+		local libs = ReplicatedStorage:FindFirstChild("Libraries")
+		local mod = libs and libs:FindFirstChild("Raycasting")
+		if not mod then vadiRayFailedAt = os.clock() return false end
+		local ok, ray = pcall(require, mod)
+		if not ok or type(ray) ~= "table" then vadiRayFailedAt = os.clock() return false end
+		local orig = ray.__auroraOriginalGetMouseHit or ray.get_mouse_hit
+		if type(orig) ~= "function" then vadiRayFailedAt = os.clock() return false end
+		vadiRayModule, vadiRayOriginal = ray, orig
+
+		local okPatch = pcall(function()
+			ray.__auroraOriginalGetMouseHit = orig
+			ray.get_mouse_hit = function(self, raw, params)
+				if not raw then
+					local pos = vResolveHookTarget()
+					if pos then
+						local cam = workspace.CurrentCamera
+						if cam then
+							local dir = pos - cam.CFrame.Position
+							if dir.Magnitude > 0.05 then
+								-- PManager bu CFrame'in .Position degerini hedef noktasi olarak kullaniyor.
+								return CFrame.new(pos, pos + dir)
+							end
+						end
+					end
+				end
+				return orig(self, raw, params)
+			end
+		end)
+
+		if not okPatch then
+			vadiRayFailedAt = os.clock()
+			return false
+		end
+		vadiRayPatched = true
+		return true
+	end
+
+	gui.Destroying:Connect(function()
+		if vadiRayPatched and vadiRayModule and vadiRayOriginal then
+			pcall(function() vadiRayModule.get_mouse_hit = vadiRayOriginal end)
+		end
+	end)
+
+	local VADI_CLOSEST_PARTS = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart" }
+
+	local function vPickPart(char, partName, cursor, cam)
+		if partName == "Head" then
+			return char:FindFirstChild("Head")
+		elseif partName == "HumanoidRootPart" then
+			return char:FindFirstChild("HumanoidRootPart")
+		elseif partName == "Torso" or partName == "Chest" then
+			return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+		end
+		local best, bestD
+		for _, n in ipairs(VADI_CLOSEST_PARTS) do
+			local p = char:FindFirstChild(n)
+			if p and p:IsA("BasePart") then
+				local v, on = cam:WorldToViewportPoint(p.Position)
+				if on then
+					local d = (Vector2.new(v.X, v.Y) - cursor).Magnitude
+					if not bestD or d < bestD then best, bestD = p, d end
+				end
+			end
+		end
+		return best
+	end
+
+	vGetTarget = function(cfg, cam, cursor, ignoreFov)
+		if not cfg or not cam then return nil end
+		local camPos = cam.CFrame.Position
+		local best, bestScore
+		local function consider(ch)
+			if not ch or not ch.Parent then return end
+			local plr = Players:GetPlayerFromCharacter(ch)
+			if plr == lp then return end
+			local hum = ch:FindFirstChildOfClass("Humanoid")
+			if not hum or hum.Health <= 0 then return end
+			if plr and cfg.TeamCheck and plr.Team ~= nil and plr.Team == lp.Team then return end
+			local part = vPickPart(ch, cfg.Part, cursor, cam)
+			if not part or not part:IsA("BasePart") then return end
+			local dist = (part.Position - camPos).Magnitude
+			if dist > (cfg.MaxDist or 1000) then return end
+			local pred = tonumber(cfg.Prediction) or 0
+			local pos = part.Position
+			if pred > 0 then pos = pos + part.AssemblyLinearVelocity * pred end
+			local v, on = cam:WorldToViewportPoint(pos)
+			if not on then return end
+			local sd = (Vector2.new(v.X, v.Y) - cursor).Magnitude
+			if not ignoreFov and sd > (cfg.FOV or 140) then return end
+			if cfg.WallCheck and not isVisibleAim(part, ch, camPos) then return end
+
+			local score = sd
+			if cfg.Priority == "Closest distance" then
+				score = dist
+			elseif cfg.Priority == "Lowest health" then
+				score = hum.Health
+			end
+			if not bestScore or score < bestScore then
+				bestScore = score
+				best = {
+					player = plr,
+					char = ch,
+					part = part,
+					position = pos,
+					pred = pred,
+					screen = Vector2.new(v.X, v.Y),
+					dist = dist,
+					hum = hum,
+				}
+			end
+		end
+
+		local pf = workspace:FindFirstChild("Players")
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= lp then
+				local ch = plr.Character or (pf and pf:FindFirstChild(plr.Name))
+				if ch and ch:IsA("Model") then consider(ch) end
+			end
+		end
+		return best
+	end
+
+	-- Ray hook'u arka planda bir kez kur (Actor VM'leri nedeniyle garanti degil,
+	-- asil yedek mekanizma imlec hareketidir).
+	task.spawn(function() pcall(vEnsureRayHook) end)
+
+	-- Silent FOV dairesi
+	local vSilentFov = new("Frame", {
+		Name = "AuroraSilentFOV",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(280, 280),
+		Visible = false,
+		ZIndex = 5,
+	}, { corner(999) })
+	local vSilentFovStroke = stroke(Color3.fromRGB(255, 170, 70), 1.5, 0.15)
+	vSilentFovStroke.Parent = vSilentFov
+	vSilentFov.Parent = gui
+
+	local vSilentFovPos = Vector2.new(0, 0)
+	local vSilentOrigin, vTriggerOrigin = nil, nil
+	local vTriggerLast, vRageLast = 0, 0
+
+	-- Arayuzden gelen cagrilar (vadiCall)
+	VadiHandlers.SilentToggle = function(on)
+		VadiCfg.Silent.Enabled = on
+		if on then task.spawn(vEnsureRayHook) else vadiForcedTarget = nil end
+	end
+	VadiHandlers.SilentMode = function(mode)
+		VadiCfg.Silent.Mode = mode
+		if VadiCfg.Silent.Enabled then task.spawn(vEnsureRayHook) end
+	end
+	VadiHandlers.TriggerToggle = function(on)
+		VadiCfg.Trigger.Enabled = on
+		if on then task.spawn(vEnsureRayHook) else vadiForcedTarget = nil end
+	end
+	VadiHandlers.RageToggle = function(on)
+		VadiCfg.Rage.Enabled = on
+		if on then task.spawn(vEnsureRayHook) else vadiForcedTarget = nil end
+	end
+
+	-- Ates tusuna basilinca ilk kareyi kacirmamak icin imleci hemen hedefe cek.
+	table.insert(conns, UIS.InputBegan:Connect(function(input, gp)
+		if gp and input.UserInputType == Enum.UserInputType.Keyboard then return end
+		local firePress = input.UserInputType == Enum.UserInputType.MouseButton1
+		if VadiCfg.Silent.Enabled and not VadiCfg.Rage.Enabled and (matchesKey(input, VadiCfg.Silent.Key) or (VadiCfg.Silent.Always and firePress)) then
+			local cam = workspace.CurrentCamera
+			if cam then
+				local origin = getCursor(cam)
+				local best = vGetTarget(VadiCfg.Silent, cam, origin, false)
+				if best then
+					vSilentOrigin = origin
+					vSetForcedTarget(best, 0.35)
+					vKeepCursorAim()
+					vAimAt(best)
+				end
+			end
+		end
+	end))
+
+	-- Klasik trigger: nisangahtan (imlec/ekran merkezi) ray at, dusman oyuncuya carpiyorsa true.
+	-- Duvar arkasi otomatik elenir (ray once duvara carpar). Imleci/kamerayi OYNATMAZ.
+	local vTrigParams = RaycastParams.new()
+	vTrigParams.FilterType = Enum.RaycastFilterType.Exclude
+	vTrigParams.IgnoreWater = true
+	local function vCrosshairOnEnemy(cfg, cam, cursor)
+		local filter = { cam }
+		if lp.Character then table.insert(filter, lp.Character) end
+		vTrigParams.FilterDescendantsInstances = filter
+		local tol = tonumber(cfg.FOV) or 0
+		local pts = { Vector2.new(0, 0) }
+		if tol > 0 then
+			pts[2], pts[3], pts[4], pts[5] = Vector2.new(tol, 0), Vector2.new(-tol, 0), Vector2.new(0, tol), Vector2.new(0, -tol)
+		end
+		for _, o in ipairs(pts) do
+			local ray = cam:ViewportPointToRay(cursor.X + o.X, cursor.Y + o.Y)
+			local res = workspace:Raycast(ray.Origin, ray.Direction * 2000, vTrigParams)
+			local inst = res and res.Instance
+			if inst then
+				local m = inst
+				while m and m ~= workspace do
+					if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then break end
+					m = m.Parent
+				end
+				if m and m ~= workspace and m:IsA("Model") and m ~= lp.Character then
+					local hum = m:FindFirstChildOfClass("Humanoid")
+					local plr = Players:GetPlayerFromCharacter(m)
+					if plr and hum and hum.Health > 0 then
+						if not (cfg.TeamCheck and plr.Team ~= nil and plr.Team == lp.Team) then
+							return true
+						end
+					end
+				end
+			end
+		end
+		return false
+	end
+
+	local function vadiCombatStep(dt)
+		local cam = workspace.CurrentCamera
+		if not cam or not gui.Parent then return end
+		local cursor = getCursor(cam)
+
+		if not (VadiCfg.Silent.Enabled or VadiCfg.Trigger.Enabled or VadiCfg.Rage.Enabled) then
+			vadiForcedTarget = nil
+			vSilentOrigin, vTriggerOrigin = nil, nil
+		end
+
+		local fovOrigin = cursor
+
+		-- Silent Aim: hedefi sec, imleci hedefe gotur (actor VM'lerinde de calisir)
+		-- "Always" tek basina imleci surekli kacirmasin: PC'de ates tusu da basili olmali.
+		-- Mobilde ayri bir tus olmadigi icin "Always" tek basina etkinlestirir.
+		-- FOV merkezi ates boyunca sabit kalir; hedef degistikce imlecle birlikte kaymaz.
+		local silentFiring
+		if AIM_MOBILE then
+			silentFiring = not VadiCfg.Rage.Enabled and VadiCfg.Silent.Enabled and VadiCfg.Silent.Always
+		else
+			local lmbDown = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+			silentFiring = not VadiCfg.Rage.Enabled and VadiCfg.Silent.Enabled and (isKeyHeldNow(VadiCfg.Silent.Key) or (VadiCfg.Silent.Always and lmbDown))
+		end
+		if silentFiring then
+			if not vSilentOrigin then vSilentOrigin = cursor end
+			fovOrigin = vSilentOrigin
+			local best = vGetTarget(VadiCfg.Silent, cam, fovOrigin, false)
+			if best then
+				vSetForcedTarget(best, 0.3)
+				vKeepCursorAim()
+				vAimAt(best)
+			end
+		else
+			vSilentOrigin = nil
+		end
+		vSilentFovPos = fovOrigin
+
+		local showSilentFov = VadiCfg.Silent.ShowFOV
+		vSilentFov.Visible = showSilentFov
+		if showSilentFov then
+			vSilentFov.Size = UDim2.fromOffset(VadiCfg.Silent.FOV * 2, VadiCfg.Silent.FOV * 2)
+			vSilentFov.Position = UDim2.fromOffset(vSilentFovPos.X, vSilentFovPos.Y)
+		end
+
+		-- Trigger Bot: nisangah FOV'unda hedef varsa otomatik ates
+		-- Ragebot acikken cift tiklama/hedef cakismasi olmasin diye Trigger durur.
+		if VadiCfg.Trigger.Enabled and not VadiCfg.Rage.Enabled then
+			-- Mobilde tus yok: Trigger acikken surekli aktif
+			local held = AIM_MOBILE or VadiCfg.Trigger.Always or isKeyHeldNow(VadiCfg.Trigger.Key)
+			if held and os.clock() - vTriggerLast >= (VadiCfg.Trigger.Delay or 0.08) then
+				if vCrosshairOnEnemy(VadiCfg.Trigger, cam, cursor) then
+					vTriggerLast = os.clock()
+					vClick()
+				end
+			end
+		end
+
+		-- Ragebot: Trigger ile ayni hat (imleci hedefe gotur -> tikla)
+		if VadiCfg.Rage.Enabled then
+			local lmbDown = (not AIM_MOBILE) and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+			-- AutoFire kapaliysa sadece sen ates ederken nisan al (yoksa kamera surekli kilitli kalir)
+			if VadiCfg.Rage.AutoFire or lmbDown then
+				local best = vGetTarget(VadiCfg.Rage, cam, cursor, true)
+				if best then
+					vSetForcedTarget(best, 0.35)
+					vKeepCursorAim()
+					local ok, movedNow = vAimAt(best)
+					if VadiCfg.Rage.AutoFire and os.clock() - vRageLast >= (VadiCfg.Rage.FireDelay or 0.08) then
+						vRageLast = os.clock()
+						vClickAfterAim(ok, movedNow)
+					end
+				end
+			end
+		end
+
+		if os.clock() > vCursorAimUntil then
+			vSetCursorAim(false)
+		end
+	end
+
+	pcall(function() RunService:UnbindFromRenderStep("AuroraVadiCombat") end)
+	RunService:BindToRenderStep("AuroraVadiCombat", Enum.RenderPriority.Last.Value, vadiCombatStep)
+end
+local refreshVadiWorldESP, vadiCleanup
+
+do
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 
-Aurora.FlyFlag = Aurora.FlyFlag or { On = false }
-FovLock = { On = false, Value = nil }
 pcall(function() RunService:UnbindFromRenderStep("AuroraFovLock") end)
 RunService:BindToRenderStep("AuroraFovLock", Enum.RenderPriority.Camera.Value + 5, function()
 	if FovLock.On and FovLock.Value then
@@ -3739,12 +4367,6 @@ RunService:BindToRenderStep("AuroraFovLock", Enum.RenderPriority.Camera.Value + 
 		end
 	end
 end)
-
-VadiCfg = {
-	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
-	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
-	Feedback = { Hitmarker = true, HitSound = true, DamagePopup = true, StaffAlert = false },
-}
 
 local VadiState = { hits = 0, damage = 0, kills = 0, lastDamageChar = nil, staffNotified = {}, fps = 60 }
 local vadiConns = {}
@@ -3783,45 +4405,25 @@ local function vGetPartOf(obj)
 	return obj:FindFirstChildWhichIsA("BasePart", true)
 end
 
--- yetkili tespiti: tam kelime eslesmesi (eskiden "mod" gecen her etiketi yakaliyordu) + oyunun grubundaki rol
-local STAFF_WORDS = {}
-for _, w in ipairs({ "owner", "co-owner", "coowner", "admin", "administrator", "headadmin", "moderator", "mod", "staff", "developer", "dev", "director", "founder", "manager", "yetkili", "kurucu", "moderatör", "moderatör", "yönetici", "yonetici", "geliştirici", "gelistirici", "sahip", "kurucu" }) do STAFF_WORDS[w] = true end
-local staffGroupCache = {}
-local function vTextIsStaff(s)
-	s = string.lower(tostring(s or ""))
-	for w in string.gmatch(s, "[^%s%p%d]+") do
-		if STAFF_WORDS[w] then return true end
-	end
-	return string.find(s, "co-owner", 1, true) ~= nil
-end
-local function vGroupStaff(p)
-	if game.CreatorType ~= Enum.CreatorType.Group then return false end
-	local v = staffGroupCache[p.UserId]
-	if v == nil then
-		staffGroupCache[p.UserId] = false
-		task.spawn(function()
-			local ok, rank = pcall(function() return p:GetRankInGroup(game.CreatorId) end)
-			local ok2, role = pcall(function() return p:GetRoleInGroup(game.CreatorId) end)
-			local yes = (ok and tonumber(rank) and rank >= 250) or (ok2 and vTextIsStaff(role))
-			staffGroupCache[p.UserId] = yes and true or false
-		end)
-		return false
-	end
-	return v
-end
 local function vIsStaff(p)
-	if not p or p == lp then return false end
-	if vGroupStaff(p) then return true end
+	if not p then return false end
 	local c = vGetChar(p)
 	if c then
 		local gc = c:FindFirstChild("GameCritical")
 		local tag = gc and gc:FindFirstChild("UserTag")
 		if tag then
 			for _, lbl in ipairs(tag:GetDescendants()) do
-				if lbl:IsA("TextLabel") and lbl.Visible and vTextIsStaff(lbl.Text) then return true end
+				if lbl:IsA("TextLabel") then
+					local s = string.lower(lbl.Text or "")
+					if s:find("owner") or s:find("admin") or s:find("mod") or s:find("staff") or s:find("developer") or s:find("director") then
+						return true
+					end
+				end
 			end
 		end
 	end
+	local pg = p:FindFirstChild("PlayerGui")
+	if pg and pg:FindFirstChild("MDRT", true) then return true end
 	return false
 end
 
@@ -3874,158 +4476,117 @@ end
 -- World ESP (Folder inside PlayerGui so BillboardGui + Highlight render reliably in 3D)
 local vadiWorldFolder = Instance.new("Folder")
 vadiWorldFolder.Name = "AuroraVadiWorldESP"
-vadiWorldFolder.Parent = host
+vadiWorldFolder.Parent = lp:WaitForChild("PlayerGui")
 
--- World ESP: etiketler onbellekte tutulur, her yenilemede sadece degisenler guncellenir
-local vwTags = {}
+local vadiWorldItems = {}
 local function clearVadiWorldESP()
-	for _, t in pairs(vwTags) do
-		pcall(function() t.bb:Destroy() end)
-		if t.hl then pcall(function() t.hl:Destroy() end) end
+	for _, obj in ipairs(vadiWorldItems) do
+		if obj and obj.Parent then obj:Destroy() end
 	end
-	vwTags = {}
+	vadiWorldItems = {}
+end
+
+local function addVadiWorldTag(part, text, color, adorneeModel)
+	if not part or not part:IsA("BasePart") then return end
+	local bb = Instance.new("BillboardGui")
+	bb.AlwaysOnTop = true
+	bb.Size = UDim2.fromOffset(150, 24)
+	bb.StudsOffset = Vector3.new(0, 2.5, 0)
+	bb.MaxDistance = VadiCfg.WorldESP.MaxDist
+	bb.Adornee = part
+	bb.Parent = vadiWorldFolder
+	local l = Instance.new("TextLabel")
+	l.Size = UDim2.fromScale(1, 1)
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.GothamBold
+	l.TextSize = 12
+	l.TextColor3 = color
+	l.TextStrokeTransparency = 0.25
+	l.Text = text
+	l.Parent = bb
+	table.insert(vadiWorldItems, bb)
+
+	local hlTarget = adorneeModel or part
+	if hlTarget then
+		local hl = Instance.new("Highlight")
+		hl.Adornee = hlTarget
+		hl.FillColor = color
+		hl.OutlineColor = color
+		hl.FillTransparency = 0.65
+		hl.OutlineTransparency = 0.15
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Parent = vadiWorldFolder
+		table.insert(vadiWorldItems, hl)
+	end
 end
 
 local function anyWorldESPOn()
 	return VadiCfg.WorldESP.Materials or VadiCfg.WorldESP.TrashBins or VadiCfg.WorldESP.Armory or VadiCfg.WorldESP.Fusebox
 end
 
--- klasor bulunamazsa haritada isimle arama (8 sn onbellek)
-local vwCache = { t = -99, list = nil }
-local function vwCat(name)
-	local n = string.lower(name)
-	if string.find(n, "^material_") then return "M" end
-	if string.find(n, "fuse", 1, true) then return "F" end
-	if string.find(n, "trash", 1, true) or string.find(n, "dumpster", 1, true) or string.find(n, "garbage", 1, true) or n == "bin" or string.find(n, "[_ ]bin$") then return "T" end
-	if string.find(n, "armory", 1, true) or string.find(n, "armoury", 1, true) then return "A" end
-	return nil
-end
-local function vwFallback()
-	if vwCache.list and os.clock() - vwCache.t < 8 then return vwCache.list end
-	local out = { M = {}, T = {}, A = {}, F = {} }
-	for _, d in ipairs(workspace:GetDescendants()) do
-		if d:IsA("Model") and not Players:GetPlayerFromCharacter(d) then
-			local c = vwCat(d.Name)
-			if c and not (d.Parent and d.Parent:IsA("Model") and vwCat(d.Parent.Name) == c) then
-				table.insert(out[c], d)
+function refreshVadiWorldESP()
+	clearVadiWorldESP()
+	if not anyWorldESPOn() then return end
+	local seen = {}
+	local function tagOnce(part, text, color, model)
+		if not part or not part:IsA("BasePart") or seen[part] then return end
+		seen[part] = true
+		addVadiWorldTag(part, text, color, model)
+	end
+	if VadiCfg.WorldESP.Materials then
+		local f = workspace:FindFirstChild("unorganized material spawns") or workspace:FindFirstChild("unorganized_material_spawns")
+		if f then
+			for _, ch in ipairs(f:GetChildren()) do
+				local p = vGetPartOf(ch)
+				if p then tagOnce(p, "[MATERIAL] " .. ch.Name:gsub("^Material[_ ]", ""), Color3.fromRGB(80, 235, 160), ch:IsA("Model") and ch or p) end
 			end
 		end
 	end
-	vwCache.t = os.clock()
-	vwCache.list = out
-	return out
-end
-
-refreshVadiWorldESP = function()
-	if not anyWorldESPOn() then clearVadiWorldESP() return end
-	local W = VadiCfg.WorldESP
-	local root = vGetRoot(lp)
-	local myPos = root and root.Position
-	local want = {}
-	local function add(obj, text, color, useProx)
-		if not obj then return end
-		local p
-		if useProx then
-			local prox = obj:FindFirstChild("Proximity", true)
-			p = (prox and prox:IsA("BasePart") and prox) or vGetPartOf(obj)
-		else
-			p = vGetPartOf(obj)
+	if VadiCfg.WorldESP.TrashBins then
+		local binFolders = {}
+		for _, fname in ipairs({ "unorganized map bins", "unorganized_map_bins", "test bins" }) do
+			local f = workspace:FindFirstChild(fname)
+			if f then table.insert(binFolders, f) end
 		end
-		if not p or want[p] then return end
-		local dist = myPos and (p.Position - myPos).Magnitude or 0
-		if dist > W.MaxDist then return end
-		want[p] = { text = text, color = color, model = obj:IsA("Model") and obj or p, dist = dist }
-	end
-	local fb
-	local function src(folderName, key)
-		local f = workspace:FindFirstChild(folderName) or workspace:FindFirstChild(folderName, true)
-		if f and #f:GetChildren() > 0 then return f:GetChildren(), true end
-		fb = fb or vwFallback()
-		return fb[key], false
-	end
-
-	if W.Materials then
-		local col = Color3.fromRGB(80, 235, 160)
-		for _, ch in ipairs((src("unorganized_material_spawns", "M"))) do
-			add(ch, "[MATERIAL] " .. (string.gsub(ch.Name, "^Material_", "")), col)
-		end
-	end
-	if W.TrashBins then
-		local col = Color3.fromRGB(235, 195, 85)
-		local list0, fromFolder = src("unorganized_map_bins", "T")
-		for _, ch in ipairs(list0) do
-			local any = false
-			if fromFolder then
+		for _, f in ipairs(binFolders) do
+			for _, ch in ipairs(f:GetChildren()) do
+				local taggedSub = false
 				for _, sub in ipairs(ch:GetChildren()) do
 					if sub:IsA("Model") and sub.Name ~= "Model" and sub.Name ~= "Wheel" then
-						add(sub, "[TRASH] " .. sub.Name, col, true)
-						any = true
+						local prox = sub:FindFirstChild("Proximity")
+						local p = (prox and prox:IsA("BasePart") and prox) or vGetPartOf(sub)
+						if p then
+							tagOnce(p, "[TRASH] " .. sub.Name, Color3.fromRGB(235, 195, 85), sub)
+							taggedSub = true
+						end
+					end
+				end
+				if not taggedSub then
+					local prox = ch:FindFirstChild("Proximity", true)
+					local p = (prox and prox:IsA("BasePart") and prox) or vGetPartOf(ch)
+					if p then
+						tagOnce(p, "[TRASH] " .. ch.Name, Color3.fromRGB(235, 195, 85), ch:IsA("Model") and ch or p)
 					end
 				end
 			end
-			if not any then add(ch, "[TRASH] " .. ch.Name, col, true) end
 		end
 	end
-	if W.Armory then
-		local col = Color3.fromRGB(90, 175, 255)
-		for _, ch in ipairs((src("Armory", "A"))) do add(ch, "[ARMORY] " .. ch.Name, col) end
-	end
-	if W.Fusebox then
-		local col = Color3.fromRGB(255, 130, 80)
-		for _, ch in ipairs((src("FuseboxSystem", "F"))) do add(ch, "[FUSEBOX] " .. ch.Name, col) end
-	end
-
-	-- artik olmayanlari sil
-	for p, t in pairs(vwTags) do
-		if not want[p] or not p.Parent then
-			pcall(function() t.bb:Destroy() end)
-			if t.hl then pcall(function() t.hl:Destroy() end) end
-			vwTags[p] = nil
-		end
-	end
-	-- yakindan uzaga: Roblox en fazla ~31 Highlight cizer, en yakin 25'ine highlight
-	local arr = {}
-	for p in pairs(want) do table.insert(arr, p) end
-	table.sort(arr, function(a, b) return want[a].dist < want[b].dist end)
-	for i, p in ipairs(arr) do
-		local w = want[p]
-		local t = vwTags[p]
-		if not t then
-			local bb = Instance.new("BillboardGui")
-			bb.AlwaysOnTop = true
-			bb.Size = UDim2.fromOffset(170, 24)
-			bb.StudsOffset = Vector3.new(0, 2.5, 0)
-			bb.LightInfluence = 0
-			bb.Adornee = p
-			local l = Instance.new("TextLabel")
-			l.Size = UDim2.fromScale(1, 1)
-			l.BackgroundTransparency = 1
-			l.Font = Enum.Font.GothamBold
-			l.TextSize = 12
-			l.TextStrokeTransparency = 0.25
-			l.Parent = bb
-			bb.Parent = vadiWorldFolder
-			t = { bb = bb, lbl = l }
-			vwTags[p] = t
-		end
-		t.lbl.TextColor3 = w.color
-		t.lbl.Text = w.text .. "  " .. math.floor(w.dist + 0.5) .. " st"
-		t.bb.MaxDistance = W.MaxDist
-		if i <= 25 then
-			if not t.hl then
-				local hl = Instance.new("Highlight")
-				hl.Adornee = w.model
-				hl.FillColor = w.color
-				hl.OutlineColor = w.color
-				hl.FillTransparency = 0.65
-				hl.OutlineTransparency = 0.15
-				hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-				hl.Parent = vadiWorldFolder
-				t.hl = hl
+	if VadiCfg.WorldESP.Armory then
+		local f = workspace:FindFirstChild("Armory")
+		if f then
+			for _, ch in ipairs(f:GetChildren()) do
+				local p = vGetPartOf(ch)
+				if p then tagOnce(p, "[ARMORY] " .. ch.Name, Color3.fromRGB(90, 175, 255), ch:IsA("Model") and ch or p) end
 			end
-		elseif t.hl then
-			pcall(function() t.hl:Destroy() end)
-			t.hl = nil
+		end
+	end
+	if VadiCfg.WorldESP.Fusebox then
+		local f = workspace:FindFirstChild("FuseboxSystem")
+		if f then
+			for _, ch in ipairs(f:GetChildren()) do
+				local p = vGetPartOf(ch)
+				if p then tagOnce(p, "[FUSEBOX] " .. ch.Name, Color3.fromRGB(255, 130, 80), ch:IsA("Model") and ch or p) end
+			end
 		end
 	end
 end
@@ -4044,8 +4605,8 @@ vHitMark.Parent = vadiHitGui
 local vHitTw = nil
 local function vFlashHit(headshot)
 	if not VadiCfg.Feedback.Hitmarker then return end
-	if AXF and AXF.hit then AXF.hit(headshot) return end
-	local mp = UIS:GetMouseLocation()
+	local cam = workspace.CurrentCamera
+	local mp = (AIM_MOBILE and cam) and (cam.ViewportSize / 2) or UIS:GetMouseLocation()
 	vHitMark.Position = UDim2.fromOffset(mp.X, mp.Y)
 	vHitMark.TextColor3 = headshot and Color3.fromRGB(255, 80, 80) or Color3.new(1, 1, 1)
 	vHitMark.TextTransparency = 0
@@ -4054,9 +4615,8 @@ local function vFlashHit(headshot)
 	vHitTw:Play()
 end
 
-local function vPlayHitSound(headshot)
+local function vPlayHitSound()
 	if not VadiCfg.Feedback.HitSound then return end
-	if AXF and AXF.play then AXF.play((headshot and AXF.SND.HS) and "hs" or "hit") return end
 	local s = Instance.new("Sound")
 	s.SoundId = "rbxasset://sounds/electronicpingshort.wav"
 	s.Volume = 0.35
@@ -4068,7 +4628,6 @@ end
 
 local function vDamagePopup(amount, pos, headshot)
 	if not VadiCfg.Feedback.DamagePopup or typeof(pos) ~= "Vector3" then return end
-	if AXF and AXF.damage then AXF.damage(amount, pos, headshot) return end
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local sp = cam:WorldToViewportPoint(pos)
@@ -4088,1220 +4647,38 @@ local function vDamagePopup(amount, pos, headshot)
 	Debris:AddItem(l, 0.8)
 end
 
------------------------------------------------------------------- AURORA FX: olay efektleri, oturum istatistigi, yardimci araclar
-AXF = {}
-do
-	local A = AXF
-	local WHITE = Color3.new(1, 1, 1)
-	local HttpService = game:GetService("HttpService")
-	local TPS = game:GetService("TeleportService")
-	local StatsSvc = game:GetService("Stats")
-	A.HM = { Style = "X", Size = 22, Thick = 2, Color = WHITE, HSColor = Color3.fromRGB(255, 70, 70), Dur = 0.35, Pos = "Cursor" }
-	A.DN = { Size = 16, Color = WHITE, HSColor = Color3.fromRGB(255, 205, 60), Drift = true }
-	A.SND = { Pack = "Aurora", Vol = 0.6, Kill = true, HS = true, HitOn = true }
-	A.FX = { Feed = true, Streak = true, Flash = true, FeedMax = 5 }
-	A.EV = {}
-	A.Backup = true
-	A.hookStart = os.clock()
-	A.lastEv = nil
-	A.AL = { Join = false, Leave = false, Friend = false }
-	A.ESPF = { FriendsOnly = false, HideFriends = false, Ignore = {} }
-	A.KB = { ESP = nil, TPM = nil, HUD = nil, stamp = 0 }
-	A.Stats = { hsHits = 0, hsKills = 0, deaths = 0, streak = 0, best = 0, multi = 0, lastKill = -99, start = os.clock(), buckets = {}, lastHS = false, lastHSAt = 0 }
-	A.Streamer = false
-	A.AntiAFK = false
-
-	local function notify(t, b, d, k) pcall(function() Aurora:Notify(t, b, d or 3, k) end) end
-	A.notify = notify
-
-	function A.nm(s)
-		if A.Streamer then return "Hidden" end
-		return tostring(s or "?")
-	end
-	function A.fmt(n)
-		n = tonumber(n) or 0
-		if n >= 1e6 then return string.format("%.1fM", n / 1e6) end
-		if n >= 1e4 then return string.format("%.1fk", n / 1e3) end
-		return tostring(math.floor(n + 0.5))
-	end
-
-	------------------------------------------------ SES MOTORU: sesler kodla uretilir (key system gibi), olmazsa Roblox dahili sesleri
-	local SR = 22050
-	local TAU = math.pi * 2
-	local tcreate = table.create or function(n, v) local t = {} for i = 1, n do t[i] = v end return t end
-	local srnd = Random.new(11)
-	local function buf(sec) return tcreate(math.floor(sec * SR), 0) end
-	local function mix(b, start, dur, vol, fn)
-		local n0, cnt = math.floor(start * SR), math.floor(dur * SR)
-		for i = 0, cnt - 1 do
-			local idx = n0 + i + 1
-			if idx > #b then break end
-			local t = i / SR
-			b[idx] = b[idx] + fn(t, t / dur) * vol
-		end
-	end
-	local function tone(b, st, dur, f, vol, dec)
-		mix(b, st, dur, vol, function(t) return (math.sin(TAU * f * t) + 0.3 * math.sin(2 * TAU * f * t)) * math.exp(-(dec or 6) * t / dur) * math.min(1, t * 400) end)
-	end
-	local function bell(b, st, dur, f, vol)
-		mix(b, st, dur, vol, function(t) return (math.sin(TAU * f * t) + 0.5 * math.sin(TAU * f * 2.76 * t) + 0.25 * math.sin(TAU * f * 5.4 * t)) * math.exp(-6 * t / dur) * math.min(1, t * 600) end)
-	end
-	local function square(b, st, dur, f, vol)
-		mix(b, st, dur, vol, function(t, p) return (math.sin(TAU * f * t) >= 0 and 1 or -1) * (1 - p) ^ 1.5 * 1.9 end)
-	end
-	local function sweep(b, st, dur, f0, f1, vol)
-		local ph = 0
-		mix(b, st, dur, vol, function(t, p)
-			ph = ph + TAU * (f0 + (f1 - f0) * p) / SR
-			return math.sin(ph) * math.exp(-5 * p)
+pcall(function()
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local hm = rem and rem:FindFirstChild("Hitmarkers")
+	if not hm then return end
+	local sh = hm:FindFirstChild("SendHit")
+	local sd = hm:FindFirstChild("SendDamage")
+	local sk = hm:FindFirstChild("SendKill")
+	if sh then
+		vConnect(sh.OnClientEvent, function(hs)
+			VadiState.hits += 1
+			vFlashHit(hs == true)
+			vPlayHitSound()
 		end)
 	end
-	local function noise(b, st, dur, vol)
-		mix(b, st, dur, vol, function(t, p) return (srnd:NextNumber() * 2 - 1) * (1 - p) ^ 3 end)
-	end
-	local function toWav(b)
-		local n = #b
-		local parts = tcreate(n, "")
-		for i = 1, n do
-			local v = b[i]
-			if n - i < 200 then v = v * ((n - i) / 200) end
-			if v > 1 then v = 1 elseif v < -1 then v = -1 end
-			parts[i] = string.pack("<i2", math.floor(v * 30000))
-		end
-		local data = table.concat(parts)
-		return "RIFF" .. string.pack("<I4", 36 + #data) .. "WAVE" .. "fmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, SR, SR * 2, 2, 16) .. "data" .. string.pack("<I4", #data) .. data
-	end
-	local SYN = {
-		aurora_hit = function() local b = buf(0.12) sweep(b, 0, 0.08, 2400, 1300, 0.55) noise(b, 0, 0.015, 0.25) return b end,
-		aurora_hs = function() local b = buf(0.5) sweep(b, 0, 0.06, 2600, 1600, 0.4) bell(b, 0.01, 0.45, 2093, 0.32) bell(b, 0.05, 0.4, 3136, 0.18) return b end,
-		aurora_kill = function()
-			local b = buf(0.9)
-			sweep(b, 0, 0.18, 150, 45, 0.9)
-			noise(b, 0, 0.05, 0.3)
-			for i, f in ipairs({ 784, 1047, 1568 }) do tone(b, 0.03 + (i - 1) * 0.06, 0.6, f, 0.2, 4) end
-			bell(b, 0.2, 0.6, 2637, 0.1)
-			return b
-		end,
-		arcade_hit = function() local b = buf(0.07) square(b, 0, 0.06, 988, 0.22) return b end,
-		arcade_hs = function() local b = buf(0.16) square(b, 0, 0.06, 1319, 0.2) square(b, 0.06, 0.09, 1976, 0.2) return b end,
-		arcade_kill = function() local b = buf(0.45) for i, f in ipairs({ 523, 659, 784, 1047 }) do square(b, (i - 1) * 0.07, 0.12, f, 0.2) end square(b, 0.28, 0.16, 1319, 0.18) return b end,
-		bell_hit = function() local b = buf(0.25) bell(b, 0, 0.22, 1568, 0.3) return b end,
-		bell_hs = function() local b = buf(0.5) bell(b, 0, 0.45, 2093, 0.32) bell(b, 0.07, 0.4, 2637, 0.2) return b end,
-		bell_kill = function() local b = buf(1) for i, f in ipairs({ 1047, 1319, 1568, 2093 }) do bell(b, (i - 1) * 0.05, 0.9, f, 0.16) end return b end,
-	}
-	local SYNTH_ID = {}
-	local gca = getcustomasset or getsynasset
-	task.spawn(function()
-		if type(writefile) ~= "function" or type(gca) ~= "function" then return end
-		for name, fn in pairs(SYN) do
-			pcall(function()
-				local file = "AuroraX_sfx_" .. name .. ".wav"
-				writefile(file, toWav(fn()))
-				SYNTH_ID[name] = gca(file)
-			end)
-			task.wait()
-		end
-	end)
-	local PING, CLICK, BTN = "rbxasset://sounds/electronicpingshort.wav", "rbxasset://sounds/clickfast.wav", "rbxasset://sounds/button.wav"
-	local PACKS = {
-		Aurora = { syn = "aurora", hit = { PING, 1.4 }, hs = { PING, 2 }, kill = { PING, 0.75 } },
-		Arcade = { syn = "arcade", hit = { BTN, 1.5 }, hs = { BTN, 2.1 }, kill = { BTN, 0.8 } },
-		Bell = { syn = "bell", hit = { PING, 1.1 }, hs = { PING, 1.6 }, kill = { PING, 0.6 } },
-		Classic = { hit = { PING, 1.4 }, hs = { PING, 2 }, kill = { PING, 0.75 } },
-		Click = { hit = { CLICK, 1.1 }, hs = { CLICK, 1.6 }, kill = { BTN, 0.8 } },
-	}
-	A.PackOrder = { "Aurora", "Arcade", "Bell", "Classic", "Click" }
-	A.SND.Pack = "Aurora"
-	function A.play(kind, pitchMul, volMul)
-		pcall(function()
-			local p = PACKS[A.SND.Pack] or PACKS.Aurora
-			local id, speed
-			local sid = p.syn and SYNTH_ID[p.syn .. "_" .. kind]
-			if sid then
-				id, speed = sid, (pitchMul or 1)
-			else
-				local d = p[kind] or p.hit
-				id, speed = d[1], d[2] * (pitchMul or 1)
-			end
-			local s = Instance.new("Sound")
-			s.SoundId = id
-			s.Volume = math.clamp(A.SND.Vol * 1.4 * (volMul or 1), 0, 3)
-			s.PlaybackSpeed = speed
-			s.Parent = SoundService
-			s:Play()
-			Debris:AddItem(s, 3)
+	if sd then
+		vConnect(sd.OnClientEvent, function(amount, pos, hs, ch)
+			VadiState.damage += tonumber(amount) or 0
+			if typeof(ch) == "Instance" then VadiState.lastDamageChar = ch end
+			vDamagePopup(amount, pos, hs == true)
 		end)
 	end
-	A.SFXReady = function() return next(SYNTH_ID) ~= nil end
-
-	------------------------------------------------ HITMARKER (X / Cross / Dot / Ring)
-	local hm = new("CanvasGroup", { Name = "AXHitmarker", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), GroupTransparency = 1, Visible = false, ZIndex = 5 })
-	local hmScale = new("UIScale", { Scale = 1 })
-	hmScale.Parent = hm
-	local hmLines = {}
-	for i = 1, 4 do
-		local l = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { corner(1) })
-		l.Parent = hm
-		hmLines[i] = l
-	end
-	local hmDot = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-	hmDot.Parent = hm
-	local hmRingSt = new("UIStroke", { Color = WHITE, Thickness = 2 })
-	local hmRing = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), hmRingSt })
-	hmRing.Parent = hm
-	local hmGlow = new("ImageLabel", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundTransparency = 1, Image = "rbxassetid://6014261993", ImageTransparency = 0.55, ScaleType = Enum.ScaleType.Slice, SliceCenter = Rect.new(49, 49, 450, 450), ZIndex = 0 })
-	hmGlow.Parent = hm
-	hm.Parent = vadiHitGui
-	local function layoutHM(col)
-		local st, sz, th = A.HM.Style, A.HM.Size, A.HM.Thick
-		hm.Size = UDim2.fromOffset(sz * 2 + 8, sz * 2 + 8)
-		local lineOn = (st == "X" or st == "Cross")
-		local rot = (st == "X") and 45 or 0
-		local gap, len = sz * 0.3, sz * 0.6
-		for i, l in ipairs(hmLines) do
-			l.Visible = lineOn
-			l.BackgroundColor3 = col
-			local deg = rot + (i - 1) * 90
-			local r = gap + len / 2
-			l.Position = UDim2.new(0.5, math.cos(math.rad(deg)) * r, 0.5, math.sin(math.rad(deg)) * r)
-			l.Size = UDim2.fromOffset(len, th)
-			l.Rotation = deg
-		end
-		hmDot.Visible = st == "Dot"
-		hmDot.Size = UDim2.fromOffset(sz * 0.5, sz * 0.5)
-		hmDot.BackgroundColor3 = col
-		hmRing.Visible = st == "Ring"
-		hmRing.Size = UDim2.fromOffset(sz * 1.2, sz * 1.2)
-		hmRingSt.Color = col
-		hmRingSt.Thickness = th
-		hmGlow.ImageColor3 = col
-		hmGlow.Size = UDim2.fromOffset(sz * 2.4, sz * 2.4)
-	end
-	local hmTok = 0
-	function A.hit(headshot)
-		layoutHM(headshot and A.HM.HSColor or A.HM.Color)
-		local pos
-		local cam = workspace.CurrentCamera
-		if A.HM.Pos == "Center" and cam then pos = cam.ViewportSize / 2 else pos = UIS:GetMouseLocation() end
-		hm.Position = UDim2.fromOffset(pos.X, pos.Y)
-		hm.Visible = true
-		hm.GroupTransparency = 0
-		hm.Rotation = headshot and -12 or 0
-		hmScale.Scale = headshot and 1.6 or 1.3
-		tween(hmScale, 0.14, { Scale = 1 }, Enum.EasingStyle.Back)
-		if headshot then tween(hm, 0.2, { Rotation = 0 }) end
-		hmTok = hmTok + 1
-		local my = hmTok
-		task.delay(math.max(0.05, A.HM.Dur * 0.4), function()
-			if my ~= hmTok then return end
-			tween(hm, A.HM.Dur * 0.6, { GroupTransparency = 1 }, Enum.EasingStyle.Quad)
+	if sk then
+		vConnect(sk.OnClientEvent, function()
+			VadiState.kills += 1
+			vFlashHit(true)
+			if VadiState.lastDamageChar then
+				Aurora:Notify("Kill", VadiState.lastDamageChar.Name, 2.5, "success")
+			end
+			VadiState.lastDamageChar = nil
 		end)
 	end
-
-	------------------------------------------------ HASAR SAYILARI
-	function A.damage(amount, pos, headshot)
-		if typeof(pos) ~= "Vector3" then return end
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local sp, onScreen = cam:WorldToViewportPoint(pos)
-		if sp.Z <= 0 or not onScreen then return end
-		local sz = A.DN.Size * (headshot and 1.35 or 1)
-		local l = new("TextLabel", { Size = UDim2.fromOffset(120, sz + 10), AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = sz, TextColor3 = headshot and A.DN.HSColor or A.DN.Color, TextStrokeTransparency = 0.35, Text = "-" .. tostring(math.floor((tonumber(amount) or 0) + 0.5)) .. (headshot and "!" or ""), Position = UDim2.fromOffset(sp.X, sp.Y), ZIndex = 4 })
-		local sc = new("UIScale", { Scale = 0.4 })
-		sc.Parent = l
-		l.Parent = vadiHitGui
-		local dx = A.DN.Drift and math.random(-34, 34) or 0
-		tween(sc, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
-		tween(l, 0.85, { Position = UDim2.fromOffset(sp.X + dx, sp.Y - 56) }, Enum.EasingStyle.Quad)
-		task.delay(0.45, function()
-			if l.Parent then tween(l, 0.4, { TextTransparency = 1, TextStrokeTransparency = 1 }) end
-		end)
-		Debris:AddItem(l, 1)
-	end
-	function A.addDmg(amount)
-		local sec = math.floor(os.clock())
-		local b = A.Stats.buckets
-		b[sec] = (b[sec] or 0) + (tonumber(amount) or 0)
-		for k in pairs(b) do
-			if sec - k > 70 then b[k] = nil end
-		end
-	end
-
-	------------------------------------------------ KILL FEED
-	local feed = new("Frame", { Name = "AXKillFeed", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 70), Size = UDim2.fromOffset(270, 320) })
-	new("UIListLayout", { Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Right, SortOrder = Enum.SortOrder.LayoutOrder }).Parent = feed
-	feed.Parent = vadiHitGui
-	local feedN, feedItems = 0, {}
-	function A.feedPush(name, headshot, extra)
-		feedN = feedN + 1
-		local tagCol = headshot and Color3.fromRGB(255, 80, 90) or accent
-		local e = new("CanvasGroup", { Size = UDim2.fromOffset(250, 32), BackgroundColor3 = Color3.fromRGB(12, 11, 20), BackgroundTransparency = 0.15, BorderSizePixel = 0, GroupTransparency = 1, LayoutOrder = -feedN }, { corner(9), stroke(tagCol, 1, 0.45) })
-		local inner = new("Frame", { Size = UDim2.fromScale(1, 1), Position = UDim2.fromOffset(40, 0), BackgroundTransparency = 1 })
-		local glow = new("Frame", { Size = UDim2.fromScale(0.6, 1), BackgroundColor3 = tagCol, BorderSizePixel = 0 })
-		new("UIGradient", { Transparency = NumberSequence.new(0.75, 1) }).Parent = glow
-		glow.Parent = inner
-		new("Frame", { Size = UDim2.new(0, 3, 1, -10), Position = UDim2.fromOffset(5, 5), BackgroundColor3 = tagCol, BorderSizePixel = 0 }, { corner(2) }).Parent = inner
-		do
-			local icon = new("Frame", { Size = UDim2.fromOffset(18, 18), Position = UDim2.fromOffset(13, 7), BackgroundTransparency = 1 })
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(14, 14), BackgroundTransparency = 1 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), stroke(tagCol, 2, 0) }).Parent = icon
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(18, 2), BackgroundColor3 = tagCol, BorderSizePixel = 0 }).Parent = icon
-			new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(2, 18), BackgroundColor3 = tagCol, BorderSizePixel = 0 }).Parent = icon
-			icon.Parent = inner
-		end
-		new("TextLabel", { Text = A.nm(name), BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 13, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -130, 1, 0), Position = UDim2.fromOffset(36, 0) }).Parent = inner
-		local tag = new("Frame", { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(headshot and 74 or 44, 20), BackgroundColor3 = tagCol, BackgroundTransparency = 0.2, BorderSizePixel = 0 }, { corner(6) })
-		new("TextLabel", { Text = (headshot and "HEADSHOT" or "KILL") .. (extra and (" " .. extra) or ""), BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 10, TextColor3 = WHITE, Size = UDim2.fromScale(1, 1) }).Parent = tag
-		if extra then tag.Size = tag.Size + UDim2.fromOffset(20, 0) end
-		tag.Parent = inner
-		inner.Parent = e
-		e.Parent = feed
-		table.insert(feedItems, e)
-		tween(e, 0.25, { GroupTransparency = 0 })
-		tween(inner, 0.35, { Position = UDim2.fromOffset(0, 0) }, Enum.EasingStyle.Back)
-		while #feedItems > A.FX.FeedMax do
-			local o = table.remove(feedItems, 1)
-			pcall(function() o:Destroy() end)
-		end
-		task.delay(4.5, function()
-			if not e.Parent then return end
-			tween(e, 0.4, { GroupTransparency = 1 })
-			tween(inner, 0.4, { Position = UDim2.fromOffset(30, 0) })
-			task.wait(0.42)
-			for i, o in ipairs(feedItems) do
-				if o == e then table.remove(feedItems, i) break end
-			end
-			e:Destroy()
-		end)
-	end
-
-	------------------------------------------------ SERI DUYURUCU + EKRAN PARLAMASI
-	local flash = new("Frame", { Name = "AXFlash", Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0 })
-	flash.Parent = vadiHitGui
-	function A.flash(col, strength)
-		flash.BackgroundColor3 = col
-		flash.BackgroundTransparency = 1 - (strength or 0.2)
-		tween(flash, 0.45, { BackgroundTransparency = 1 }, Enum.EasingStyle.Quad)
-	end
-	local ann = new("CanvasGroup", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.28), Size = UDim2.fromOffset(620, 96), BackgroundTransparency = 1, GroupTransparency = 1, ZIndex = 6 })
-	local annScale = new("UIScale", { Scale = 1 })
-	annScale.Parent = ann
-	local annT = new("TextLabel", { Text = "", BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 46, TextColor3 = WHITE, TextStrokeTransparency = 0.55, Size = UDim2.new(1, 0, 0, 58) })
-	accentGrad(annT, 0)
-	annT.Parent = ann
-	local annLine = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 62), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = WHITE, BorderSizePixel = 0 })
-	local annLineG = accentGrad(annLine, 0)
-	annLineG.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) })
-	annLine.Parent = ann
-	local annS = new("TextLabel", { Text = "", BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = Color3.fromRGB(225, 225, 240), TextStrokeTransparency = 0.6, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 70) })
-	annS.Parent = ann
-	ann.Parent = vadiHitGui
-	local annTok = 0
-	function A.announce(title, sub)
-		annTok = annTok + 1
-		local my = annTok
-		annT.Text = title
-		annS.Text = sub or ""
-		annScale.Scale = 1.9
-		ann.GroupTransparency = 0.3
-		annLine.Size = UDim2.fromOffset(0, 2)
-		tween(annScale, 0.4, { Scale = 1 }, Enum.EasingStyle.Back)
-		tween(ann, 0.2, { GroupTransparency = 0 })
-		tween(annLine, 0.5, { Size = UDim2.fromOffset(360, 2) }, Enum.EasingStyle.Quint)
-		task.delay(1.7, function()
-			if my ~= annTok then return end
-			tween(ann, 0.45, { GroupTransparency = 1 })
-			tween(annScale, 0.45, { Scale = 0.85 })
-		end)
-	end
-
-	local MULTI = { [2] = "DOUBLE KILL", [3] = "TRIPLE KILL", [4] = "QUADRA KILL", [5] = "PENTA KILL" }
-	local SPREE = { [3] = "KILLING SPREE", [5] = "RAMPAGE", [8] = "UNSTOPPABLE", [12] = "GODLIKE", [20] = "LEGENDARY" }
-	function A.killFx(name, hs, multi, streak)
-		if A.FX.Feed then
-			A.feedPush(name, hs, multi > 1 and ("x" .. multi) or nil)
-		else
-			notify("Kill", A.nm(name), 2.5, "success")
-		end
-		if A.SND.Kill then A.play("kill", 1 + math.min(multi - 1, 4) * 0.12) end
-		if A.FX.Flash then A.flash(hs and Color3.fromRGB(255, 60, 70) or accent, hs and 0.3 or 0.22) end
-		if A.FX.Streak then
-			local sp = SPREE[streak]
-			if multi >= 2 then
-				A.announce(MULTI[multi] or (multi .. "x MULTI KILL"), sp and (sp .. "  -  " .. streak .. " KILL STREAK") or (streak .. " KILL STREAK"))
-			elseif sp then
-				A.announce(sp, streak .. " KILL STREAK")
-			end
-		end
-	end
-	function A.onKill(victim)
-		local S = A.Stats
-		local now = os.clock()
-		local hs = S.lastHS and (now - S.lastHSAt) < 1.2
-		if now - S.lastKill <= 4 then S.multi = S.multi + 1 else S.multi = 1 end
-		S.lastKill = now
-		S.streak = S.streak + 1
-		if S.streak > S.best then S.best = S.streak end
-		if hs then S.hsKills = S.hsKills + 1 end
-		local nm = "Enemy"
-		if typeof(victim) == "Instance" then
-			local p = Players:GetPlayerFromCharacter(victim)
-			nm = p and p.DisplayName or victim.Name
-		end
-		A.killFx(nm, hs, S.multi, S.streak)
-	end
-	function A.onHit(hs)
-		if hs then
-			A.Stats.hsHits = A.Stats.hsHits + 1
-			A.Stats.lastHS = true
-			A.Stats.lastHSAt = os.clock()
-		else
-			A.Stats.lastHS = false
-		end
-	end
-	function A.resetStats()
-		VadiState.hits, VadiState.damage, VadiState.kills = 0, 0, 0
-		local S = A.Stats
-		S.hsHits, S.hsKills, S.deaths, S.streak, S.best, S.multi = 0, 0, 0, 0, 0, 0
-		S.start = os.clock()
-		S.buckets = {}
-	end
-
-	-- olumler: seri sifirlanir
-	local function hookChar(c)
-		local h = c:WaitForChild("Humanoid", 10)
-		if h then
-			vConnect(h.Died, function()
-				A.Stats.deaths = A.Stats.deaths + 1
-				A.Stats.streak = 0
-			end)
-		end
-	end
-	if lp.Character then task.spawn(hookChar, lp.Character) end
-	vConnect(lp.CharacterAdded, function(c) task.spawn(hookChar, c) end)
-
-	------------------------------------------------ SURUKLEME
-	function A.makeDrag(handle, target)
-		target = target or handle
-		local dragging, start, startPos = false, nil, nil
-		handle.InputBegan:Connect(function(i)
-			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-				dragging, start, startPos = true, i.Position, target.Position
-			end
-		end)
-		vConnect(UIS.InputChanged, function(i)
-			if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-				local d = i.Position - start
-				target.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-			end
-		end)
-		vConnect(UIS.InputEnded, function(i)
-			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then dragging = false end
-		end)
-	end
-
-	------------------------------------------------ STATS OVERLAY (FPS / PING / K-D)
-	function A.ping()
-		local ok, v = pcall(function() return StatsSvc.Network.ServerStatsItem["Data Ping"]:GetValue() end)
-		if ok and tonumber(v) then return math.floor(v + 0.5) end
-		local ok2, v2 = pcall(function() return lp:GetNetworkPing() * 2000 end)
-		return ok2 and math.floor(v2 + 0.5) or 0
-	end
-	local hud = new("Frame", { Name = "AXStatsHUD", Position = UDim2.fromOffset(14, 64), Size = UDim2.fromOffset(214, 50), BackgroundColor3 = Color3.fromRGB(10, 9, 17), BackgroundTransparency = 0.18, BorderSizePixel = 0, Visible = false, Active = true }, { corner(10) })
-	local hudSt = stroke(WHITE, 1, 0.35)
-	accentGrad(hudSt, 0)
-	hudSt.Parent = hud
-	local hudBar = new("Frame", { Size = UDim2.new(0, 3, 1, -14), Position = UDim2.fromOffset(6, 7), BackgroundColor3 = WHITE, BorderSizePixel = 0 }, { corner(2) })
-	accentGrad(hudBar, 90)
-	hudBar.Parent = hud
-	local hud1 = new("TextLabel", { BackgroundTransparency = 1, Font = Enum.Font.Code, TextSize = 13, TextColor3 = WHITE, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(16, 6), Text = "FPS --   PING --" })
-	hud1.Parent = hud
-	local hud2 = new("TextLabel", { BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 11, TextColor3 = Color3.fromRGB(170, 172, 195), TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -20, 0, 16), Position = UDim2.fromOffset(16, 27), Text = "" })
-	hud2.Parent = hud
-	hud.Parent = vadiHitGui
-	A.makeDrag(hud)
-	function A.setHUD(on) hud.Visible = on and true or false end
-	function A.toggleHUD()
-		if A.hudToggle then A.hudToggle.Set(not A.hudToggle.Get()) else A.setHUD(not hud.Visible) end
-	end
-	local hudAcc = 0
-	vConnect(RunService.Heartbeat, function(dt)
-		hudAcc = hudAcc + dt
-		if hudAcc < 0.5 then return end
-		hudAcc = 0
-		if not hud.Visible then return end
-		local fps = math.floor(VadiState.fps + 0.5)
-		local pg = A.ping()
-		local fc = fps >= 50 and "#4ade9b" or (fps >= 30 and "#f5b94c" or "#ff6070")
-		local pc = pg <= 90 and "#4ade9b" or (pg <= 180 and "#f5b94c" or "#ff6070")
-		hud1.RichText = true
-		hud1.Text = string.format('FPS <font color="%s"><b>%d</b></font>   PING <font color="%s"><b>%dms</b></font>', fc, fps, pc, pg)
-		local S = A.Stats
-		local kd = VadiState.kills / math.max(S.deaths, 1)
-		local hsp = VadiState.hits > 0 and math.floor(S.hsHits / VadiState.hits * 100 + 0.5) or 0
-		hud2.Text = string.format("K %d   D %d   KD %.2f   HS %d%%", VadiState.kills, S.deaths, kd, hsp)
-	end)
-
-	------------------------------------------------ ARKADAS ONBELLEGI + ESP FILTRESI
-	A.friends = {}
-	function A.isFriend(p)
-		if not p or p == lp then return false end
-		local v = A.friends[p.UserId]
-		if v == nil then
-			A.friends[p.UserId] = false
-			task.spawn(function()
-				local ok, r = pcall(function() return lp:IsFriendsWith(p.UserId) end)
-				if ok then A.friends[p.UserId] = r and true or false end
-			end)
-			return false
-		end
-		return v
-	end
-	for _, p in ipairs(Players:GetPlayers()) do A.isFriend(p) end
-	ESP.FilterFn = function(p)
-		local F = A.ESPF
-		if F.Ignore[string.lower(p.Name)] or F.Ignore[string.lower(p.DisplayName)] then return false end
-		if F.FriendsOnly or F.HideFriends then
-			local fr = A.isFriend(p)
-			if F.FriendsOnly and not fr then return false end
-			if F.HideFriends and fr then return false end
-		end
-		return true
-	end
-	function A.setIgnore(txt)
-		local t = {}
-		for w in string.gmatch(tostring(txt or ""), "[^,%s]+") do t[string.lower(w)] = true end
-		A.ESPF.Ignore = t
-	end
-
-	------------------------------------------------ GIRIS / CIKIS BILDIRIMLERI
-	vConnect(Players.PlayerAdded, function(p)
-		task.spawn(function()
-			local ok, fr = pcall(function() return lp:IsFriendsWith(p.UserId) end)
-			fr = ok and fr or false
-			A.friends[p.UserId] = fr
-			if fr and A.AL.Friend then
-				notify("Friend joined", A.nm(p.DisplayName) .. " joined your server", 5, "success")
-				A.play("hs", 0.9, 1.2)
-			elseif A.AL.Join then
-				notify("Player joined", A.nm(p.DisplayName) .. "  (" .. #Players:GetPlayers() .. " players)", 3)
-			end
-		end)
-	end)
-	vConnect(Players.PlayerRemoving, function(p)
-		A.friends[p.UserId] = nil
-		if A.AL.Leave then notify("Player left", A.nm(p.DisplayName) .. "  (" .. math.max(#Players:GetPlayers() - 1, 0) .. " players)", 3, "warn") end
-	end)
-
-	------------------------------------------------ ANTI-AFK
-	pcall(function()
-		local VU = game:GetService("VirtualUser")
-		vConnect(lp.Idled, function()
-			if not A.AntiAFK then return end
-			pcall(function()
-				VU:CaptureController()
-				VU:ClickButton2(Vector2.new())
-			end)
-		end)
-	end)
-
-	------------------------------------------------ REJOIN / SERVER HOP
-	function A.rejoin()
-		notify("Server", "Rejoining...", 3)
-		local ok = pcall(function()
-			if #Players:GetPlayers() <= 1 then
-				TPS:Teleport(game.PlaceId, lp)
-			else
-				TPS:TeleportToPlaceInstance(game.PlaceId, game.JobId, lp)
-			end
-		end)
-		if not ok then notify("Server", "Rejoin failed", 3, "error") end
-	end
-	local function httpGet(url)
-		local ok, body = pcall(function() return game:HttpGet(url) end)
-		if ok and type(body) == "string" then return body end
-		local req = (syn and syn.request) or (http and http.request) or http_request or request
-		if req then
-			local ok2, r = pcall(req, { Url = url, Method = "GET" })
-			if ok2 and type(r) == "table" and r.Body then return r.Body end
-		end
-		return nil
-	end
-	local hopping = false
-	function A.hop(smallest)
-		if hopping then return end
-		hopping = true
-		notify("Server Hop", smallest and "Searching the smallest server..." or "Searching a new server...", 3)
-		task.spawn(function()
-			local cands, cursor = {}, nil
-			for _ = 1, 4 do
-				local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?sortOrder=Asc&limit=100" .. (cursor and ("&cursor=" .. cursor) or "")
-				local body = httpGet(url)
-				if not body then break end
-				local ok, d = pcall(function() return HttpService:JSONDecode(body) end)
-				if not ok or type(d) ~= "table" or type(d.data) ~= "table" then break end
-				for _, s in ipairs(d.data) do
-					local pl, mx = tonumber(s.playing), tonumber(s.maxPlayers)
-					if s.id and s.id ~= game.JobId and pl and mx and pl < mx then table.insert(cands, s) end
-				end
-				cursor = d.nextPageCursor
-				if not cursor or #cands >= 40 then break end
-			end
-			if #cands == 0 then
-				hopping = false
-				notify("Server Hop", "No other server found (or HTTP not supported)", 4, "error")
-				return
-			end
-			local pick
-			if smallest then
-				table.sort(cands, function(a, b) return a.playing < b.playing end)
-				pick = cands[1]
-			else
-				pick = cands[math.random(1, #cands)]
-			end
-			notify("Server Hop", "Joining server (" .. tostring(pick.playing) .. "/" .. tostring(pick.maxPlayers) .. ")", 4, "success")
-			local ok = pcall(function() TPS:TeleportToPlaceInstance(game.PlaceId, pick.id, lp) end)
-			if not ok then notify("Server Hop", "Teleport failed", 3, "error") end
-			task.delay(8, function() hopping = false end)
-		end)
-	end
-	function A.copyJoin()
-		local code = string.format('game:GetService("TeleportService"):TeleportToPlaceInstance(%d, "%s", game:GetService("Players").LocalPlayer)', game.PlaceId, game.JobId)
-		local clip = setclipboard or toclipboard
-		if clip and pcall(clip, code) then
-			notify("Server", "Join script copied - send it to a friend", 3, "success")
-		else
-			notify("Server", "Clipboard not supported", 3, "warn")
-		end
-	end
-
-	------------------------------------------------ STREAMER MODE
-	local stSaved, stHums = {}, {}
-	local function nameKeys()
-		local out = {}
-		for _, n in ipairs({ lp.DisplayName, lp.Name }) do
-			if type(n) == "string" and #n >= 3 then table.insert(out, n) end
-		end
-		return out
-	end
-	local function scrub(o)
-		if not A.Streamer or stSaved[o] then return end
-		if not (o:IsA("TextLabel") or o:IsA("TextButton")) then return end
-		local t = o.Text
-		if type(t) ~= "string" then return end
-		local hit = false
-		for _, n in ipairs(nameKeys()) do
-			if string.find(t, n, 1, true) then
-				hit = true
-				t = string.gsub(t, (string.gsub(n, "%p", "%%%0")), "Hidden")
-			end
-		end
-		if hit then
-			stSaved[o] = o.Text
-			o.Text = t
-		end
-	end
-	local function hideHumanoids()
-		for _, p in ipairs(Players:GetPlayers()) do
-			local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-			if h and stHums[h] == nil then
-				stHums[h] = h.DisplayDistanceType
-				pcall(function() h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end)
-			end
-		end
-	end
-	function A.setStreamer(on)
-		A.Streamer = on and true or false
-		ESP.Streamer = A.Streamer
-		if A.Streamer then
-			for _, o in ipairs(gui:GetDescendants()) do scrub(o) end
-			hideHumanoids()
-		else
-			for o, t in pairs(stSaved) do
-				if o.Parent then pcall(function() o.Text = t end) end
-			end
-			stSaved = {}
-			for h, v in pairs(stHums) do
-				if h.Parent then pcall(function() h.DisplayDistanceType = v end) end
-			end
-			stHums = {}
-		end
-	end
-	vConnect(gui.DescendantAdded, function(o)
-		if A.Streamer then task.defer(scrub, o) end
-	end)
-	task.spawn(function()
-		while gui.Parent do
-			task.wait(2)
-			if A.Streamer then pcall(hideHumanoids) end
-		end
-	end)
-
-	------------------------------------------------ FPS BOOST
-	local boost = nil
-	local function boostObj(d)
-		if (d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Smoke") or d:IsA("Fire") or d:IsA("Sparkles") or d:IsA("Beam")) and d.Enabled then
-			d.Enabled = false
-			table.insert(boost.objs, d)
-		end
-	end
-	function A.setBoost(on)
-		if on and not boost then
-			boost = { objs = {}, shadows = Lighting.GlobalShadows, quality = nil }
-			pcall(function()
-				boost.quality = settings().Rendering.QualityLevel
-				settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-			end)
-			Lighting.GlobalShadows = false
-			for _, e in ipairs(Lighting:GetChildren()) do
-				if (e:IsA("BloomEffect") or e:IsA("SunRaysEffect") or e:IsA("DepthOfFieldEffect") or e:IsA("BlurEffect")) and e.Enabled then
-					e.Enabled = false
-					table.insert(boost.objs, e)
-				end
-			end
-			task.spawn(function()
-				local list0 = workspace:GetDescendants()
-				for i, d in ipairs(list0) do
-					if not boost then return end
-					pcall(boostObj, d)
-					if i % 3000 == 0 then task.wait() end
-				end
-			end)
-			boost.conn = workspace.DescendantAdded:Connect(function(d)
-				if boost then pcall(boostObj, d) end
-			end)
-			notify("FPS Boost", "Shadows, effects and particles disabled", 3, "success")
-		elseif not on and boost then
-			local b = boost
-			boost = nil
-			pcall(function() b.conn:Disconnect() end)
-			pcall(function() Lighting.GlobalShadows = b.shadows end)
-			if b.quality then pcall(function() settings().Rendering.QualityLevel = b.quality end) end
-			for _, o in ipairs(b.objs) do
-				if o.Parent then pcall(function() o.Enabled = true end) end
-			end
-		end
-	end
-	gui.Destroying:Connect(function()
-		pcall(A.setBoost, false)
-		pcall(A.setStreamer, false)
-	end)
-
-	------------------------------------------------ KISAYOLLAR
-	function A.toggleESP()
-		local on
-		if A.espToggle then
-			on = not A.espToggle.Get()
-			A.espToggle.Set(on)
-		else
-			ESP.Player = not ESP.Player
-			on = ESP.Player
-		end
-		notify("ESP", on and "Player ESP on" or "Player ESP off", 1.5, on and "success" or nil)
-	end
-	function A.toggleMenu()
-		local W = A.Window
-		if W and W.SetOpen then W.SetOpen(not (W.IsOpen and W.IsOpen())) end
-	end
-	function A.tpMouse()
-		local cam = workspace.CurrentCamera
-		local c = lp.Character
-		local r = c and c:FindFirstChild("HumanoidRootPart")
-		if not cam or not r then return end
-		local mp = UIS:GetMouseLocation()
-		local ray = cam:ViewportPointToRay(mp.X, mp.Y)
-		local rp = RaycastParams.new()
-		rp.FilterType = Enum.RaycastFilterType.Exclude
-		rp.FilterDescendantsInstances = { c }
-		local res = workspace:Raycast(ray.Origin, ray.Direction * 2000, rp)
-		if res then
-			pcall(function() r.AssemblyLinearVelocity = Vector3.zero end)
-			r.CFrame = CFrame.new(res.Position + Vector3.new(0, 3, 0)) * (r.CFrame - r.Position)
-		end
-	end
-	local function kbMatch(b, i)
-		if type(b) ~= "table" or not b.value then return false end
-		if b.kind == "key" then return i.KeyCode == b.value end
-		return i.UserInputType == b.value
-	end
-	vConnect(UIS.InputBegan, function(i, gp)
-		if gp or os.clock() - A.KB.stamp < 0.3 then return end
-		if kbMatch(A.KB.ESP, i) then A.toggleESP() end
-		if kbMatch(A.KB.TPM, i) then A.tpMouse() end
-		if kbMatch(A.KB.HUD, i) then A.toggleHUD() end
-	end)
-
-	------------------------------------------------ MOBIL HIZLI BUTONLAR
-	local mob = new("Frame", { Name = "AXQuick", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(56, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, Visible = false })
-	new("UIListLayout", { Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }).Parent = mob
-	local grip = new("TextButton", { Text = "• • •", AutoButtonColor = false, Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Color3.fromRGB(200, 200, 220), Size = UDim2.fromOffset(52, 16), BackgroundColor3 = Color3.fromRGB(10, 9, 17), BackgroundTransparency = 0.25, BorderSizePixel = 0, LayoutOrder = 0 }, { corner(8) })
-	grip.Parent = mob
-	A.makeDrag(grip, mob)
-	local mobBtns = {}
-	local function qBtn(txt, order, fn, isOn)
-		local b = new("TextButton", { Text = txt, AutoButtonColor = false, Font = Enum.Font.GothamBlack, TextSize = 11, TextColor3 = WHITE, Size = UDim2.fromOffset(52, 52), BackgroundColor3 = Color3.fromRGB(12, 11, 20), BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = order }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		local st = stroke(WHITE, 1.5, 0.2)
-		accentGrad(st, 45)
-		st.Parent = b
-		local fill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = WHITE, BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-		accentGrad(fill, 45)
-		fill.Parent = b
-		local sc = new("UIScale", { Scale = 1 })
-		sc.Parent = b
-		b.MouseButton1Click:Connect(function()
-			sc.Scale = 0.85
-			tween(sc, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
-			pcall(fn)
-		end)
-		b.Parent = mob
-		table.insert(mobBtns, { b = b, fill = fill, isOn = isOn })
-		return b
-	end
-	qBtn("MENU", 1, function() A.toggleMenu() end, function() local W = A.Window return W and W.IsOpen and W.IsOpen() end)
-	qBtn("ESP", 2, function() A.toggleESP() end, function() return ESP.Player end)
-	qBtn("HUD", 3, function() A.toggleHUD() end, function() return hud.Visible end)
-	mob.Parent = vadiHitGui
-	function A.setMobile(on) mob.Visible = on and true or false end
-	function A.mobileSize(px)
-		for _, m in ipairs(mobBtns) do m.b.Size = UDim2.fromOffset(px, px) end
-		mob.Size = UDim2.fromOffset(px + 4, 0)
-		grip.Size = UDim2.fromOffset(px, 16)
-	end
-	function A.mobileReset() mob.Position = UDim2.new(1, -12, 0.5, 0) end
-	local mobAcc = 0
-	vConnect(RunService.Heartbeat, function(dt)
-		mobAcc = mobAcc + dt
-		if mobAcc < 0.25 or not mob.Visible then return end
-		mobAcc = 0
-		for _, m in ipairs(mobBtns) do
-			local ok, v = pcall(m.isOn)
-			m.fill.BackgroundTransparency = (ok and v) and 0.35 or 1
-		end
-	end)
-end
-
------------------------------------------------------------------- AURORA FX: menu sayfalari
-do
-	local A = AXF
-	function A.buildStats(sec)
-		local box = sec:AddContainer()
-		local grid = new("Frame", { Size = UDim2.new(1, 0, 0, 132), BackgroundTransparency = 1, LayoutOrder = 1 })
-		new("UIGridLayout", { CellSize = UDim2.new(0.25, -6, 0, 62), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = grid
-		grid.Parent = box
-		local vals = {}
-		local defs = { { "KILLS", "k" }, { "DEATHS", "d" }, { "K/D", "kd" }, { "HEADSHOT %", "hs" }, { "HITS", "h" }, { "DAMAGE", "dmg" }, { "BEST STREAK", "best" }, { "SESSION", "time" } }
-		for i, d in ipairs(defs) do
-			local t = new("Frame", { BackgroundColor3 = T.row2, BackgroundTransparency = 0.2, BorderSizePixel = 0, LayoutOrder = i }, { corner(10), stroke(T.line, 1, 0.5) })
-			local bar = new("Frame", { Size = UDim2.new(0, 3, 0, 22), Position = UDim2.fromOffset(0, 10), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(2) })
-			accentGrad(bar, 90)
-			bar.Parent = t
-			label({ Text = d[1], Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = T.dim, Size = UDim2.new(1, -14, 0, 14), Position = UDim2.fromOffset(12, 9) }).Parent = t
-			local v = label({ Text = "0", Font = Enum.Font.GothamBlack, TextSize = 20, Size = UDim2.new(1, -14, 0, 24), Position = UDim2.fromOffset(12, 27), TextTruncate = Enum.TextTruncate.AtEnd })
-			v.Parent = t
-			vals[d[2]] = v
-			t.Parent = grid
-		end
-		local gf = new("Frame", { Size = UDim2.new(1, 0, 0, 96), BackgroundColor3 = T.row2, BackgroundTransparency = 0.2, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(10), stroke(T.line, 1, 0.5) })
-		label({ Text = "DAMAGE - LAST 60 SECONDS", Font = Enum.Font.GothamBold, TextSize = 10, TextColor3 = T.dim, Size = UDim2.new(1, -24, 0, 14), Position = UDim2.fromOffset(12, 8) }).Parent = gf
-		local peakL = label({ Text = "peak 0/s", Font = Enum.Font.Code, TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 140, 0, 14), Position = UDim2.new(1, -152, 0, 8) })
-		peakL.Parent = gf
-		local area = new("Frame", { Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -24, 1, -38), BackgroundTransparency = 1 })
-		new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 1), BackgroundColor3 = T.line, BorderSizePixel = 0 }).Parent = area
-		local bars = {}
-		for i = 1, 60 do
-			local b = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new((i - 1) / 60, 1, 1, -1), Size = UDim2.new(1 / 60, -2, 0, 0), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(1) })
-			accentGrad(b, 90)
-			b.Parent = area
-			bars[i] = b
-		end
-		area.Parent = gf
-		gf.Parent = box
-		sec:AddButton("Reset Session Stats", function()
-			A.resetStats()
-			A.notify("Stats", "Session stats reset", 2, "success")
-		end)
-		local acc = 0
-		local conn
-		conn = RunService.Heartbeat:Connect(function(dt)
-			if not box.Parent then conn:Disconnect() return end
-			acc = acc + dt
-			if acc < 0.5 then return end
-			acc = 0
-			local S = A.Stats
-			vals.k.Text = A.fmt(VadiState.kills)
-			vals.d.Text = A.fmt(S.deaths)
-			vals.kd.Text = string.format("%.2f", VadiState.kills / math.max(S.deaths, 1))
-			vals.hs.Text = (VadiState.hits > 0 and math.floor(S.hsHits / VadiState.hits * 100 + 0.5) or 0) .. "%"
-			vals.h.Text = A.fmt(VadiState.hits)
-			vals.dmg.Text = A.fmt(VadiState.damage)
-			vals.best.Text = tostring(S.best)
-			local el = math.floor(os.clock() - S.start)
-			vals.time.Text = el >= 3600 and string.format("%d:%02d:%02d", el // 3600, (el % 3600) // 60, el % 60) or string.format("%02d:%02d", el // 60, el % 60)
-			local now = math.floor(os.clock())
-			local peak = 0
-			for i = 1, 60 do
-				local v = S.buckets[now - 60 + i] or 0
-				if v > peak then peak = v end
-			end
-			peakL.Text = "peak " .. A.fmt(peak) .. "/s"
-			for i = 1, 60 do
-				local v = S.buckets[now - 60 + i] or 0
-				local h = peak > 0 and (v / peak) or 0
-				bars[i].Size = UDim2.new(1 / 60, -2, h * 0.98, h > 0 and 2 or 0)
-			end
-		end)
-	end
-
-	function A.buildTabs(Window, ESPTab)
-		------------------------------------------------ HIT EFFECTS
-		local FxTab = Window:AddTab("Hit Effects", "o")
-		local h0 = FxTab:AddSection("Live Status")
-		do
-			local box = h0:AddContainer()
-			local W = Color3.new(1, 1, 1)
-			local OK, BAD, WAIT = Color3.fromRGB(74, 222, 155), Color3.fromRGB(255, 96, 112), Color3.fromRGB(245, 185, 76)
-			local grid = new("Frame", { Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1, LayoutOrder = 1 })
-			new("UIGridLayout", { CellSize = UDim2.new(0.25, -6, 0, 66), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }).Parent = grid
-			grid.Parent = box
-			local chips = {}
-			for i, d in ipairs({ { "SendHit", "HIT EVENT" }, { "SendDamage", "DAMAGE EVENT" }, { "SendKill", "KILL EVENT" }, { "Backup", "BACKUP DETECT" } }) do
-				local c = new("Frame", { BackgroundColor3 = T.row2, BackgroundTransparency = 0.15, BorderSizePixel = 0, LayoutOrder = i }, { corner(12) })
-				local st = stroke(WAIT, 1, 0.45)
-				st.Parent = c
-				local dot = new("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(12, 14), BackgroundColor3 = WAIT, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
-				dot.Parent = c
-				local ring = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(16, 18), BackgroundTransparency = 1, BorderSizePixel = 0 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }), stroke(WAIT, 1.5, 0.2) })
-				ring.Parent = c
-				label({ Text = d[2], Font = Enum.Font.GothamBold, TextSize = 9, TextColor3 = T.dim, Size = UDim2.new(1, -32, 0, 12), Position = UDim2.fromOffset(26, 12) }).Parent = c
-				local v = label({ Text = "Searching...", Font = Enum.Font.GothamBlack, TextSize = 13, Size = UDim2.new(1, -20, 0, 18), Position = UDim2.fromOffset(12, 32), TextTruncate = Enum.TextTruncate.AtEnd })
-				v.Parent = c
-				c.Parent = grid
-				chips[d[1]] = { st = st, dot = dot, ring = ring, v = v }
-			end
-			local info = label({ Text = "", RichText = true, TextSize = 12, TextColor3 = T.sub, TextWrapped = true, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = 2 })
-			info.Parent = box
-			local acc, pulse = 0, 0
-			local conn
-			conn = RunService.Heartbeat:Connect(function(dt)
-				if not box.Parent then conn:Disconnect() return end
-				pulse = pulse + dt
-				for _, c in pairs(chips) do
-					local p = (pulse % 1.4) / 1.4
-					c.ring.Size = UDim2.fromOffset(8 + p * 14, 8 + p * 14)
-					local rs = c.ring:FindFirstChildOfClass("UIStroke")
-					if rs then rs.Transparency = 0.2 + p * 0.8 end
-				end
-				acc = acc + dt
-				if acc < 0.4 then return end
-				acc = 0
-				local searching = os.clock() - A.hookStart < 60
-				for _, k in ipairs({ "SendHit", "SendDamage", "SendKill" }) do
-					local c = chips[k]
-					local on = A.EV[k]
-					local col = on and OK or (searching and WAIT or BAD)
-					c.v.Text = on and "Connected" or (searching and "Searching..." or "Not found")
-					c.v.TextColor3 = col
-					c.dot.BackgroundColor3 = col
-					c.st.Color = col
-					local rs = c.ring:FindFirstChildOfClass("UIStroke")
-					if rs then rs.Color = col end
-				end
-				local b = chips.Backup
-				local bcol = A.Backup and OK or BAD
-				b.v.Text = A.Backup and "Active" or "Off"
-				b.v.TextColor3 = bcol
-				b.dot.BackgroundColor3 = bcol
-				b.st.Color = bcol
-				local rs = b.ring:FindFirstChildOfClass("UIStroke")
-				if rs then rs.Color = bcol end
-				local le = A.lastEv
-				local last = le and string.format('Last event: <b>%s</b> from <b>%s</b>, %ds ago', le.kind, le.src, math.floor(os.clock() - le.t)) or "Last event: <b>none yet</b> - shoot someone or press a Test button"
-				info.Text = last .. string.format("   |   Hits <b>%d</b>  Kills <b>%d</b>  Damage <b>%s</b>", VadiState.hits, VadiState.kills, A.fmt(VadiState.damage))
-			end)
-		end
-		h0:AddToggle("Backup Hit Detection (if events are not found)", true, function(on) A.Backup = on end)
-		h0:AddButton("Play Full Effects Demo", function()
-			local cam = workspace.CurrentCamera
-			for i = 1, 3 do
-				A.hit(i == 3)
-				if A.SND.HitOn then A.play(i == 3 and A.SND.HS and "hs" or "hit") end
-				if cam then A.damage(math.random(22, 48), cam.CFrame.Position + cam.CFrame.LookVector * 12 + cam.CFrame.RightVector * (i - 2) * 2, i == 3) end
-				task.wait(0.28)
-			end
-			for i = 1, 3 do
-				A.killFx(({ "Enemy", "Prisoner", "Guard" })[i], i == 2, i, i == 3 and 3 or i)
-				task.wait(0.85)
-			end
-		end)
-
-		local h1 = FxTab:AddSection("Hitmarker")
-		h1:AddToggle("Hitmarker", true, function(on) VadiCfg.Feedback.Hitmarker = on end)
-		h1:AddDropdown("Style", { "X", "Cross", "Dot", "Ring" }, "X", function(o) A.HM.Style = o end)
-		h1:AddDropdown("Position", { "Cursor", "Center" }, (UIS.TouchEnabled and not UIS.MouseEnabled) and "Center" or "Cursor", function(o) A.HM.Pos = o end)
-		h1:AddSlider("Size", 10, 48, 22, function(v) A.HM.Size = v end, 1)
-		h1:AddSlider("Thickness", 1, 5, 2, function(v) A.HM.Thick = v end, 0.5)
-		h1:AddSlider("Duration (s)", 0.15, 1, 0.35, function(v) A.HM.Dur = v end, 0.05)
-		h1:AddColorPicker("Hit Color", A.HM.Color, function(c) A.HM.Color = c end)
-		h1:AddColorPicker("Headshot Color", A.HM.HSColor, function(c) A.HM.HSColor = c end)
-		h1:AddButton("Test Hitmarker", function()
-			A.hit(false)
-			task.wait(0.6)
-			A.hit(true)
-		end)
-
-		local h2 = FxTab:AddSection("Damage Numbers")
-		h2:AddToggle("Damage Numbers", true, function(on) VadiCfg.Feedback.DamagePopup = on end)
-		h2:AddSlider("Text Size", 10, 32, 16, function(v) A.DN.Size = v end, 1)
-		h2:AddToggle("Random Drift", true, function(on) A.DN.Drift = on end)
-		h2:AddColorPicker("Damage Color", A.DN.Color, function(c) A.DN.Color = c end)
-		h2:AddColorPicker("Headshot Damage Color", A.DN.HSColor, function(c) A.DN.HSColor = c end)
-		h2:AddButton("Test Damage Numbers", function()
-			local cam = workspace.CurrentCamera
-			if not cam then return end
-			for i = 1, 3 do
-				A.damage(math.random(18, 45), cam.CFrame.Position + cam.CFrame.LookVector * 12, i == 3)
-				task.wait(0.25)
-			end
-		end)
-
-		local h3 = FxTab:AddSection("Sounds")
-		h3:AddToggle("Hit Sound", true, function(on) VadiCfg.Feedback.HitSound = on A.SND.HitOn = on end)
-		h3:AddToggle("Headshot Sound", true, function(on) A.SND.HS = on end)
-		h3:AddToggle("Kill Sound", true, function(on) A.SND.Kill = on end)
-		h3:AddDropdown("Sound Pack", A.PackOrder, "Aurora", function(o) A.SND.Pack = o end)
-		h3:AddSlider("Volume (%)", 0, 100, 60, function(v) A.SND.Vol = v / 100 end, 5)
-		h3:AddButton("Preview Sounds", function()
-			A.play("hit")
-			task.wait(0.35)
-			A.play("hs")
-			task.wait(0.35)
-			A.play("kill")
-		end)
-
-		local h4 = FxTab:AddSection("Kill Feed & Streaks")
-		h4:AddToggle("Kill Feed", true, function(on) A.FX.Feed = on end)
-		h4:AddSlider("Max Feed Entries", 3, 8, 5, function(v) A.FX.FeedMax = math.floor(v) end, 1)
-		h4:AddToggle("Streak Announcer (Double / Triple / Rampage)", true, function(on) A.FX.Streak = on end)
-		h4:AddToggle("Kill Screen Flash", true, function(on) A.FX.Flash = on end)
-		h4:AddButton("Test Kill Effects", function()
-			local names = { "Enemy", "Prisoner", "Guard" }
-			for i = 1, 3 do
-				A.killFx(names[i], i == 2, i, i == 3 and 3 or i)
-				task.wait(0.9)
-			end
-		end)
-
-		------------------------------------------------ ESP FILTRELERI
-		local ef = ESPTab:AddSection("Filters")
-		ef:AddToggle("Friends Only", false, function(on) A.ESPF.FriendsOnly = on end)
-		ef:AddToggle("Hide Friends", false, function(on) A.ESPF.HideFriends = on end)
-		ef:AddTextbox("Ignore players", "name1, name2", function(txt) A.setIgnore(txt) end)
-		ef:AddLabel("Ignored players are hidden from ESP (comma separated).")
-
-		------------------------------------------------ SERVER / UTILITY
-		local Srv = Window:AddTab("Server", "o")
-		local s1 = Srv:AddSection("Server")
-		s1:AddToggle("Anti-AFK", false, function(on) A.AntiAFK = on end)
-		s1:AddButton("Rejoin Server", function() A.rejoin() end)
-		s1:AddButton("Server Hop (random)", function() A.hop(false) end)
-		s1:AddButton("Join Smallest Server", function() A.hop(true) end)
-		s1:AddButton("Copy Join Script", function() A.copyJoin() end)
-
-		local s2 = Srv:AddSection("Performance")
-		s2:AddToggle("FPS Boost", false, function(on) A.setBoost(on) end)
-		A.hudToggle = s2:AddToggle("Stats Overlay (FPS / Ping / K-D)", false, function(on) A.setHUD(on) end)
-
-		local s3 = Srv:AddSection("Privacy")
-		s3:AddToggle("Streamer Mode (hide names)", false, function(on) A.setStreamer(on) end)
-		s3:AddLabel("Hides your name in the menu, ESP, radar, kill feed and overhead names.")
-
-		local s4 = Srv:AddSection("Alerts")
-		s4:AddToggle("Staff Alert", false, function(on) VadiCfg.Feedback.StaffAlert = on end)
-		s4:AddToggle("Player Join Alert", false, function(on) A.AL.Join = on end)
-		s4:AddToggle("Player Leave Alert", false, function(on) A.AL.Leave = on end)
-		s4:AddToggle("Friend Join Alert (sound)", false, function(on) A.AL.Friend = on end)
-
-		local s5 = Srv:AddSection("Keybinds")
-		s5:AddKeybind("Menu Key", { kind = "key", value = Enum.KeyCode.RightShift }, function(b)
-			if type(b) == "table" and b.kind == "key" then Aurora.MenuKey = b.value end
-		end)
-		s5:AddKeybind("ESP Toggle Key", nil, function(b) A.KB.ESP = b A.KB.stamp = os.clock() end)
-		s5:AddKeybind("Teleport to Mouse Key", nil, function(b) A.KB.TPM = b A.KB.stamp = os.clock() end)
-		s5:AddKeybind("Stats Overlay Key", nil, function(b) A.KB.HUD = b A.KB.stamp = os.clock() end)
-
-		local touchOnly = UIS.TouchEnabled and not UIS.MouseEnabled
-		local s6 = Srv:AddSection("Mobile")
-		s6:AddToggle("Quick Buttons (Menu / ESP / HUD)", touchOnly, function(on) A.setMobile(on) end)
-		s6:AddSlider("Button Size", 40, 72, 52, function(v) A.mobileSize(math.floor(v)) end, 2)
-		s6:AddButton("Reset Button Position", function() A.mobileReset() end)
-		A.setMobile(touchOnly)
-	end
-end
-
--- OLAYLAR: oyunun hitmarker eventleri (gec yuklenirse 60 sn boyunca tekrar aranir)
--- + yedek algilayici: event gelmezse, nisan aldigin oyuncunun cani azaldiginda vurus/kill sayar
-do
-	local A = AXF
-	A.lastRemoteHit, A.lastRemoteKill = -99, -99
-	local function fireHit(hs)
-		VadiState.hits = VadiState.hits + 1
-		A.onHit(hs == true)
-		vFlashHit(hs == true)
-		vPlayHitSound(hs == true)
-	end
-	local function fireDamage(amount, pos, hs, ch)
-		VadiState.damage = VadiState.damage + (tonumber(amount) or 0)
-		A.addDmg(amount)
-		if hs == true then A.onHit(true) end
-		if typeof(ch) == "Instance" then VadiState.lastDamageChar = ch end
-		vDamagePopup(amount, pos, hs == true)
-	end
-	local function fireKill(victim)
-		VadiState.kills = VadiState.kills + 1
-		vFlashHit(true)
-		A.onKill(victim or VadiState.lastDamageChar)
-		VadiState.lastDamageChar = nil
-	end
-
-	local hooked = {}
-	local function findRemote(name)
-		local rem = ReplicatedStorage:FindFirstChild("Remotes")
-		local hm = rem and rem:FindFirstChild("Hitmarkers")
-		local r = hm and hm:FindFirstChild(name)
-		if r and r:IsA("RemoteEvent") then return r end
-		for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
-			if d.Name == name and d:IsA("RemoteEvent") then return d end
-		end
-		return nil
-	end
-	local function tryHook()
-		if not hooked.SendHit then
-			local r = findRemote("SendHit")
-			if r then
-				hooked.SendHit = true
-				A.EV.SendHit = true
-				vConnect(r.OnClientEvent, function(hs)
-					A.lastRemoteHit = os.clock()
-					A.lastEv = { kind = "hit", src = "game event", t = os.clock() }
-					fireHit(hs)
-				end)
-			end
-		end
-		if not hooked.SendDamage then
-			local r = findRemote("SendDamage")
-			if r then
-				hooked.SendDamage = true
-				A.EV.SendDamage = true
-				vConnect(r.OnClientEvent, function(amount, pos, hs, ch)
-					A.lastRemoteHit = os.clock()
-					fireDamage(amount, pos, hs, ch)
-				end)
-			end
-		end
-		if not hooked.SendKill then
-			local r = findRemote("SendKill")
-			if r then
-				hooked.SendKill = true
-				A.EV.SendKill = true
-				vConnect(r.OnClientEvent, function()
-					A.lastRemoteKill = os.clock()
-					A.lastEv = { kind = "kill", src = "game event", t = os.clock() }
-					fireKill()
-				end)
-			end
-		end
-		return hooked.SendHit and hooked.SendDamage and hooked.SendKill
-	end
-	task.spawn(function()
-		for _ = 1, 60 do
-			if pcall(tryHook) and hooked.SendHit and hooked.SendDamage and hooked.SendKill then break end
-			task.wait(1)
-		end
-	end)
-
-	-- yedek algilayici
-	local shooting, lastShot = false, -99
-	local function hasTool()
-		local c = lp.Character
-		return c and c:FindFirstChildOfClass("Tool") ~= nil
-	end
-	vConnect(UIS.InputBegan, function(i, gp)
-		local t = i.UserInputType
-		if t == Enum.UserInputType.MouseButton1 and not gp then
-			shooting = true
-			lastShot = os.clock()
-		elseif t == Enum.UserInputType.Touch then
-			lastShot = os.clock()
-		end
-	end)
-	vConnect(UIS.InputEnded, function(i)
-		if i.UserInputType == Enum.UserInputType.MouseButton1 then
-			shooting = false
-			lastShot = os.clock()
-		end
-	end)
-	local function recentlyShot()
-		return hasTool() and (shooting or os.clock() - lastShot < 0.4)
-	end
-	local function aimedAt(char)
-		local cam = workspace.CurrentCamera
-		if not cam or not char then return false end
-		local part = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
-		if not part then return false end
-		local sp, on = cam:WorldToViewportPoint(part.Position)
-		if not on or sp.Z <= 0 then return false end
-		local aim
-		if UIS.MouseEnabled and UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then aim = UIS:GetMouseLocation() else aim = cam.ViewportSize / 2 end
-		local d = (Vector2.new(sp.X, sp.Y) - aim).Magnitude
-		return d < math.clamp(2200 / math.max(sp.Z, 1), 70, 220)
-	end
-	local myHit = {}
-	local function creatorIsMe(h)
-		local tag = h:FindFirstChild("creator")
-		return tag and tag:IsA("ObjectValue") and tag.Value == lp
-	end
-	local function watchHum(p, h)
-		local last = h.Health
-		vConnect(h.HealthChanged, function(hp)
-			local drop = last - hp
-			last = hp
-			if drop <= 0.5 then return end
-			local mine = creatorIsMe(h) or (recentlyShot() and aimedAt(h.Parent))
-			if not mine then return end
-			myHit[p] = os.clock()
-			local head = h.Parent and h.Parent:FindFirstChild("Head")
-			local pos = head and head.Position
-			if not A.Backup then return end
-			task.delay(0.2, function()
-				if os.clock() - A.lastRemoteHit < 0.5 then return end
-				A.lastEv = { kind = "hit", src = "backup", t = os.clock() }
-				fireHit(false)
-				fireDamage(drop, pos, false, h.Parent)
-			end)
-		end)
-		vConnect(h.Died, function()
-			local mine = creatorIsMe(h) or (myHit[p] and os.clock() - myHit[p] < 2.5)
-			if not mine or not A.Backup then return end
-			myHit[p] = nil
-			local ch = h.Parent
-			task.delay(0.25, function()
-				if os.clock() - A.lastRemoteKill < 0.8 then return end
-				A.lastEv = { kind = "kill", src = "backup", t = os.clock() }
-				fireKill(ch)
-			end)
-		end)
-	end
-	local function watchPlayer(p)
-		if p == lp then return end
-		local function onChar(c)
-			local h = c:WaitForChild("Humanoid", 10)
-			if h then watchHum(p, h) end
-		end
-		if p.Character then task.spawn(onChar, p.Character) end
-		vConnect(p.CharacterAdded, function(c) task.spawn(onChar, c) end)
-	end
-	for _, p in ipairs(Players:GetPlayers()) do watchPlayer(p) end
-	vConnect(Players.PlayerAdded, watchPlayer)
-end
+end)
 
 -- Quick Prison Teleports
 local function vTeleportToLocation(locName)
@@ -5397,7 +4774,7 @@ vConnect(RunService.RenderStepped, function(dt)
 
 	-- World ESP periodic refresh for StreamingEnabled
 	vHudAcc += dt
-	if vHudAcc >= 1 then
+	if vHudAcc >= 3 then
 		vHudAcc = 0
 		if anyWorldESPOn() then
 			pcall(refreshVadiWorldESP)
@@ -5412,15 +4789,14 @@ vConnect(RunService.RenderStepped, function(dt)
 			for _, p in ipairs(Players:GetPlayers()) do
 				if p ~= lp and vIsStaff(p) and not VadiState.staffNotified[p] then
 					VadiState.staffNotified[p] = true
-					Aurora:Notify("Staff Alert", AXF.nm(p.DisplayName) .. " (@" .. AXF.nm(p.Name) .. ") is staff - be careful", 6, "warn")
-					pcall(AXF.play, "hs", 0.7, 1.3)
+					Aurora:Notify("Staff Alert", "Staff detected: " .. p.Name, 5, "warning")
 				end
 			end
 		end
 	end
 end)
 
-vadiCleanup = function()
+function vadiCleanup()
 	for _, c in ipairs(vadiConns) do pcall(function() c:Disconnect() end) end
 	vadiConns = {}
 	pcall(clearVadiWorldESP)
@@ -5429,18 +4805,22 @@ vadiCleanup = function()
 	end
 	pcall(function()
 		local dof = Lighting:FindFirstChild("AimDOF")
-		if dof then dof.Enabled = true end
-		for _, n in ipairs({ "KineticCCE", "KineticDOFE" }) do
-			local e = Lighting:FindFirstChild(n)
-			if e then e.Enabled = true end
-		end
+		if dof and VadiCfg.Visual.NoAimDOF then dof.Enabled = false end
+		local kd = Lighting:FindFirstChild("KineticDOFE")
+		if kd and VadiCfg.Visual.NoKinetic then kd.Enabled = false end
 	end)
 end
 
+-- Onceki calistirmadan takili kalan DOF blur efektini temizle
+pcall(function()
+	local dof = Lighting:FindFirstChild("AimDOF")
+	if dof then dof.Enabled = false end
+	local kd = Lighting:FindFirstChild("KineticDOFE")
+	if kd then kd.Enabled = false end
+end)
+end
+
 ------------------------------------------------------------------ SEKMELER VE MENU KURULUMU
-end -- [aurora] bolum sonu
-local Window
-do -- [aurora] bolum: local sinirini asmamak icin
 gui.Destroying:Connect(function()
 	Aim.Enabled = false
 	Hit.Enabled = false
@@ -5458,8 +4838,7 @@ gui.Destroying:Connect(function()
 	for plr, rec in pairs(records) do pcall(restoreAll, rec) end
 end)
 
-Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
-AXF.Window = Window
+local Window = Aurora:CreateWindow("Aurora X", "v2.0 - Premium Edition")
 
 -- 1. HOME SEKME
 local Home = Window:AddTab("Home", "o")
@@ -5497,417 +4876,6 @@ v3:AddButton("Reset Sky", function()
 	SkyAPI.Reset()
 	Aurora:Notify("Custom Sky", "Sky reset", 2.5)
 end)
--- 3b. TELEPORT SEKME
-do
-	local HttpService = game:GetService("HttpService")
-	local TP = { Mode = "Instant", Time = 1.2, Lift = 3, Selected = nil, Back = nil, Filter = "", Click = false, SaveName = "", Coords = "" }
-	local SAVE_FILE = "AuroraX_Teleports.json"
-	local placeKey = tostring(game.PlaceId)
-	local saved = {}
-	pcall(function()
-		if isfile and isfile(SAVE_FILE) then
-			local all = HttpService:JSONDecode(readfile(SAVE_FILE))
-			if type(all) == "table" and type(all[placeKey]) == "table" then saved = all[placeKey] end
-		end
-	end)
-	local function persist()
-		pcall(function()
-			if not writefile then return end
-			local all = {}
-			if isfile and isfile(SAVE_FILE) then
-				local ok, d = pcall(function() return HttpService:JSONDecode(readfile(SAVE_FILE)) end)
-				if ok and type(d) == "table" then all = d end
-			end
-			all[placeKey] = saved
-			writefile(SAVE_FILE, HttpService:JSONEncode(all))
-		end)
-	end
-
-	local function rootOf(plr)
-		local c = plr and plr.Character
-		return c and c:FindFirstChild("HumanoidRootPart")
-	end
-	local function say(msg, kind) Aurora:Notify("Teleport", msg, 2.5, kind or "success") end
-
-	local tweenObj = nil
-	local function goCF(cf, noLift)
-		local r = rootOf(lp)
-		if not r then say("Character not found", "error") return false end
-		TP.Back = r.CFrame
-		if tweenObj then tweenObj:Cancel() tweenObj = nil end
-		local target = noLift and cf or (cf + Vector3.new(0, TP.Lift, 0))
-		if TP.Mode == "Smooth" then
-			tweenObj = TweenService:Create(r, TweenInfo.new(TP.Time, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut), { CFrame = target })
-			tweenObj:Play()
-		else
-			pcall(function() r.AssemblyLinearVelocity = Vector3.new(0, 0, 0) end)
-			r.CFrame = target
-		end
-		return true
-	end
-	local function goPlayer(p)
-		local r = rootOf(p)
-		if not p or not r then say("Player not found or has no character", "error") return end
-		if goCF(r.CFrame * CFrame.new(0, 0, 3)) then say("Teleported to " .. p.DisplayName) end
-	end
-
-	local spectating = false
-	local function stopSpec()
-		spectating = false
-		local cam = workspace.CurrentCamera
-		local h = lp.Character and lp.Character:FindFirstChildOfClass("Humanoid")
-		if cam and h then cam.CameraSubject = h end
-	end
-	gui.Destroying:Connect(function() pcall(stopSpec) end)
-
-	local Tele = Window:AddTab("Teleport", "o")
-
-	------------------------------------------------ OYUNCULAR
-	local tp1 = Tele:AddSection("Players")
-	local refreshList
-	tp1:AddTextbox("Search player", "name...", function(txt)
-		TP.Filter = string.lower(txt or "")
-		refreshList()
-	end)
-	local listBox = tp1:AddContainer()
-	local entries = {}
-	local accentObjs = {} -- accent rengini (rainbow dahil) takip edecek butonlar
-	onAccent(function(a)
-		for i = #accentObjs, 1, -1 do
-			local o = accentObjs[i]
-			if o.Parent then o.BackgroundColor3 = a else table.remove(accentObjs, i) end
-		end
-		for _, e in ipairs(entries) do
-			if e.plr and e.plr == TP.Selected and e.st.Parent then e.st.Color = a end
-		end
-	end)
-	local function paintSel()
-		for _, e in ipairs(entries) do
-			if e.plr and e.st.Parent then
-				local on = TP.Selected == e.plr
-				tween(e.st, 0.18, { Color = on and accent or T.line, Transparency = on and 0 or 0.5, Thickness = on and 2 or 1 })
-			end
-		end
-	end
-	refreshList = function()
-		for _, e in ipairs(entries) do e.frame:Destroy() end
-		entries = {}
-		local plist = {}
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= lp then
-				local nm = string.lower(p.Name)
-				local dn = string.lower(p.DisplayName)
-				if TP.Filter == "" or string.find(nm, TP.Filter, 1, true) or string.find(dn, TP.Filter, 1, true) then table.insert(plist, p) end
-			end
-		end
-		table.sort(plist, function(a, b) return string.lower(a.DisplayName) < string.lower(b.DisplayName) end)
-		for n, p in ipairs(plist) do
-			local f = new("TextButton", { Text = "", Size = UDim2.new(1, 0, 0, 48), BackgroundColor3 = T.row2, BackgroundTransparency = 0.3, AutoButtonColor = false, BorderSizePixel = 0, LayoutOrder = n }, { corner(10) })
-			local st = stroke(T.line, 1, 0.5)
-			st.Parent = f
-			new("ImageLabel", { Size = UDim2.fromOffset(34, 34), Position = UDim2.fromOffset(8, 7), BackgroundColor3 = T.bg1, BorderSizePixel = 0, Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(p.UserId) .. "&w=60&h=60" }, { corner(17) }).Parent = f
-			local nameL = label({ Text = p.DisplayName, Font = Enum.Font.GothamBold, TextSize = 13, Size = UDim2.new(1, -170, 0, 18), Position = UDim2.fromOffset(52, 7) })
-			nameL.TextTruncate = Enum.TextTruncate.AtEnd
-			nameL.Parent = f
-			local subL = label({ Text = "@" .. p.Name, TextSize = 11, TextColor3 = T.dim, Size = UDim2.new(1, -170, 0, 14), Position = UDim2.fromOffset(52, 26) })
-			subL.TextTruncate = Enum.TextTruncate.AtEnd
-			subL.Parent = f
-			local dist = label({ Text = "--", TextSize = 11, TextColor3 = T.sub, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(56, 18), Position = UDim2.new(1, -122, 0, 15) })
-			dist.Parent = f
-			local go = new("TextButton", { Text = "TP", Size = UDim2.fromOffset(46, 28), Position = UDim2.new(1, -54, 0.5, -14), BackgroundColor3 = accent, Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = false, BorderSizePixel = 0 }, { corner(8) })
-			go.Parent = f
-			table.insert(accentObjs, go)
-			f.MouseButton1Click:Connect(function()
-				if TP.Selected == p then TP.Selected = nil else TP.Selected = p end
-				paintSel()
-			end)
-			go.MouseButton1Click:Connect(function()
-				TP.Selected = p
-				paintSel()
-				goPlayer(p)
-			end)
-			f.Parent = listBox
-			table.insert(entries, { plr = p, frame = f, st = st, dist = dist })
-		end
-		if #plist == 0 then
-			local e = label({ Text = "No players found", TextSize = 12, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 30) })
-			e.Parent = listBox
-			table.insert(entries, { plr = nil, frame = e, st = { Color = T.line, Transparency = 0 }, dist = nil })
-		end
-		paintSel()
-	end
-	refreshList()
-	table.insert(conns, Players.PlayerAdded:Connect(function() task.defer(refreshList) end))
-	table.insert(conns, Players.PlayerRemoving:Connect(function(p)
-		if TP.Selected == p then TP.Selected = nil end
-		task.defer(refreshList)
-	end))
-	local distAcc = 0
-	table.insert(conns, RunService.Heartbeat:Connect(function(dt)
-		distAcc = distAcc + dt
-		if distAcc < 0.5 then return end
-		distAcc = 0
-		local mine = rootOf(lp)
-		for _, e in ipairs(entries) do
-			if e.plr and e.dist then
-				local r = rootOf(e.plr)
-				e.dist.Text = (mine and r) and (tostring(math.floor((r.Position - mine.Position).Magnitude)) .. "m") or "--"
-			end
-		end
-	end))
-
-	tp1:AddButton("Teleport to Selected", function()
-		if not TP.Selected then say("Tap a player in the list first", "warn") return end
-		goPlayer(TP.Selected)
-	end)
-	tp1:AddButton("Teleport to Nearest Player", function()
-		local mine = rootOf(lp)
-		if not mine then say("Character not found", "error") return end
-		local best, bd = nil, math.huge
-		for _, p in ipairs(Players:GetPlayers()) do
-			local r = rootOf(p)
-			if p ~= lp and r then
-				local d = (r.Position - mine.Position).Magnitude
-				if d < bd then best, bd = p, d end
-			end
-		end
-		if best then goPlayer(best) else say("No player nearby", "warn") end
-	end)
-	tp1:AddButton("Teleport to Random Player", function()
-		local pool = {}
-		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= lp and rootOf(p) then table.insert(pool, p) end
-		end
-		if #pool == 0 then say("No players", "warn") return end
-		goPlayer(pool[math.random(1, #pool)])
-	end)
-	tp1:AddToggle("Spectate Selected", false, function(on)
-		if on then
-			local h = TP.Selected and TP.Selected.Character and TP.Selected.Character:FindFirstChildOfClass("Humanoid")
-			if h and workspace.CurrentCamera then
-				workspace.CurrentCamera.CameraSubject = h
-				spectating = true
-			else
-				say("Select a player from the list first", "warn")
-			end
-		else
-			stopSpec()
-		end
-	end)
-	tp1:AddButton("Refresh List", function() refreshList() end)
-
-	------------------------------------------------ KAYITLI KONUMLAR
-	local tp2 = Tele:AddSection("Saved Locations")
-	local refreshSaved
-	tp2:AddTextbox("Location name", "e.g. Base", function(txt) TP.SaveName = txt or "" end)
-	tp2:AddButton("Save Current Position", function()
-		local r = rootOf(lp)
-		if not r then say("Character not found", "error") return end
-		local nm = TP.SaveName ~= "" and TP.SaveName or ("Spot " .. tostring(#saved + 1))
-		local p = r.Position
-		table.insert(saved, { name = nm, x = math.floor(p.X * 10) / 10, y = math.floor(p.Y * 10) / 10, z = math.floor(p.Z * 10) / 10 })
-		persist()
-		refreshSaved()
-		say(T_("Saved: ") .. nm)
-	end)
-	local savedBox = tp2:AddContainer()
-	local savedEntries = {}
-	local selLoc, locStrokes = nil, {}
-	local function paintLoc()
-		for sv, st in pairs(locStrokes) do
-			if st.Parent then
-				local on = selLoc == sv
-				tween(st, 0.18, { Color = on and accent or T.line, Transparency = on and 0 or 0.5, Thickness = on and 2 or 1 })
-			end
-		end
-	end
-	refreshSaved = function()
-		for _, f in ipairs(savedEntries) do f:Destroy() end
-		savedEntries = {}
-		locStrokes = {}
-		if #saved == 0 then
-			local e = label({ Text = "No saved locations", TextSize = 12, TextColor3 = T.dim, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 30) })
-			e.Parent = savedBox
-			table.insert(savedEntries, e)
-			return
-		end
-		for n, s in ipairs(saved) do
-			local f = new("Frame", { Size = UDim2.new(1, 0, 0, 46), BackgroundColor3 = T.row2, BackgroundTransparency = 0.3, BorderSizePixel = 0, LayoutOrder = n }, { corner(10), stroke(T.line, 1, 0.5) })
-			locStrokes[s] = f:FindFirstChildOfClass("UIStroke")
-			local pick = new("TextButton", { Text = "", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, AutoButtonColor = false, ZIndex = 1 })
-			pick.MouseButton1Click:Connect(function()
-				if selLoc == s then selLoc = nil else selLoc = s end
-				paintLoc()
-			end)
-			pick.Parent = f
-			local nl = label({ Text = tostring(s.name), Font = Enum.Font.GothamBold, TextSize = 13, Size = UDim2.new(1, -130, 0, 18), Position = UDim2.fromOffset(14, 6) })
-			nl.TextTruncate = Enum.TextTruncate.AtEnd
-			nl.Parent = f
-			label({ Text = tostring(s.x) .. ", " .. tostring(s.y) .. ", " .. tostring(s.z), TextSize = 11, TextColor3 = T.dim, Size = UDim2.new(1, -130, 0, 14), Position = UDim2.fromOffset(14, 25) }).Parent = f
-			local go = new("TextButton", { Text = "GO", Size = UDim2.fromOffset(44, 28), Position = UDim2.new(1, -96, 0.5, -14), BackgroundColor3 = accent, Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 3 }, { corner(8) })
-			go.Parent = f
-			table.insert(accentObjs, go)
-			local del = new("TextButton", { Text = "X", Size = UDim2.fromOffset(34, 28), Position = UDim2.new(1, -46, 0.5, -14), BackgroundColor3 = T.err, BackgroundTransparency = 0.25, Font = Enum.Font.GothamBlack, TextSize = 12, TextColor3 = Color3.new(1, 1, 1), AutoButtonColor = false, BorderSizePixel = 0, ZIndex = 3 }, { corner(8) })
-			del.Parent = f
-			go.MouseButton1Click:Connect(function()
-				if goCF(CFrame.new(s.x, s.y, s.z)) then say("Teleported to " .. tostring(s.name)) end
-			end)
-			del.MouseButton1Click:Connect(function()
-				for i, v in ipairs(saved) do
-					if v == s then table.remove(saved, i) break end
-				end
-				persist()
-				refreshSaved()
-			end)
-			f.Parent = savedBox
-			table.insert(savedEntries, f)
-		end
-	end
-	refreshSaved()
-	do
-		local wpFolder = Instance.new("Folder")
-		wpFolder.Name = "AuroraWaypoints"
-		pcall(function() wpFolder.Parent = lp:WaitForChild("PlayerGui") end)
-		gui.Destroying:Connect(function() pcall(function() wpFolder:Destroy() end) end)
-		local wpOn, wpItems = false, {}
-		local function buildWP()
-			for _, it in ipairs(wpItems) do pcall(function() it.a:Destroy() it.b:Destroy() end) end
-			wpItems = {}
-			if not wpOn then return end
-			for _, sv in ipairs(saved) do
-				local a = Instance.new("Attachment")
-				a.Position = Vector3.new(sv.x, sv.y, sv.z)
-				a.Parent = workspace.Terrain
-				local bb = new("BillboardGui", { AlwaysOnTop = true, Size = UDim2.fromOffset(150, 52), StudsOffset = Vector3.new(0, 2, 0), LightInfluence = 0, Adornee = a })
-				local dia = new("Frame", { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 2), Size = UDim2.fromOffset(12, 12), Rotation = 45, BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0 }, { corner(2), stroke(Color3.new(0, 0, 0), 1, 0.4) })
-				accentGrad(dia, 45)
-				dia.Parent = bb
-				new("TextLabel", { BackgroundTransparency = 1, Text = tostring(sv.name), Font = Enum.Font.GothamBlack, TextSize = 13, TextColor3 = Color3.new(1, 1, 1), TextStrokeTransparency = 0.35, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.fromOffset(0, 18) }).Parent = bb
-				local dl = new("TextLabel", { BackgroundTransparency = 1, Text = "", Font = Enum.Font.GothamBold, TextSize = 11, TextColor3 = Color3.fromRGB(200, 200, 220), TextStrokeTransparency = 0.45, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.fromOffset(0, 34) })
-				dl.Parent = bb
-				bb.Parent = wpFolder
-				table.insert(wpItems, { a = a, b = bb, d = dl, p = a.Position })
-			end
-		end
-		local baseRefresh = refreshSaved
-		refreshSaved = function()
-			baseRefresh()
-			buildWP()
-		end
-		local wpAcc = 0
-		local wpConn = RunService.Heartbeat:Connect(function(dt)
-			wpAcc = wpAcc + dt
-			if wpAcc < 0.25 or not wpOn then return end
-			wpAcc = 0
-			local r = rootOf(lp)
-			if not r then return end
-			for _, it in ipairs(wpItems) do
-				it.d.Text = math.floor((it.p - r.Position).Magnitude + 0.5) .. " studs"
-			end
-		end)
-		gui.Destroying:Connect(function() wpConn:Disconnect() end)
-		tp2:AddToggle("Show Waypoints in World", false, function(on)
-			wpOn = on
-			buildWP()
-		end)
-		tp2:AddButton("Copy Locations Code", function()
-			if #saved == 0 then say("No saved locations", "warn") return end
-			local code = "AXLOC1:" .. HttpService:JSONEncode(saved)
-			local clip = setclipboard or toclipboard
-			if clip and pcall(clip, code) then say(#saved .. " locations copied as code") else say("Clipboard not supported", "warn") end
-		end)
-		local impTxt = ""
-		tp2:AddTextbox("Locations code", "AXLOC1:...", function(txt) impTxt = txt or "" end)
-		tp2:AddButton("Import Locations Code", function()
-			local body = string.match(impTxt, "AXLOC1:(.+)$")
-			if not body then say("Paste a valid AXLOC1 code first", "warn") return end
-			local ok, d = pcall(function() return HttpService:JSONDecode(body) end)
-			if not ok or type(d) ~= "table" then say("Invalid code", "error") return end
-			local added = 0
-			for _, e in ipairs(d) do
-				local x, y, z = tonumber(e.x), tonumber(e.y), tonumber(e.z)
-				if type(e) == "table" and x and y and z then
-					local dup = false
-					for _, o in ipairs(saved) do
-						if o.x == x and o.y == y and o.z == z then dup = true break end
-					end
-					if not dup then
-						table.insert(saved, { name = string.sub(tostring(e.name or "Imported"), 1, 32), x = x, y = y, z = z })
-						added = added + 1
-					end
-				end
-			end
-			persist()
-			refreshSaved()
-			say(added .. " locations imported")
-		end)
-	end
-
-	------------------------------------------------ HIZLI
-	local tp3 = Tele:AddSection("Quick Teleport")
-	tp3:AddTextbox("Coordinates (x y z)", "0 50 0", function(txt) TP.Coords = txt or "" end)
-	tp3:AddButton("Teleport to Coordinates", function()
-		local nums = {}
-		for n in string.gmatch(TP.Coords, "-?%d+%.?%d*") do table.insert(nums, tonumber(n)) end
-		if #nums < 3 then say("Enter 3 numbers: x y z", "warn") return end
-		if goCF(CFrame.new(nums[1], nums[2], nums[3])) then say("Teleported to coordinates") end
-	end)
-	tp3:AddButton("Copy My Coordinates", function()
-		local r = rootOf(lp)
-		local clip = setclipboard or toclipboard
-		if not r then say("Character not found", "error") return end
-		local p = r.Position
-		local txt = string.format("%.1f %.1f %.1f", p.X, p.Y, p.Z)
-		if clip then
-			pcall(clip, txt)
-			say(T_("Copied: ") .. txt)
-		else
-			say(T_("Location: ") .. txt, "warn")
-		end
-	end)
-	tp3:AddButton("Go Back (previous location)", function()
-		if not TP.Back then say("No previous location", "warn") return end
-		goCF(TP.Back, true)
-		say("Went back")
-	end)
-	tp3:AddButton("Teleport to Spawn", function()
-		local sp = workspace:FindFirstChildWhichIsA("SpawnLocation", true)
-		if not sp then say("Spawn point not found", "warn") return end
-		if goCF(sp.CFrame + Vector3.new(0, sp.Size.Y / 2, 0)) then say("Teleported to spawn") end
-	end)
-
-	------------------------------------------------ AYARLAR
-	local tp4 = Tele:AddSection("Teleport Settings")
-	tp4:AddDropdown("Mode", { "Instant", "Smooth" }, "Instant", function(o) TP.Mode = o end)
-	tp4:AddSlider("Smooth Duration (s)", 0.2, 6, 1.2, function(v) TP.Time = v end, 0.1)
-	tp4:AddSlider("Height Offset (studs)", 0, 20, 3, function(v) TP.Lift = v end, 0.5)
-	tp4:AddToggle("Click / Tap Teleport", false, function(on) TP.Click = on end)
-	tp4:AddLabel("PC: hold Ctrl + click. Mobile: tap the screen.")
-
-	local function rayHit(ray)
-		local ignore = {}
-		if lp.Character then table.insert(ignore, lp.Character) end
-		if workspace.CurrentCamera then table.insert(ignore, workspace.CurrentCamera) end
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = ignore
-		return workspace:Raycast(ray.Origin, ray.Direction * 3000, params)
-	end
-	table.insert(conns, UIS.InputBegan:Connect(function(i, gp)
-		if gp or not TP.Click then return end
-		if i.UserInputType == Enum.UserInputType.MouseButton1 and UIS:IsKeyDown(Enum.KeyCode.LeftControl) then
-			local m = UIS:GetMouseLocation()
-			local hit = rayHit(workspace.CurrentCamera:ViewportPointToRay(m.X, m.Y))
-			if hit then goCF(CFrame.new(hit.Position)) end
-		end
-	end))
-	table.insert(conns, UIS.TouchTap:Connect(function(pos, gp)
-		if gp or not TP.Click or #pos == 0 then return end
-		local hit = rayHit(workspace.CurrentCamera:ScreenPointToRay(pos[1].X, pos[1].Y))
-		if hit then goCF(CFrame.new(hit.Position)) end
-	end))
-end
-
 local ESPTab = Window:AddTab("ESP", "o")
 do
 	local eWorld = ESPTab:AddSection("World ESP")
@@ -5919,7 +4887,7 @@ do
 end
 
 local e1 = ESPTab:AddSection("Player ESP")
-AXF.espToggle = e1:AddToggle("Enabled", false, function(on) ESP.Player = on end)
+e1:AddToggle("Enabled", false, function(on) ESP.Player = on end)
 e1:AddToggle("Name", false, function(on) ESP.Name = on end)
 e1:AddToggle("Distance", false, function(on) ESP.Distance = on end)
 e1:AddToggle("Health Bar", false, function(on) ESP.Health = on end)
@@ -5945,7 +4913,7 @@ e3:AddToggle("Skeleton", false, function(on) ESP.Skeleton = on end)
 local eInv = ESPTab:AddSection("Inventory & Held Item")
 eInv:AddToggle("Held Item", false, function(on) ESP.HeldItem = on end)
 eInv:AddToggle("Inventory", false, function(on) ESP.Inventory = on end)
-eInv:AddSlider("Max Items", 1, 8, 4, function(v) ESP.InvMax = math.floor(v) end)
+eInv:AddSlider("Max Items", 1, 40, 4, function(v) ESP.InvMax = math.floor(v) end)
 eInv:AddSlider("Card Size (%)", 50, 200, 100, function(v) ESP.InvScale = math.floor(v) end)
 
 local e5 = ESPTab:AddSection("Colors")
@@ -6013,8 +4981,15 @@ do
 
 	-- surukle (mobil + PC); "Lock Position" acikken tasinmaz
 	do
+		local dragBtn = new("TextButton", {
+			Name = "RadarDrag", Text = "", Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1, AutoButtonColor = false, Active = true, ZIndex = 50,
+		})
+		corner(999).Parent = dragBtn
+		dragBtn.Parent = root
+
 		local dragging, dIn, startIn, startPos = false, nil, nil, nil
-		root.InputBegan:Connect(function(i)
+		dragBtn.InputBegan:Connect(function(i)
 			if R.Lock then return end
 			if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
 				dragging, dIn, startIn, startPos = true, i, i.Position, root.Position
@@ -6022,7 +4997,7 @@ do
 		end)
 		table.insert(conns, UIS.InputChanged:Connect(function(i)
 			if not dragging then return end
-			if i == dIn or i.UserInputType == Enum.UserInputType.MouseMovement then
+			if i == dIn or i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
 				local d = i.Position - startIn
 				local v = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
 				local x = math.clamp(startPos.X.Offset + d.X, 0, math.max(0, v.X - R.Size))
@@ -6031,7 +5006,10 @@ do
 			end
 		end))
 		table.insert(conns, UIS.InputEnded:Connect(function(i)
-			if i == dIn or i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end
+			if i == dIn or i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+				dragging = false
+				dIn = nil
+			end
 		end))
 	end
 
@@ -6081,7 +5059,7 @@ do
 		d.f.Size = UDim2.fromOffset(ds, ds)
 		d.f.Visible = true
 		d.t.Visible = R.Names
-		if R.Names then d.t.Text = ESP.Streamer and "Player" or (name or "") end
+		if R.Names then d.t.Text = name or "" end
 		return dist
 	end
 
@@ -6180,6 +5158,10 @@ do
 	end)
 	eRad:AddToggle("Rotate With Camera", true, function(on) R.Rot = on end)
 	eRad:AddToggle("Show Teammates", true, function(on) R.Team = on end)
+	eRad:AddToggle("Show NPCs", false, function(on)
+		R.NPC = on
+		if on then scanNPCs() end
+	end)
 	eRad:AddToggle("Show Names", false, function(on) R.Names = on end)
 	eRad:AddToggle("Lock Position", false, function(on) R.Lock = on end)
 end
@@ -6213,6 +5195,11 @@ aFov:AddToggle("FOV Rainbow", false, function(on) Aim.FOVRainbow = on end)
 
 local aTargets = AimTab:AddSection("Target Types")
 aTargets:AddToggle("Target Players", true, function(on) Aim.Players = on end)
+aTargets:AddToggle("Target NPCs", false, function(on)
+	Aim.NPC = on
+	aimTarget = nil
+	if on then scanAimNpcs() else table.clear(aimNpcs) end
+end)
 
 local aTuning = AimTab:AddSection("Aim Tuning")
 aTuning:AddSlider("Smoothness (0 = direct)", 0, 95, 0, function(v) Aim.Smooth = v end)
@@ -6242,8 +5229,53 @@ a2:AddSlider("Transparency", 0, 1, 0.5, function(v) Hit.Transparency = v end, 0.
 a2:AddColorPicker("Hitbox Color", Hit.Color, function(c) Hit.Color = c end)
 a2:AddToggle("No Collide", false, function(on) Hit.NoCollide = on end)
 
+do
+	local aSilent = AimTab:AddSection("Silent Aim")
+	aSilent:AddToggle("Enable Silent Aim", false, function(on) VadiCfg.Silent.Enabled = on vadiCall("SilentToggle", on) end)
+	aSilent:AddToggle("Always Active", false, function(on) VadiCfg.Silent.Always = on end)
+	aSilent:AddToggle("Unlock Mouse (1st person)", true, function(on) VadiCfg.Silent.UnlockMouse = on end)
+	if not AIM_MOBILE then
+		aSilent:AddKeybind("Silent Key", VadiCfg.Silent.Key, function(b) VadiCfg.Silent.Key = b end)
+	end
+	aSilent:AddSlider("Silent FOV", 20, 500, VadiCfg.Silent.FOV, function(v) VadiCfg.Silent.FOV = v end, 1)
+	aSilent:AddSlider("Silent Max Distance", 50, 2000, VadiCfg.Silent.MaxDist, function(v) VadiCfg.Silent.MaxDist = v end, 10)
+	aSilent:AddDropdown("Silent Part", { "Head", "HumanoidRootPart", "Torso", "Closest" }, VadiCfg.Silent.Part, function(o) VadiCfg.Silent.Part = o end)
+	aSilent:AddToggle("Silent Team Check", false, function(on) VadiCfg.Silent.TeamCheck = on end)
+	aSilent:AddToggle("Silent Wall Check", false, function(on) VadiCfg.Silent.WallCheck = on end)
+	aSilent:AddSlider("Silent Prediction", 0, 0.3, VadiCfg.Silent.Prediction, function(v) VadiCfg.Silent.Prediction = v end, 0.01)
+	aSilent:AddToggle("Show Silent FOV", false, function(on) VadiCfg.Silent.ShowFOV = on end)
+
+	local aTrig = AimTab:AddSection("Trigger Bot")
+	aTrig:AddToggle("Enable Trigger Bot", false, function(on) VadiCfg.Trigger.Enabled = on vadiCall("TriggerToggle", on) end)
+	aTrig:AddToggle("Trigger Always", false, function(on) VadiCfg.Trigger.Always = on end)
+	if not AIM_MOBILE then
+		aTrig:AddKeybind("Trigger Key", VadiCfg.Trigger.Key, function(b) VadiCfg.Trigger.Key = b end)
+	end
+	aTrig:AddSlider("Trigger Tolerance (px)", 0, 60, VadiCfg.Trigger.FOV, function(v) VadiCfg.Trigger.FOV = v end, 1)
+	aTrig:AddSlider("Trigger Delay (s)", 0.03, 0.5, VadiCfg.Trigger.Delay, function(v) VadiCfg.Trigger.Delay = v end, 0.01)
+	aTrig:AddToggle("Trigger Team Check", false, function(on) VadiCfg.Trigger.TeamCheck = on end)
+	aTrig:AddToggle("Trigger Wall Check", false, function(on) VadiCfg.Trigger.WallCheck = on end)
+	aTrig:AddSlider("Trigger Prediction", 0, 0.3, VadiCfg.Trigger.Prediction, function(v) VadiCfg.Trigger.Prediction = v end, 0.01)
+
+	local aRage = AimTab:AddSection("Ragebot")
+	aRage:AddToggle("Enable Ragebot", false, function(on) VadiCfg.Rage.Enabled = on vadiCall("RageToggle", on) end)
+	aRage:AddToggle("Auto Fire", false, function(on) VadiCfg.Rage.AutoFire = on end)
+	aRage:AddDropdown("Rage Part", { "Head", "HumanoidRootPart", "Torso", "Closest" }, VadiCfg.Rage.Part, function(o) VadiCfg.Rage.Part = o end)
+	aRage:AddDropdown("Rage Priority", { "Closest distance", "Lowest health", "Closest to cursor" }, VadiCfg.Rage.Priority, function(o) VadiCfg.Rage.Priority = o end)
+	aRage:AddSlider("Rage Max Distance", 50, 3000, VadiCfg.Rage.MaxDist, function(v) VadiCfg.Rage.MaxDist = v end, 10)
+	aRage:AddSlider("Rage Prediction", 0, 0.3, VadiCfg.Rage.Prediction, function(v) VadiCfg.Rage.Prediction = v end, 0.01)
+	aRage:AddToggle("Rage Team Check", false, function(on) VadiCfg.Rage.TeamCheck = on end)
+	aRage:AddToggle("Rage Wall Check", false, function(on) VadiCfg.Rage.WallCheck = on end)
+	aRage:AddSlider("Rage Fire Delay (s)", 0.03, 0.5, VadiCfg.Rage.FireDelay, function(v) VadiCfg.Rage.FireDelay = v end, 0.01)
+
+	local aFeed = AimTab:AddSection("Hit Feedback")
+	aFeed:AddToggle("Hitmarker (cross)", false, function(on) VadiCfg.Feedback.Hitmarker = on end)
+	aFeed:AddToggle("Hit Sound", false, function(on) VadiCfg.Feedback.HitSound = on end)
+	aFeed:AddToggle("Damage Popup", false, function(on) VadiCfg.Feedback.DamagePopup = on end)
+	aFeed:AddToggle("Staff Nearby Alert", false, function(on) VadiCfg.Feedback.StaffAlert = on end)
+end
+
 -- 7. SETTINGS SEKME
-AXF.buildTabs(Window, ESPTab)
 local Settings = Window:AddTab("Settings", "o")
 local s1 = Settings:AddSection("Appearance & Scale")
 s1:AddDropdown("Theme", { "Violet", "Ocean", "Mint", "Rose", "Amber", "Crimson", "Red", "Orange", "Gold", "Lime", "Emerald", "Teal", "Cyan", "Sky", "Blue", "Indigo", "Purple", "Magenta", "Pink", "Silver", "White" }, "Violet", function(o) Aurora:SetAccent(o, true) end)
@@ -6414,7 +5446,7 @@ do
 	sPack:AddDropdown("Background Preset", BGORDER, "Sec", function(o) applyBG(o) end)
 end
 
-local sThemeBg = Settings:AddSection("Theme Backgrounds")
+local sThemeBg = Settings:AddSection("Theme Backgrounds", true)
 sThemeBg:AddColorPicker("Background 0 (Top)", T.bg0, function(c) Aurora:UpdateThemeColor("bg0", c) end)
 sThemeBg:AddColorPicker("Background 1 (Bottom)", T.bg1, function(c) Aurora:UpdateThemeColor("bg1", c) end)
 sThemeBg:AddColorPicker("Sidebar Color", T.side, function(c) Aurora:UpdateThemeColor("side", c) end)
@@ -6451,24 +5483,18 @@ do
 	end
 
 	------------------------------------------------ dosya islemleri
-	local function loadStoreFromDisk()
-		if not canFile then return end
+	if canFile then
 		pcall(function()
-			local exists = (type(isfile) ~= "function") or isfile(FILE)
-			if exists then
-				local raw = readfile(FILE)
-				if type(raw) == "string" and #raw > 0 then
-					local d = HttpService:JSONDecode(raw)
-					if type(d) == "table" then
-						if type(d.profiles) == "table" then store.profiles = d.profiles end
-						if type(d.last) == "string" then store.last = d.last end
-						if d.ask == false then store.ask = false end
-					end
+			if type(isfile) == "function" and isfile(FILE) then
+				local d = HttpService:JSONDecode(readfile(FILE))
+				if type(d) == "table" then
+					if type(d.profiles) == "table" then store.profiles = d.profiles end
+					if type(d.last) == "string" then store.last = d.last end
+					if d.ask == false then store.ask = false end
 				end
 			end
 		end)
 	end
-	loadStoreFromDisk()
 	local warnedNoFile = false
 	local function writeStore()
 		if not canFile then
@@ -6559,25 +5585,22 @@ do
 
 	local applying = false
 	local function applyProfile(name)
-		if not store.profiles[name] then loadStoreFromDisk() end
 		local prof = store.profiles[name]
 		if not prof or applying then return end
 		applying = true
 		task.spawn(function()
+			pcall(applyTheme, prof.theme)
 			local n, miss = 0, 0
-			pcall(function()
-				pcall(applyTheme, prof.theme)
-				for i, it in ipairs(prof.items or {}) do
-					local e = CTL.map[it.k]
-					if e then
-						local v = deser(e.kind, it.v)
-						if v ~= nil and pcall(e.set, v) then n = n + 1 end
-					else
-						miss = miss + 1
-					end
-					if i % 10 == 0 then task.wait() end
+			for i, it in ipairs(prof.items or {}) do
+				local e = CTL.map[it.k]
+				if e then
+					local v = deser(e.kind, it.v)
+					if v ~= nil and pcall(e.set, v) then n = n + 1 end
+				else
+					miss = miss + 1
 				end
-			end)
+				if i % 10 == 0 then task.wait() end
+			end
 			applying = false
 			store.last = name
 			writeStore()
@@ -6866,30 +5889,6 @@ do
 		tween(card, 0.3, { GroupTransparency = 0 })
 	end
 
-	sCfg:AddButton("Copy Config Code", function()
-		local items, on = capture()
-		local code = "AXCFG1:" .. HttpService:JSONEncode({ items = items, on = on, theme = captureTheme() })
-		local clip = setclipboard or toclipboard
-		if clip and pcall(clip, code) then
-			Aurora:Notify("Config", "Config code copied (" .. #items .. " settings)", 3, "success")
-		else
-			Aurora:Notify("Config", "Clipboard not supported", 3, "warn")
-		end
-	end)
-	local cfgCode = ""
-	sCfg:AddTextbox("Config code", "AXCFG1:...", function(txt) cfgCode = txt or "" end)
-	sCfg:AddButton("Import Config Code", function()
-		local body = string.match(cfgCode, "AXCFG1:(.+)$")
-		if not body then Aurora:Notify("Config", "Paste a valid AXCFG1 code first", 3, "warn") return end
-		local ok, d = pcall(function() return HttpService:JSONDecode(body) end)
-		if not ok or type(d) ~= "table" or type(d.items) ~= "table" then Aurora:Notify("Config", "Invalid config code", 3, "error") return end
-		local nm = "Imported " .. os.date("%H:%M:%S")
-		store.profiles[nm] = { saved = os.time(), items = d.items, on = tonumber(d.on) or 0, n = #d.items, theme = d.theme }
-		writeStore()
-		refresh()
-		applyProfile(nm)
-	end)
-
 	Window.AfterOpen = function()
 		if not store.ask then return end
 		local n = store.last
@@ -6899,7 +5898,6 @@ do
 	end
 end
 
-end -- [aurora] bolum sonu
 Window:Open()
 return Aurora
 
