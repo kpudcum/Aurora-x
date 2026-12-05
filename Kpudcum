@@ -281,39 +281,73 @@ function Aurora:Notify(title, body, duration, kind)
 	if not notifHolder.Parent then return end
 	title = T_(tostring(title)); body = T_(tostring(body))
 	duration = duration or 4
+	if kind == "warning" then kind = "warn" end
 	notifN = notifN + 1
 	local col = ({ success = T.ok, warn = T.warn, error = T.err })[kind]
-	local glyph = ({ success = "+", warn = "!", error = "X" })[kind] or "i"
+	local W = Color3.new(1, 1, 1)
+
+	-- en fazla 5 bildirim: eskisi kayarak gider
+	local live = {}
+	for _, ch in ipairs(notifHolder:GetChildren()) do
+		if ch:IsA("Frame") and ch:GetAttribute("live") then table.insert(live, ch) end
+	end
+	table.sort(live, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+	for i = 1, #live - 4 do pcall(function() live[i]:SetAttribute("live", false) live[i]:Destroy() end) end
 
 	local holder = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, LayoutOrder = notifN })
-	local card = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(1.3, 0, 0, 0), BackgroundColor3 = T.card, BorderSizePixel = 0 }, {
-		corner(14), pad(14, 12, 14, 12), list(8),
-	})
-	onThemeChange(function(k, c) if k == "card" then card.BackgroundColor3 = c end end)
-	local edge = stroke(T.line)
+	holder:SetAttribute("live", true)
+	local card = new("CanvasGroup", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, Position = UDim2.new(0, 60, 0, 0), BackgroundColor3 = Color3.fromRGB(13, 12, 22), BackgroundTransparency = 0.04, GroupTransparency = 1, BorderSizePixel = 0 }, { corner(14) })
+	local sc = new("UIScale", { Scale = 0.92 })
+	sc.Parent = card
+	new("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(175, 170, 200)) }).Parent = card
+	local edge = stroke(W, 1, 0.45)
 	edge.Parent = card
-	edge.Transparency = 0.35
 
-	local head = new("Frame", { Size = UDim2.new(1, 0, 0, 34), BackgroundTransparency = 1, LayoutOrder = 1 })
-	local ic = new("Frame", { Size = UDim2.fromOffset(34, 34), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(10) })
-	ic.Parent = head
-	label({ Text = glyph, Font = Enum.Font.GothamBlack, TextSize = 16, TextColor3 = Color3.new(1, 1, 1), TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) }).Parent = ic
-	label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 13, Size = UDim2.new(1, -46, 0, 16), Position = UDim2.fromOffset(46, 1) }).Parent = head
-	label({ Text = body, TextSize = 12, TextColor3 = T.sub, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -46, 0, 14), Position = UDim2.fromOffset(46, 19) }).Parent = head
-	head.Parent = card
+	-- sol renk seridi + hafif renk parlamasi
+	local glow = new("Frame", { Size = UDim2.new(0.55, 0, 1, 0), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 0 })
+	local glowG = new("UIGradient", { Transparency = NumberSequence.new(0.8, 1) })
+	glowG.Parent = glow
+	glow.Parent = card
+	local strip = new("Frame", { Size = UDim2.new(0, 3, 1, -16), Position = UDim2.fromOffset(0, 8), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 2 }, { corner(2) })
+	strip.Parent = card
 
-	local track = new("Frame", { Size = UDim2.new(1, 0, 0, 3), BackgroundColor3 = T.row2, BorderSizePixel = 0, LayoutOrder = 2 }, { corner(2) })
-	onThemeChange(function(k, c) if k == "row2" then track.BackgroundColor3 = c end end)
-	local bar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = col or accent, BorderSizePixel = 0 }, { corner(2) })
-	bar.Parent = track
+	local body0 = new("Frame", { Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, BackgroundTransparency = 1, ZIndex = 2 }, { pad(14, 12, 14, 14) })
+	-- ikon: cizilmis isaretler (her fontta ayni gorunur)
+	local ic = new("Frame", { Size = UDim2.fromOffset(32, 32), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 3 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+	local icG = new("UIGradient", { Rotation = 45 })
+	icG.Parent = ic
+	local function bar(w, h, x, y, rot)
+		new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, x, 0.5, y), Size = UDim2.fromOffset(w, h), Rotation = rot or 0, BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 4 }, { corner(1) }).Parent = ic
+	end
+	if kind == "success" then
+		bar(7, 3, -4, 2, 45) bar(13, 3, 2, 0, -50)
+	elseif kind == "error" then
+		bar(14, 3, 0, 0, 45) bar(14, 3, 0, 0, -45)
+	elseif kind == "warn" then
+		bar(3, 10, 0, -3) bar(3, 3, 0, 7)
+	else
+		bar(3, 3, 0, -7) bar(3, 10, 0, 3)
+	end
+	ic.Parent = body0
+	label({ Text = title, Font = Enum.Font.GothamBold, TextSize = 14, TextColor3 = W, TextTruncate = Enum.TextTruncate.AtEnd, Size = UDim2.new(1, -46, 0, 18), Position = UDim2.fromOffset(44, 0), ZIndex = 3 }).Parent = body0
+	label({ Text = body, TextSize = 12, TextColor3 = Color3.fromRGB(178, 180, 202), TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.new(1, -46, 0, 14), Position = UDim2.fromOffset(44, 19), ZIndex = 3 }).Parent = body0
+	body0.Parent = card
+
+	local track = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 1, -6), Size = UDim2.new(1, -28, 0, 2), BackgroundColor3 = Color3.fromRGB(40, 38, 58), BorderSizePixel = 0, ZIndex = 3 }, { corner(1) })
+	local tbar = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = W, BorderSizePixel = 0, ZIndex = 4 }, { corner(1) })
+	tbar.Parent = track
 	track.Parent = card
 
-	-- rainbow aciksa bildirim rengi (cerceve, ikon, sure cubugu) de gokkusagi renginde akar; kapaliysa turune gore sabit renk
-	local function paint(a)
-		local c = (isRainbowAccent or not col) and a or col
-		edge.Color = c; ic.BackgroundColor3 = c; bar.BackgroundColor3 = c
+	local function paint(a, b)
+		local c1 = (isRainbowAccent or not col) and a or col
+		local c2 = (isRainbowAccent or not col) and (b or a) or col:Lerp(W, 0.25)
+		edge.Color = c1
+		glow.BackgroundColor3 = c1
+		strip.BackgroundColor3 = c1
+		tbar.BackgroundColor3 = c1
+		icG.Color = ColorSequence.new(c1, c2)
 	end
-	paint(accent)
+	paint(accent, accent2)
 	table.insert(hooks, paint)
 	local function unhook()
 		local ix = table.find(hooks, paint)
@@ -322,11 +356,14 @@ function Aurora:Notify(title, body, duration, kind)
 
 	card.Parent = holder
 	holder.Parent = notifHolder
-	tween(card, 0.45, { Position = UDim2.new(0, 0, 0, 0) }, Enum.EasingStyle.Back)
-	tween(bar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
+	tween(card, 0.4, { Position = UDim2.new(0, 0, 0, 0), GroupTransparency = 0 }, Enum.EasingStyle.Quint)
+	tween(sc, 0.45, { Scale = 1 }, Enum.EasingStyle.Back)
+	tween(tbar, duration, { Size = UDim2.new(0, 0, 1, 0) }, Enum.EasingStyle.Linear)
 	task.delay(duration, function()
 		if not card.Parent then unhook() return end
-		tween(card, 0.35, { Position = UDim2.new(1.3, 0, 0, 0) }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
+		holder:SetAttribute("live", false)
+		tween(card, 0.3, { Position = UDim2.new(0, 50, 0, 0), GroupTransparency = 1 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tween(sc, 0.3, { Scale = 0.94 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In).Completed:Wait()
 		unhook()
 		holder:Destroy()
 	end)
@@ -3746,25 +3783,45 @@ local function vGetPartOf(obj)
 	return obj:FindFirstChildWhichIsA("BasePart", true)
 end
 
+-- yetkili tespiti: tam kelime eslesmesi (eskiden "mod" gecen her etiketi yakaliyordu) + oyunun grubundaki rol
+local STAFF_WORDS = {}
+for _, w in ipairs({ "owner", "co-owner", "coowner", "admin", "administrator", "headadmin", "moderator", "mod", "staff", "developer", "dev", "director", "founder", "manager", "yetkili", "kurucu", "moderatör", "moderatör", "yönetici", "yonetici", "geliştirici", "gelistirici", "sahip", "kurucu" }) do STAFF_WORDS[w] = true end
+local staffGroupCache = {}
+local function vTextIsStaff(s)
+	s = string.lower(tostring(s or ""))
+	for w in string.gmatch(s, "[^%s%p%d]+") do
+		if STAFF_WORDS[w] then return true end
+	end
+	return string.find(s, "co-owner", 1, true) ~= nil
+end
+local function vGroupStaff(p)
+	if game.CreatorType ~= Enum.CreatorType.Group then return false end
+	local v = staffGroupCache[p.UserId]
+	if v == nil then
+		staffGroupCache[p.UserId] = false
+		task.spawn(function()
+			local ok, rank = pcall(function() return p:GetRankInGroup(game.CreatorId) end)
+			local ok2, role = pcall(function() return p:GetRoleInGroup(game.CreatorId) end)
+			local yes = (ok and tonumber(rank) and rank >= 250) or (ok2 and vTextIsStaff(role))
+			staffGroupCache[p.UserId] = yes and true or false
+		end)
+		return false
+	end
+	return v
+end
 local function vIsStaff(p)
-	if not p then return false end
+	if not p or p == lp then return false end
+	if vGroupStaff(p) then return true end
 	local c = vGetChar(p)
 	if c then
 		local gc = c:FindFirstChild("GameCritical")
 		local tag = gc and gc:FindFirstChild("UserTag")
 		if tag then
 			for _, lbl in ipairs(tag:GetDescendants()) do
-				if lbl:IsA("TextLabel") then
-					local s = string.lower(lbl.Text or "")
-					if s:find("owner") or s:find("admin") or s:find("mod") or s:find("staff") or s:find("developer") or s:find("director") then
-						return true
-					end
-				end
+				if lbl:IsA("TextLabel") and lbl.Visible and vTextIsStaff(lbl.Text) then return true end
 			end
 		end
 	end
-	local pg = p:FindFirstChild("PlayerGui")
-	if pg and pg:FindFirstChild("MDRT", true) then return true end
 	return false
 end
 
@@ -4064,14 +4121,114 @@ do
 		return tostring(math.floor(n + 0.5))
 	end
 
-	------------------------------------------------ SES PAKETLERI (Roblox dahili sesleri)
-	local PACKS = {
-		Classic = { hit = { "rbxasset://sounds/electronicpingshort.wav", 1.4 }, hs = { "rbxasset://sounds/electronicpingshort.wav", 2 }, kill = { "rbxasset://sounds/electronicpingshort.wav", 0.75 } },
-		Click = { hit = { "rbxasset://sounds/clickfast.wav", 1.1 }, hs = { "rbxasset://sounds/clickfast.wav", 1.6 }, kill = { "rbxasset://sounds/snap.wav", 0.9 } },
-		Bubble = { hit = { "rbxasset://sounds/button.wav", 1.5 }, hs = { "rbxasset://sounds/button.wav", 2.1 }, kill = { "rbxasset://sounds/button.wav", 0.8 } },
-		Blade = { hit = { "rbxasset://sounds/swordslash.wav", 1.3 }, hs = { "rbxasset://sounds/swordlunge.wav", 1.4 }, kill = { "rbxasset://sounds/unsheath.wav", 1 } },
+	------------------------------------------------ SES MOTORU: sesler kodla uretilir (key system gibi), olmazsa Roblox dahili sesleri
+	local SR = 22050
+	local TAU = math.pi * 2
+	local tcreate = table.create or function(n, v) local t = {} for i = 1, n do t[i] = v end return t end
+	local srnd = Random.new(11)
+	local function buf(sec) return tcreate(math.floor(sec * SR), 0) end
+	local function mix(b, start, dur, vol, fn)
+		local n0, cnt = math.floor(start * SR), math.floor(dur * SR)
+		for i = 0, cnt - 1 do
+			local idx = n0 + i + 1
+			if idx > #b then break end
+			local t = i / SR
+			b[idx] = b[idx] + fn(t, t / dur) * vol
+		end
+	end
+	local function tone(b, st, dur, f, vol, dec)
+		mix(b, st, dur, vol, function(t) return (math.sin(TAU * f * t) + 0.3 * math.sin(2 * TAU * f * t)) * math.exp(-(dec or 6) * t / dur) * math.min(1, t * 400) end)
+	end
+	local function bell(b, st, dur, f, vol)
+		mix(b, st, dur, vol, function(t) return (math.sin(TAU * f * t) + 0.5 * math.sin(TAU * f * 2.76 * t) + 0.25 * math.sin(TAU * f * 5.4 * t)) * math.exp(-6 * t / dur) * math.min(1, t * 600) end)
+	end
+	local function square(b, st, dur, f, vol)
+		mix(b, st, dur, vol, function(t, p) return (math.sin(TAU * f * t) >= 0 and 1 or -1) * (1 - p) ^ 1.5 * 1.9 end)
+	end
+	local function sweep(b, st, dur, f0, f1, vol)
+		local ph = 0
+		mix(b, st, dur, vol, function(t, p)
+			ph = ph + TAU * (f0 + (f1 - f0) * p) / SR
+			return math.sin(ph) * math.exp(-5 * p)
+		end)
+	end
+	local function noise(b, st, dur, vol)
+		mix(b, st, dur, vol, function(t, p) return (srnd:NextNumber() * 2 - 1) * (1 - p) ^ 3 end)
+	end
+	local function toWav(b)
+		local n = #b
+		local parts = tcreate(n, "")
+		for i = 1, n do
+			local v = b[i]
+			if n - i < 200 then v = v * ((n - i) / 200) end
+			if v > 1 then v = 1 elseif v < -1 then v = -1 end
+			parts[i] = string.pack("<i2", math.floor(v * 30000))
+		end
+		local data = table.concat(parts)
+		return "RIFF" .. string.pack("<I4", 36 + #data) .. "WAVE" .. "fmt " .. string.pack("<I4I2I2I4I4I2I2", 16, 1, 1, SR, SR * 2, 2, 16) .. "data" .. string.pack("<I4", #data) .. data
+	end
+	local SYN = {
+		aurora_hit = function() local b = buf(0.12) sweep(b, 0, 0.08, 2400, 1300, 0.55) noise(b, 0, 0.015, 0.25) return b end,
+		aurora_hs = function() local b = buf(0.5) sweep(b, 0, 0.06, 2600, 1600, 0.4) bell(b, 0.01, 0.45, 2093, 0.32) bell(b, 0.05, 0.4, 3136, 0.18) return b end,
+		aurora_kill = function()
+			local b = buf(0.9)
+			sweep(b, 0, 0.18, 150, 45, 0.9)
+			noise(b, 0, 0.05, 0.3)
+			for i, f in ipairs({ 784, 1047, 1568 }) do tone(b, 0.03 + (i - 1) * 0.06, 0.6, f, 0.2, 4) end
+			bell(b, 0.2, 0.6, 2637, 0.1)
+			return b
+		end,
+		arcade_hit = function() local b = buf(0.07) square(b, 0, 0.06, 988, 0.22) return b end,
+		arcade_hs = function() local b = buf(0.16) square(b, 0, 0.06, 1319, 0.2) square(b, 0.06, 0.09, 1976, 0.2) return b end,
+		arcade_kill = function() local b = buf(0.45) for i, f in ipairs({ 523, 659, 784, 1047 }) do square(b, (i - 1) * 0.07, 0.12, f, 0.2) end square(b, 0.28, 0.16, 1319, 0.18) return b end,
+		bell_hit = function() local b = buf(0.25) bell(b, 0, 0.22, 1568, 0.3) return b end,
+		bell_hs = function() local b = buf(0.5) bell(b, 0, 0.45, 2093, 0.32) bell(b, 0.07, 0.4, 2637, 0.2) return b end,
+		bell_kill = function() local b = buf(1) for i, f in ipairs({ 1047, 1319, 1568, 2093 }) do bell(b, (i - 1) * 0.05, 0.9, f, 0.16) end return b end,
 	}
-	A.PackOrder = { "Classic", "Click", "Bubble", "Blade" }
+	local SYNTH_ID = {}
+	local gca = getcustomasset or getsynasset
+	task.spawn(function()
+		if type(writefile) ~= "function" or type(gca) ~= "function" then return end
+		for name, fn in pairs(SYN) do
+			pcall(function()
+				local file = "AuroraX_sfx_" .. name .. ".wav"
+				writefile(file, toWav(fn()))
+				SYNTH_ID[name] = gca(file)
+			end)
+			task.wait()
+		end
+	end)
+	local PING, CLICK, BTN = "rbxasset://sounds/electronicpingshort.wav", "rbxasset://sounds/clickfast.wav", "rbxasset://sounds/button.wav"
+	local PACKS = {
+		Aurora = { syn = "aurora", hit = { PING, 1.4 }, hs = { PING, 2 }, kill = { PING, 0.75 } },
+		Arcade = { syn = "arcade", hit = { BTN, 1.5 }, hs = { BTN, 2.1 }, kill = { BTN, 0.8 } },
+		Bell = { syn = "bell", hit = { PING, 1.1 }, hs = { PING, 1.6 }, kill = { PING, 0.6 } },
+		Classic = { hit = { PING, 1.4 }, hs = { PING, 2 }, kill = { PING, 0.75 } },
+		Click = { hit = { CLICK, 1.1 }, hs = { CLICK, 1.6 }, kill = { BTN, 0.8 } },
+	}
+	A.PackOrder = { "Aurora", "Arcade", "Bell", "Classic", "Click" }
+	A.SND.Pack = "Aurora"
+	function A.play(kind, pitchMul, volMul)
+		pcall(function()
+			local p = PACKS[A.SND.Pack] or PACKS.Aurora
+			local id, speed
+			local sid = p.syn and SYNTH_ID[p.syn .. "_" .. kind]
+			if sid then
+				id, speed = sid, (pitchMul or 1)
+			else
+				local d = p[kind] or p.hit
+				id, speed = d[1], d[2] * (pitchMul or 1)
+			end
+			local s = Instance.new("Sound")
+			s.SoundId = id
+			s.Volume = math.clamp(A.SND.Vol * 1.4 * (volMul or 1), 0, 3)
+			s.PlaybackSpeed = speed
+			s.Parent = SoundService
+			s:Play()
+			Debris:AddItem(s, 3)
+		end)
+	end
+	A.SFXReady = function() return next(SYNTH_ID) ~= nil end
 
 	------------------------------------------------ HITMARKER (X / Cross / Dot / Ring)
 	local hm = new("CanvasGroup", { Name = "AXHitmarker", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), GroupTransparency = 1, Visible = false, ZIndex = 5 })
@@ -4817,7 +4974,7 @@ do
 		h3:AddToggle("Hit Sound", false, function(on) VadiCfg.Feedback.HitSound = on end)
 		h3:AddToggle("Headshot Sound", false, function(on) A.SND.HS = on end)
 		h3:AddToggle("Kill Sound", false, function(on) A.SND.Kill = on end)
-		h3:AddDropdown("Sound Pack", A.PackOrder, "Classic", function(o) A.SND.Pack = o end)
+		h3:AddDropdown("Sound Pack", A.PackOrder, "Aurora", function(o) A.SND.Pack = o end)
 		h3:AddSlider("Volume (%)", 0, 100, 50, function(v) A.SND.Vol = v / 100 end, 5)
 		h3:AddButton("Preview Sounds", function()
 			A.play("hit")
@@ -4887,39 +5044,163 @@ do
 	end
 end
 
-pcall(function()
-	local rem = ReplicatedStorage:FindFirstChild("Remotes")
-	local hm = rem and rem:FindFirstChild("Hitmarkers")
-	if not hm then return end
-	local sh = hm:FindFirstChild("SendHit")
-	local sd = hm:FindFirstChild("SendDamage")
-	local sk = hm:FindFirstChild("SendKill")
-	if sh then
-		vConnect(sh.OnClientEvent, function(hs)
-			VadiState.hits += 1
-			AXF.onHit(hs == true)
-			vFlashHit(hs == true)
-			vPlayHitSound(hs == true)
+-- OLAYLAR: oyunun hitmarker eventleri (gec yuklenirse 60 sn boyunca tekrar aranir)
+-- + yedek algilayici: event gelmezse, nisan aldigin oyuncunun cani azaldiginda vurus/kill sayar
+do
+	local A = AXF
+	A.lastRemoteHit, A.lastRemoteKill = -99, -99
+	local function fireHit(hs)
+		VadiState.hits = VadiState.hits + 1
+		A.onHit(hs == true)
+		vFlashHit(hs == true)
+		vPlayHitSound(hs == true)
+	end
+	local function fireDamage(amount, pos, hs, ch)
+		VadiState.damage = VadiState.damage + (tonumber(amount) or 0)
+		A.addDmg(amount)
+		if hs == true then A.onHit(true) end
+		if typeof(ch) == "Instance" then VadiState.lastDamageChar = ch end
+		vDamagePopup(amount, pos, hs == true)
+	end
+	local function fireKill(victim)
+		VadiState.kills = VadiState.kills + 1
+		vFlashHit(true)
+		A.onKill(victim or VadiState.lastDamageChar)
+		VadiState.lastDamageChar = nil
+	end
+
+	local hooked = {}
+	local function findRemote(name)
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local hm = rem and rem:FindFirstChild("Hitmarkers")
+		local r = hm and hm:FindFirstChild(name)
+		if r and r:IsA("RemoteEvent") then return r end
+		for _, d in ipairs(ReplicatedStorage:GetDescendants()) do
+			if d.Name == name and d:IsA("RemoteEvent") then return d end
+		end
+		return nil
+	end
+	local function tryHook()
+		if not hooked.SendHit then
+			local r = findRemote("SendHit")
+			if r then
+				hooked.SendHit = true
+				vConnect(r.OnClientEvent, function(hs)
+					A.lastRemoteHit = os.clock()
+					fireHit(hs)
+				end)
+			end
+		end
+		if not hooked.SendDamage then
+			local r = findRemote("SendDamage")
+			if r then
+				hooked.SendDamage = true
+				vConnect(r.OnClientEvent, function(amount, pos, hs, ch)
+					A.lastRemoteHit = os.clock()
+					fireDamage(amount, pos, hs, ch)
+				end)
+			end
+		end
+		if not hooked.SendKill then
+			local r = findRemote("SendKill")
+			if r then
+				hooked.SendKill = true
+				vConnect(r.OnClientEvent, function()
+					A.lastRemoteKill = os.clock()
+					fireKill()
+				end)
+			end
+		end
+		return hooked.SendHit and hooked.SendDamage and hooked.SendKill
+	end
+	task.spawn(function()
+		for _ = 1, 60 do
+			if pcall(tryHook) and hooked.SendHit and hooked.SendDamage and hooked.SendKill then break end
+			task.wait(1)
+		end
+	end)
+
+	-- yedek algilayici
+	local shooting, lastShot = false, -99
+	local function hasTool()
+		local c = lp.Character
+		return c and c:FindFirstChildOfClass("Tool") ~= nil
+	end
+	vConnect(UIS.InputBegan, function(i, gp)
+		local t = i.UserInputType
+		if t == Enum.UserInputType.MouseButton1 and not gp then
+			shooting = true
+			lastShot = os.clock()
+		elseif t == Enum.UserInputType.Touch then
+			lastShot = os.clock()
+		end
+	end)
+	vConnect(UIS.InputEnded, function(i)
+		if i.UserInputType == Enum.UserInputType.MouseButton1 then
+			shooting = false
+			lastShot = os.clock()
+		end
+	end)
+	local function recentlyShot()
+		return hasTool() and (shooting or os.clock() - lastShot < 0.4)
+	end
+	local function aimedAt(char)
+		local cam = workspace.CurrentCamera
+		if not cam or not char then return false end
+		local part = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+		if not part then return false end
+		local sp, on = cam:WorldToViewportPoint(part.Position)
+		if not on or sp.Z <= 0 then return false end
+		local aim
+		if UIS.MouseEnabled and UIS.MouseBehavior ~= Enum.MouseBehavior.LockCenter then aim = UIS:GetMouseLocation() else aim = cam.ViewportSize / 2 end
+		local d = (Vector2.new(sp.X, sp.Y) - aim).Magnitude
+		return d < math.clamp(2200 / math.max(sp.Z, 1), 70, 220)
+	end
+	local myHit = {}
+	local function creatorIsMe(h)
+		local tag = h:FindFirstChild("creator")
+		return tag and tag:IsA("ObjectValue") and tag.Value == lp
+	end
+	local function watchHum(p, h)
+		local last = h.Health
+		vConnect(h.HealthChanged, function(hp)
+			local drop = last - hp
+			last = hp
+			if drop <= 0.5 then return end
+			local mine = creatorIsMe(h) or (recentlyShot() and aimedAt(h.Parent))
+			if not mine then return end
+			myHit[p] = os.clock()
+			local head = h.Parent and h.Parent:FindFirstChild("Head")
+			local pos = head and head.Position
+			task.delay(0.2, function()
+				if os.clock() - A.lastRemoteHit < 0.5 then return end
+				fireHit(false)
+				fireDamage(drop, pos, false, h.Parent)
+			end)
+		end)
+		vConnect(h.Died, function()
+			local mine = creatorIsMe(h) or (myHit[p] and os.clock() - myHit[p] < 2.5)
+			if not mine then return end
+			myHit[p] = nil
+			local ch = h.Parent
+			task.delay(0.25, function()
+				if os.clock() - A.lastRemoteKill < 0.8 then return end
+				fireKill(ch)
+			end)
 		end)
 	end
-	if sd then
-		vConnect(sd.OnClientEvent, function(amount, pos, hs, ch)
-			VadiState.damage += tonumber(amount) or 0
-			AXF.addDmg(amount)
-			if hs == true then AXF.onHit(true) end
-			if typeof(ch) == "Instance" then VadiState.lastDamageChar = ch end
-			vDamagePopup(amount, pos, hs == true)
-		end)
+	local function watchPlayer(p)
+		if p == lp then return end
+		local function onChar(c)
+			local h = c:WaitForChild("Humanoid", 10)
+			if h then watchHum(p, h) end
+		end
+		if p.Character then task.spawn(onChar, p.Character) end
+		vConnect(p.CharacterAdded, function(c) task.spawn(onChar, c) end)
 	end
-	if sk then
-		vConnect(sk.OnClientEvent, function()
-			VadiState.kills += 1
-			vFlashHit(true)
-			AXF.onKill(VadiState.lastDamageChar)
-			VadiState.lastDamageChar = nil
-		end)
-	end
-end)
+	for _, p in ipairs(Players:GetPlayers()) do watchPlayer(p) end
+	vConnect(Players.PlayerAdded, watchPlayer)
+end
 
 -- Quick Prison Teleports
 local function vTeleportToLocation(locName)
@@ -5030,7 +5311,8 @@ vConnect(RunService.RenderStepped, function(dt)
 			for _, p in ipairs(Players:GetPlayers()) do
 				if p ~= lp and vIsStaff(p) and not VadiState.staffNotified[p] then
 					VadiState.staffNotified[p] = true
-					Aurora:Notify("Staff Alert", "Staff detected: " .. p.Name, 5, "warning")
+					Aurora:Notify("Staff Alert", AXF.nm(p.DisplayName) .. " (@" .. AXF.nm(p.Name) .. ") is staff - be careful", 6, "warn")
+					pcall(AXF.play, "hs", 0.7, 1.3)
 				end
 			end
 		end
