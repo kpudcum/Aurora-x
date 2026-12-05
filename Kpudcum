@@ -3817,113 +3817,158 @@ end
 -- World ESP (Folder inside PlayerGui so BillboardGui + Highlight render reliably in 3D)
 local vadiWorldFolder = Instance.new("Folder")
 vadiWorldFolder.Name = "AuroraVadiWorldESP"
-vadiWorldFolder.Parent = lp:WaitForChild("PlayerGui")
+vadiWorldFolder.Parent = host
 
-local vadiWorldItems = {}
+-- World ESP: etiketler onbellekte tutulur, her yenilemede sadece degisenler guncellenir
+local vwTags = {}
 local function clearVadiWorldESP()
-	for _, obj in ipairs(vadiWorldItems) do
-		if obj and obj.Parent then obj:Destroy() end
+	for _, t in pairs(vwTags) do
+		pcall(function() t.bb:Destroy() end)
+		if t.hl then pcall(function() t.hl:Destroy() end) end
 	end
-	vadiWorldItems = {}
-end
-
-local function addVadiWorldTag(part, text, color, adorneeModel)
-	if not part or not part:IsA("BasePart") then return end
-	local bb = Instance.new("BillboardGui")
-	bb.AlwaysOnTop = true
-	bb.Size = UDim2.fromOffset(150, 24)
-	bb.StudsOffset = Vector3.new(0, 2.5, 0)
-	bb.MaxDistance = VadiCfg.WorldESP.MaxDist
-	bb.Adornee = part
-	bb.Parent = vadiWorldFolder
-	local l = Instance.new("TextLabel")
-	l.Size = UDim2.fromScale(1, 1)
-	l.BackgroundTransparency = 1
-	l.Font = Enum.Font.GothamBold
-	l.TextSize = 12
-	l.TextColor3 = color
-	l.TextStrokeTransparency = 0.25
-	l.Text = text
-	l.Parent = bb
-	table.insert(vadiWorldItems, bb)
-
-	local hlTarget = adorneeModel or part
-	if hlTarget then
-		local hl = Instance.new("Highlight")
-		hl.Adornee = hlTarget
-		hl.FillColor = color
-		hl.OutlineColor = color
-		hl.FillTransparency = 0.65
-		hl.OutlineTransparency = 0.15
-		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		hl.Parent = vadiWorldFolder
-		table.insert(vadiWorldItems, hl)
-	end
+	vwTags = {}
 end
 
 local function anyWorldESPOn()
 	return VadiCfg.WorldESP.Materials or VadiCfg.WorldESP.TrashBins or VadiCfg.WorldESP.Armory or VadiCfg.WorldESP.Fusebox
 end
 
-refreshVadiWorldESP = function()
-	clearVadiWorldESP()
-	if not anyWorldESPOn() then return end
-	local seen = {}
-	local function tagOnce(part, text, color, model)
-		if not part or not part:IsA("BasePart") or seen[part] then return end
-		seen[part] = true
-		addVadiWorldTag(part, text, color, model)
-	end
-	if VadiCfg.WorldESP.Materials then
-		local f = workspace:FindFirstChild("unorganized_material_spawns")
-		if f then
-			for _, ch in ipairs(f:GetChildren()) do
-				local p = vGetPartOf(ch)
-				if p then tagOnce(p, "[MATERIAL] " .. ch.Name:gsub("^Material_", ""), Color3.fromRGB(80, 235, 160), ch:IsA("Model") and ch or p) end
+-- klasor bulunamazsa haritada isimle arama (8 sn onbellek)
+local vwCache = { t = -99, list = nil }
+local function vwCat(name)
+	local n = string.lower(name)
+	if string.find(n, "^material_") then return "M" end
+	if string.find(n, "fuse", 1, true) then return "F" end
+	if string.find(n, "trash", 1, true) or string.find(n, "dumpster", 1, true) or string.find(n, "garbage", 1, true) or n == "bin" or string.find(n, "[_ ]bin$") then return "T" end
+	if string.find(n, "armory", 1, true) or string.find(n, "armoury", 1, true) then return "A" end
+	return nil
+end
+local function vwFallback()
+	if vwCache.list and os.clock() - vwCache.t < 8 then return vwCache.list end
+	local out = { M = {}, T = {}, A = {}, F = {} }
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("Model") and not Players:GetPlayerFromCharacter(d) then
+			local c = vwCat(d.Name)
+			if c and not (d.Parent and d.Parent:IsA("Model") and vwCat(d.Parent.Name) == c) then
+				table.insert(out[c], d)
 			end
 		end
 	end
-	if VadiCfg.WorldESP.TrashBins then
-		local f = workspace:FindFirstChild("unorganized_map_bins")
-		if f then
-			for _, ch in ipairs(f:GetChildren()) do
-				local taggedSub = false
+	vwCache.t = os.clock()
+	vwCache.list = out
+	return out
+end
+
+refreshVadiWorldESP = function()
+	if not anyWorldESPOn() then clearVadiWorldESP() return end
+	local W = VadiCfg.WorldESP
+	local root = vGetRoot(lp)
+	local myPos = root and root.Position
+	local want = {}
+	local function add(obj, text, color, useProx)
+		if not obj then return end
+		local p
+		if useProx then
+			local prox = obj:FindFirstChild("Proximity", true)
+			p = (prox and prox:IsA("BasePart") and prox) or vGetPartOf(obj)
+		else
+			p = vGetPartOf(obj)
+		end
+		if not p or want[p] then return end
+		local dist = myPos and (p.Position - myPos).Magnitude or 0
+		if dist > W.MaxDist then return end
+		want[p] = { text = text, color = color, model = obj:IsA("Model") and obj or p, dist = dist }
+	end
+	local fb
+	local function src(folderName, key)
+		local f = workspace:FindFirstChild(folderName) or workspace:FindFirstChild(folderName, true)
+		if f and #f:GetChildren() > 0 then return f:GetChildren(), true end
+		fb = fb or vwFallback()
+		return fb[key], false
+	end
+
+	if W.Materials then
+		local col = Color3.fromRGB(80, 235, 160)
+		for _, ch in ipairs((src("unorganized_material_spawns", "M"))) do
+			add(ch, "[MATERIAL] " .. (string.gsub(ch.Name, "^Material_", "")), col)
+		end
+	end
+	if W.TrashBins then
+		local col = Color3.fromRGB(235, 195, 85)
+		local list0, fromFolder = src("unorganized_map_bins", "T")
+		for _, ch in ipairs(list0) do
+			local any = false
+			if fromFolder then
 				for _, sub in ipairs(ch:GetChildren()) do
 					if sub:IsA("Model") and sub.Name ~= "Model" and sub.Name ~= "Wheel" then
-						local prox = sub:FindFirstChild("Proximity")
-						local p = (prox and prox:IsA("BasePart") and prox) or vGetPartOf(sub)
-						if p then
-							tagOnce(p, "[TRASH] " .. sub.Name, Color3.fromRGB(235, 195, 85), sub)
-							taggedSub = true
-						end
-					end
-				end
-				if not taggedSub then
-					local prox = ch:FindFirstChild("Proximity", true)
-					local p = (prox and prox:IsA("BasePart") and prox) or vGetPartOf(ch)
-					if p then
-						tagOnce(p, "[TRASH] " .. ch.Name, Color3.fromRGB(235, 195, 85), ch:IsA("Model") and ch or p)
+						add(sub, "[TRASH] " .. sub.Name, col, true)
+						any = true
 					end
 				end
 			end
+			if not any then add(ch, "[TRASH] " .. ch.Name, col, true) end
 		end
 	end
-	if VadiCfg.WorldESP.Armory then
-		local f = workspace:FindFirstChild("Armory")
-		if f then
-			for _, ch in ipairs(f:GetChildren()) do
-				local p = vGetPartOf(ch)
-				if p then tagOnce(p, "[ARMORY] " .. ch.Name, Color3.fromRGB(90, 175, 255), ch:IsA("Model") and ch or p) end
-			end
+	if W.Armory then
+		local col = Color3.fromRGB(90, 175, 255)
+		for _, ch in ipairs((src("Armory", "A"))) do add(ch, "[ARMORY] " .. ch.Name, col) end
+	end
+	if W.Fusebox then
+		local col = Color3.fromRGB(255, 130, 80)
+		for _, ch in ipairs((src("FuseboxSystem", "F"))) do add(ch, "[FUSEBOX] " .. ch.Name, col) end
+	end
+
+	-- artik olmayanlari sil
+	for p, t in pairs(vwTags) do
+		if not want[p] or not p.Parent then
+			pcall(function() t.bb:Destroy() end)
+			if t.hl then pcall(function() t.hl:Destroy() end) end
+			vwTags[p] = nil
 		end
 	end
-	if VadiCfg.WorldESP.Fusebox then
-		local f = workspace:FindFirstChild("FuseboxSystem")
-		if f then
-			for _, ch in ipairs(f:GetChildren()) do
-				local p = vGetPartOf(ch)
-				if p then tagOnce(p, "[FUSEBOX] " .. ch.Name, Color3.fromRGB(255, 130, 80), ch:IsA("Model") and ch or p) end
+	-- yakindan uzaga: Roblox en fazla ~31 Highlight cizer, en yakin 25'ine highlight
+	local arr = {}
+	for p in pairs(want) do table.insert(arr, p) end
+	table.sort(arr, function(a, b) return want[a].dist < want[b].dist end)
+	for i, p in ipairs(arr) do
+		local w = want[p]
+		local t = vwTags[p]
+		if not t then
+			local bb = Instance.new("BillboardGui")
+			bb.AlwaysOnTop = true
+			bb.Size = UDim2.fromOffset(170, 24)
+			bb.StudsOffset = Vector3.new(0, 2.5, 0)
+			bb.LightInfluence = 0
+			bb.Adornee = p
+			local l = Instance.new("TextLabel")
+			l.Size = UDim2.fromScale(1, 1)
+			l.BackgroundTransparency = 1
+			l.Font = Enum.Font.GothamBold
+			l.TextSize = 12
+			l.TextStrokeTransparency = 0.25
+			l.Parent = bb
+			bb.Parent = vadiWorldFolder
+			t = { bb = bb, lbl = l }
+			vwTags[p] = t
+		end
+		t.lbl.TextColor3 = w.color
+		t.lbl.Text = w.text .. "  " .. math.floor(w.dist + 0.5) .. " st"
+		t.bb.MaxDistance = W.MaxDist
+		if i <= 25 then
+			if not t.hl then
+				local hl = Instance.new("Highlight")
+				hl.Adornee = w.model
+				hl.FillColor = w.color
+				hl.OutlineColor = w.color
+				hl.FillTransparency = 0.65
+				hl.OutlineTransparency = 0.15
+				hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+				hl.Parent = vadiWorldFolder
+				t.hl = hl
 			end
+		elseif t.hl then
+			pcall(function() t.hl:Destroy() end)
+			t.hl = nil
 		end
 	end
 end
@@ -4027,19 +4072,6 @@ do
 		Blade = { hit = { "rbxasset://sounds/swordslash.wav", 1.3 }, hs = { "rbxasset://sounds/swordlunge.wav", 1.4 }, kill = { "rbxasset://sounds/unsheath.wav", 1 } },
 	}
 	A.PackOrder = { "Classic", "Click", "Bubble", "Blade" }
-	function A.play(kind, pitchMul, volMul)
-		pcall(function()
-			local p = PACKS[A.SND.Pack] or PACKS.Classic
-			local d = p[kind] or p.hit
-			local s = Instance.new("Sound")
-			s.SoundId = d[1]
-			s.Volume = math.clamp(A.SND.Vol * (volMul or 1), 0, 2)
-			s.PlaybackSpeed = d[2] * (pitchMul or 1)
-			s.Parent = SoundService
-			s:Play()
-			Debris:AddItem(s, 3)
-		end)
-	end
 
 	------------------------------------------------ HITMARKER (X / Cross / Dot / Ring)
 	local hm = new("CanvasGroup", { Name = "AXHitmarker", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(44, 44), GroupTransparency = 1, Visible = false, ZIndex = 5 })
@@ -4983,7 +5015,7 @@ vConnect(RunService.RenderStepped, function(dt)
 
 	-- World ESP periodic refresh for StreamingEnabled
 	vHudAcc += dt
-	if vHudAcc >= 3 then
+	if vHudAcc >= 1 then
 		vHudAcc = 0
 		if anyWorldESPOn() then
 			pcall(refreshVadiWorldESP)
@@ -5049,7 +5081,6 @@ AXF.Window = Window
 -- 1. HOME SEKME
 local Home = Window:AddTab("Home", "o")
 Home:AddDashboard()
-AXF.buildStats(Home:AddSection("SESSION STATS"))
 local hDiscord = Home:AddSection("DISCORD")
 hDiscord:AddCopyCard("Discord Server", "discord.gg/tHUHTVzxxV", "https://discord.gg/tHUHTVzxxV")
 local hCredits = Home:AddSection("CREDITS")
@@ -5766,10 +5797,6 @@ do
 	end)
 	eRad:AddToggle("Rotate With Camera", true, function(on) R.Rot = on end)
 	eRad:AddToggle("Show Teammates", true, function(on) R.Team = on end)
-	eRad:AddToggle("Show NPCs", false, function(on)
-		R.NPC = on
-		if on then scanNPCs() end
-	end)
 	eRad:AddToggle("Show Names", false, function(on) R.Names = on end)
 	eRad:AddToggle("Lock Position", false, function(on) R.Lock = on end)
 end
@@ -5803,11 +5830,6 @@ aFov:AddToggle("FOV Rainbow", false, function(on) Aim.FOVRainbow = on end)
 
 local aTargets = AimTab:AddSection("Target Types")
 aTargets:AddToggle("Target Players", true, function(on) Aim.Players = on end)
-aTargets:AddToggle("Target NPCs", false, function(on)
-	Aim.NPC = on
-	aimTarget = nil
-	if on then scanAimNpcs() else table.clear(aimNpcs) end
-end)
 
 local aTuning = AimTab:AddSection("Aim Tuning")
 aTuning:AddSlider("Smoothness (0 = direct)", 0, 95, 0, function(v) Aim.Smooth = v end)
