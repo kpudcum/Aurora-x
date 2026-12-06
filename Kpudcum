@@ -3195,7 +3195,7 @@ local Aim = {
 	Prediction = false,
 	PredStrength = 0.1,
 	FOV = 150,
-	ShowFOV = AIM_MOBILE, -- mobilde FOV dairesi ekran ortasinda gorunsun
+	ShowFOV = false,
 	ShowButton = true,
 	ButtonSize = AIM_MOBILE and 72 or 58,
 	FOVColor = Color3.fromRGB(139, 108, 255),
@@ -3753,9 +3753,9 @@ local VadiCfg = {
 	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
 	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
 	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
-	Silent = { Enabled = false, Mode = "Auto", Always = true, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 180, CursorRadius = 180, CameraDist = 250, MaxDist = 800, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, FOVColor = Color3.fromRGB(255, 170, 70), FOVRainbow = false, UnlockMouse = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
-	Trigger = { Enabled = false, Always = AIM_MOBILE, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 35, ShowFOV = false, FOVColor = Color3.fromRGB(90, 220, 255), FOVRainbow = false, Delay = 0, FireInterval = 0, HoldTime = 0.04, TeamCheck = false, WallCheck = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
-	Rage = { Enabled = false, AutoFire = true, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.04, FireDelay = 0, ShowButton = true, ButtonSize = 68, MobileActive = true },
+	Silent = { Enabled = false, Mode = "Auto", Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 180, CursorRadius = 180, CameraDist = 250, MaxDist = 800, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, FOVColor = Color3.fromRGB(255, 170, 70), FOVRainbow = false, UnlockMouse = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
+	Trigger = { Enabled = false, Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 35, ShowFOV = false, FOVColor = Color3.fromRGB(90, 220, 255), FOVRainbow = false, Delay = 0, FireInterval = 0, HoldTime = 0.04, TeamCheck = false, WallCheck = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
+	Rage = { Enabled = false, AutoFire = false, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.04, FireDelay = 0, ShowButton = true, ButtonSize = 68, MobileActive = true },
 }
 -- Eski (legacy) AimbotUI_Step bu tablodan Silent/Trigger/Rage acikken
 -- kamerayi ele gecirmemesi icin okuyacak (tanim yukarida oldugu icin
@@ -3930,6 +3930,29 @@ end
 		return (tonumber(cur) or 0) > 0
 	end
 
+	-- Silah tam-otomatik (taramali) mi, yoksa yari-otomatik / bolt-action sniper mi?
+	-- Sniper / pump / yari-otomatiklerde her atistan sonra Begin->End dongusu
+	-- gerekir; aksi halde tek mermiden sonra kilitlenir.
+	local function vIsAutoWeapon(tool)
+		if not tool then return false end
+		local cfg = tool:FindFirstChild("Configuration") or tool:FindFirstChild("Configuration", true)
+		if not cfg then return false end
+		if cfg:GetAttribute("actionpulltime") ~= nil then return false end
+		local fm = cfg:GetAttribute("firemode") or cfg:GetAttribute("FireMode") or cfg:GetAttribute("mode")
+		if type(fm) == "string" then
+			local low = string.lower(fm)
+			if low:find("semi") or low:find("bolt") or low:find("pump") or low:find("single") then return false end
+			if low:find("auto") or low:find("full") then return true end
+		end
+		local autoAttr = cfg:GetAttribute("automatic")
+		if autoAttr == nil then autoAttr = cfg:GetAttribute("Automatic") end
+		if autoAttr == nil then autoAttr = cfg:GetAttribute("auto") end
+		if type(autoAttr) == "boolean" then return autoAttr end
+		local rpm = tonumber(cfg:GetAttribute("rpm"))
+		if rpm and rpm < 320 then return false end
+		return rpm ~= nil and rpm >= 320
+	end
+
 	-- ------------------------------------------------------------
 	-- ATES EVENTI (dosyalardan bulunan gercek yol):
 	--   * Silah Tool'lari: Roblox motorunun Tool.Activated eventi.
@@ -4009,17 +4032,27 @@ end
 		return (Aurora.IsPointerInMenu and Aurora.IsPointerInMenu()) == true
 	end
 
+	local function vUserHoldingFire()
+		if not AIM_MOBILE and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+			return true
+		end
+		return false
+	end
+
 	local function vStopFire()
 		vFireToken = vFireToken + 1
 		if not AIM_MOBILE then vReleaseMouse1() end
+		local manualHeld = vUserHoldingFire()
 		if vInputBusFiring then
 			vInputBusFiring = false
-			vFireInputBus(Enum.UserInputState.End)
+			if not manualHeld then
+				vFireInputBus(Enum.UserInputState.End)
+			end
 		end
 		if vActiveFireRemote then
 			local rem = vActiveFireRemote
 			vActiveFireRemote = nil
-			if rem.Parent then
+			if rem.Parent and not manualHeld then
 				pcall(function()
 					if rem:IsA("RemoteEvent") then rem:FireServer(false) else rem:InvokeServer(false) end
 				end)
@@ -4028,7 +4061,7 @@ end
 		if vActiveFireTool then
 			local tl = vActiveFireTool
 			vActiveFireTool = nil
-			if tl.Parent and (AIM_MOBILE or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then
+			if tl.Parent and not manualHeld then
 				pcall(function() tl:Deactivate() end)
 			end
 		end
@@ -4039,12 +4072,18 @@ end
 		local tool = vGetEquippedTool()
 		if not tool or tool.Enabled == false then vStopFire() return false end
 		if not vToolHasAmmo(tool) then vStopFire() return false end
+		-- Kullanici kendisi ates tusuna basili tutuyorsa otomatik tetik
+		-- manuel atisi kesmesin / ciftlemeyle bozmasin.
+		if vUserHoldingFire() then return true end
+		local isAuto = vIsAutoWeapon(tool)
+		local useContinuous = continuous and isAuto
 		local now = os.clock()
-		if now - vLastFire < 0.004 then return false end
+		local minGap = useContinuous and 0.004 or 0.055
+		if now - vLastFire < minGap then return false end
 		vLastFire = now
 		vFireToken = vFireToken + 1
 		local myTok = vFireToken
-		local waitTime = math.clamp(tonumber(hold) or 0.04, 0.01, 0.2)
+		local waitTime = math.clamp(tonumber(hold) or 0.03, 0.015, 0.15)
 
 		-- 1) Oyunun kendi Tool remote'u varsa onu kullan (OC Spray deseni:
 		--    basilinca true, birakinca false).
@@ -4064,7 +4103,7 @@ end
 				vActiveFireRemote = remote
 				if not continuous then
 					task.delay(waitTime, function()
-						if vFireToken ~= myTok then return end
+						if vFireToken ~= myTok or vUserHoldingFire() then return end
 						if remote.Parent then
 							pcall(function()
 								if remote:IsA("RemoteEvent") then
@@ -4081,8 +4120,11 @@ end
 			end
 		end
 
-		-- 2) Standart silah yolu: Tool:Activate() + oyunun kendi InputBus("Fire")
-		--    eventi (ozellikle mobilde ekrana dokunmadan ve yurumeyi bozmadan ates eder).
+		-- 2) Standart silah yolu:
+		--    * Tam-otomatik (useContinuous=true): Activate + InputBus Begin
+		--      hedef varken kesintisiz tutulur (maksimum RPM).
+		--    * Sniper / yari-otomatik (useContinuous=false): her atista temiz
+		--      Begin -> waitTime -> End dongusu yapilir, arka arkaya atar.
 		local shotBefore = vLastOurShotAt
 		if vActiveFireTool and vActiveFireTool ~= tool then
 			vStopFire()
@@ -4090,16 +4132,11 @@ end
 		local ok = pcall(function() tool:Activate() end)
 		if ok then vActiveFireTool = tool end
 
-		-- Vadi Hapishanesi mobil/PC InputBus("Fire") tetigi: ekrana/menuye
-		-- dokunmaz, joystick'i kilitlemez.
-		if not (continuous and vInputBusFiring) then
+		if not (useContinuous and vInputBusFiring) then
 			vInputBusFiring = true
 			vFireInputBus(Enum.UserInputState.Begin)
 		end
 
-		-- SADECE PC'de: Tool:Activate() ve InputBus ates uretmiyorsa, pencere
-		-- odaktaysa, imlec menu ustunde degilse VE guvenli ic alandaysa mouse1 yedegi.
-		-- Mobilde ASLA mouse1press/click cagrilmaz (ekrana dokunup yurumeyi/menuyu bozar).
 		local needMouse1 = (not AIM_MOBILE) and ((not ok) or (vActivateMisses >= 2))
 		if needMouse1 and vWindowFocused and not vPointerOnMenu() and vCursorInSafeViewport() and (vMouse1Press or vMouse1Click) then
 			if vMouse1Press and vMouse1Release then
@@ -4107,9 +4144,9 @@ end
 					vMouse1Held = true
 					pcall(vMouse1Press)
 				end
-				if not continuous then
+				if not useContinuous then
 					task.delay(waitTime, function()
-						if vFireToken == myTok then
+						if vFireToken == myTok and not vUserHoldingFire() then
 							vReleaseMouse1()
 						end
 					end)
@@ -4122,14 +4159,14 @@ end
 
 		if not ok and not vInputBusFiring then return false end
 
-		if not continuous then
+		if not useContinuous then
 			task.delay(waitTime, function()
-				if vFireToken == myTok then
+				if vFireToken == myTok and not vUserHoldingFire() then
 					if vInputBusFiring then
 						vInputBusFiring = false
 						vFireInputBus(Enum.UserInputState.End)
 					end
-					if tool.Parent and (AIM_MOBILE or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then
+					if tool.Parent then
 						pcall(function() tool:Deactivate() end)
 						if vActiveFireTool == tool then vActiveFireTool = nil end
 					end
@@ -4153,33 +4190,49 @@ end
 	end
 
 	-- PManager-localscript satir 122/130:
-	-- "Barrel Bullets" ACIK (true) oldugunda PManager hem 1. hem 3. sahista
-	-- mermiyi kameradan degil dogrudan silahdaki gorunmez MuzzlePoint
-	-- Attachment'inin WorldCFrame.LookVector yonune atar.
-	-- Boylece kamera/fare 1 piksel bile kipirdamadan ve Parallel Actor
-	-- izolasyonuna takilmadan gercek mermi dogrudan hedefe gider ve hasar verir.
+	-- _G.UCS uzerinden 0 ms senkron olarak "Barrel Bullets" yazilir.
+	-- Hedef FOV icindeyken true, hedef yokken false yapilir; boylece hem
+	-- mermi kaymaz hem de FOV disinda istedigin yere serbestce ates edersin.
 	local vBarrelOrig = nil
 	local vBarrelForced = false
+	local function vWriteBarrelSetting(val)
+		pcall(function()
+			local ucs = _G.UCS
+			if type(ucs) == "table" and ucs.Categories and ucs.Categories.Weapon then
+				local bb = ucs.Categories.Weapon["Barrel Bullets"]
+				if type(bb) == "table" and type(bb.Enabled) == "table" then
+					bb.Enabled.Value = val
+				elseif type(bb) == "table" and type(bb.Value) == "table" and type(bb.Value.Enabled) == "table" then
+					bb.Value.Enabled.Value = val
+				end
+			end
+		end)
+		local rem = ReplicatedStorage:FindFirstChild("Remotes")
+		local mh = rem and rem:FindFirstChild("MenuHelper")
+		local setS = mh and mh:FindFirstChild("SetSetting")
+		if setS then
+			pcall(function() setS:Fire("Categories/Weapon/Barrel Bullets/Enabled", val) end)
+		end
+	end
+
 	local function vSetBarrelBulletsOn(on)
 		local rem = ReplicatedStorage:FindFirstChild("Remotes")
 		local mh = rem and rem:FindFirstChild("MenuHelper")
-		if not mh then return end
-		local getS = mh:FindFirstChild("GetSetting")
-		local setS = mh:FindFirstChild("SetSetting")
-		if not (getS and setS) then return end
+		local getS = mh and mh:FindFirstChild("GetSetting")
 		local path = "Categories/Weapon/Barrel Bullets/Enabled"
 		if on then
 			if vBarrelForced then return end
-			local okG, cur = pcall(function() return getS:Invoke(path) end)
+			local okG, cur = false, false
+			if getS then okG, cur = pcall(function() return getS:Invoke(path) end) end
 			vBarrelOrig = okG and (cur == true) or false
 			vBarrelForced = true
 			if not vBarrelOrig then
-				pcall(function() setS:Fire(path, true) end)
+				vWriteBarrelSetting(true)
 			end
 		elseif vBarrelForced then
 			vBarrelForced = false
 			if vBarrelOrig == false then
-				pcall(function() setS:Fire(path, false) end)
+				vWriteBarrelSetting(false)
 			end
 			vBarrelOrig = nil
 		end
@@ -4282,6 +4335,7 @@ end
 	local vadiForcedTarget, vadiForcedUntil = nil, 0
 	local vPendingAim = nil
 	local vMetaHooked = false
+	local vCurrentMuzzleTarget = nil
 
 	local function vSetForcedTarget(best, duration)
 		if not best then return end
@@ -4544,12 +4598,21 @@ end
 		return vGetTarget(cfg, cam, center, ignoreFov)
 	end
 
-	-- Raycasting:get_mouse_hit() hook'u (best effort). Vadi PManager'i Actor
-	-- VM'lerinde calistigi icin her zaman yakalanmaz; asil guvenilir yol
-	-- yukaridaki gercek imlec hareketi / kamera kilididir.
+	-- Sunucuya ve diger oyunculara da hedef yonu gitsin diye (herkes mermi
+	-- izini hedefe giderken gorsun): Raycasting.get_mouse_hit + hookmetamethod
+	-- (Camera:ScreenPointToRay, Mouse.Hit/Target) yalnizca aktif hedef varken
+	-- hedef konumunu dondurur; FOV disinda hedef yokken normal nisangaha dokunmaz.
 	local vadiRayPatched = false
 	local vadiRayFailedAt = 0
 	local vadiRayModule, vadiRayOriginal = nil, nil
+	local vMetaAlive = true
+
+	local function vSilentShouldRedirect()
+		if not vMetaAlive or not gui.Parent then return false end
+		if not vCurrentMuzzleTarget then return false end
+		return VadiCfg.Rage.Enabled or VadiCfg.Silent.Enabled
+	end
+
 	local function vEnsureRayHook()
 		if vadiRayPatched then return true end
 		if os.clock() - vadiRayFailedAt < 2 then return false end
@@ -4565,8 +4628,8 @@ end
 		local okPatch = pcall(function()
 			ray.__auroraOriginalGetMouseHit = orig
 			ray.get_mouse_hit = function(self, raw, params)
-				if not raw then
-					local pos = vForcedPosition()
+				if not raw and vSilentShouldRedirect() then
+					local pos = vCurrentMuzzleTarget or vForcedPosition()
 					if pos then
 						local cam = workspace.CurrentCamera
 						if cam then
@@ -4589,19 +4652,6 @@ end
 		return true
 	end
 
-	-- Saf Silent Aim hook'lari:
-	-- 1) ReplicatedStorage.Libraries.Raycasting.get_mouse_hit
-	-- 2) hookmetamethod __namecall (Camera:ScreenPointToRay) ve __index (Mouse.Hit/Target)
-	--    Boylece kamera ve imlec hic kipirdamadan mermi isini dogrudan hedefe doner.
-	local vMetaAlive = true
-	local function vSilentShouldRedirect()
-		if not vMetaAlive or not gui.Parent then return false end
-		if VadiCfg.Rage.Enabled then return true end
-		if not VadiCfg.Silent.Enabled then return false end
-		if VadiCfg.Silent.Always then return true end
-		return isKeyHeldNow(VadiCfg.Silent.Key) or (vPendingAim ~= nil and os.clock() <= vPendingAim.expires)
-	end
-
 	local function vEnsureMetaHook()
 		if vMetaHooked or not vHookMeta then return vMetaHooked end
 		local wrap = vNewCClosure or function(f) return f end
@@ -4611,7 +4661,7 @@ end
 				if vMetaAlive and (not vCheckCaller or not vCheckCaller()) then
 					local method = vGetNamecall and vGetNamecall() or nil
 					if method == "ScreenPointToRay" and self == workspace.CurrentCamera and vSilentShouldRedirect() then
-						local pos = vForcedPosition()
+						local pos = vCurrentMuzzleTarget or vForcedPosition()
 						if pos then
 							local camPos = self.CFrame.Position
 							local dir = pos - camPos
@@ -4630,6 +4680,7 @@ end
 				if vMetaAlive and vLocalMouse and self == vLocalMouse and (not vCheckCaller or not vCheckCaller()) then
 					if (key == "Hit" or key == "Target") and vSilentShouldRedirect() then
 						local pos, t = vForcedPosition()
+						pos = vCurrentMuzzleTarget or pos
 						if pos then
 							if key == "Target" and t and t.part then
 								return t.part
@@ -4817,8 +4868,6 @@ end
 		vFireTool(hold, continuous)
 	end
 
-	local vCurrentMuzzleTarget = nil
-
 	local function vadiCombatStep(dt)
 		local cam = workspace.CurrentCamera
 		if not cam or not gui.Parent then return end
@@ -4844,9 +4893,6 @@ end
 		end
 
 		vSetMobileHit(false)
-		-- Barrel Bullets Silent/Rage acik oldugu surece surekli acik kalir
-		-- (kare aralarinda ac/kapa yapilmadigi icin mermiler asla crosshair'e kacmaz).
-		vSetBarrelBulletsOn(silentOn or rageOn)
 
 		local onMenu = vPointerOnMenu()
 		if onMenu and not AIM_MOBILE then vReleaseMouse1() end
@@ -4944,9 +4990,11 @@ end
 
 		vCurrentMuzzleTarget = muzzleTargetPos
 		if muzzleTargetPos then
+			vSetBarrelBulletsOn(true)
 			vPointMuzzlesAt(muzzleTargetPos)
 		else
 			vRestoreMuzzles()
+			vSetBarrelBulletsOn(false)
 		end
 	end
 
@@ -6005,7 +6053,7 @@ do
 
 	local aRage = AimTab:AddSection("Ragebot")
 	aRage:AddToggle("Enable Ragebot", false, function(on) VadiCfg.Rage.Enabled = on vadiCall("RageToggle", on) end)
-	aRage:AddToggle("Auto Fire", true, function(on) VadiCfg.Rage.AutoFire = on end)
+	aRage:AddToggle("Auto Fire", VadiCfg.Rage.AutoFire, function(on) VadiCfg.Rage.AutoFire = on end)
 	aRage:AddDropdown("Rage Part", { "Head", "HumanoidRootPart", "Torso", "Closest" }, VadiCfg.Rage.Part, function(o) VadiCfg.Rage.Part = o end)
 	aRage:AddDropdown("Rage Priority", { "Closest distance", "Lowest health", "Closest to cursor" }, VadiCfg.Rage.Priority, function(o) VadiCfg.Rage.Priority = o end)
 	aRage:AddSlider("Rage Max Distance", 50, 3000, VadiCfg.Rage.MaxDist, function(v) VadiCfg.Rage.MaxDist = v end, 10)
