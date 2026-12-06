@@ -3753,9 +3753,9 @@ local VadiCfg = {
 	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
 	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
 	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
-	Silent = { Enabled = false, Mode = "Auto", Always = true, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 180, CursorRadius = 180, CameraDist = 250, MaxDist = 800, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, FOVColor = Color3.fromRGB(255, 170, 70), FOVRainbow = false, UnlockMouse = false, Prediction = 0.04 },
-	Trigger = { Enabled = false, Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 35, ShowFOV = false, FOVColor = Color3.fromRGB(90, 220, 255), FOVRainbow = false, Delay = 0, FireInterval = 0, HoldTime = 0.04, TeamCheck = false, WallCheck = false, Prediction = 0.04 },
-	Rage = { Enabled = false, AutoFire = true, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.04, FireDelay = 0 },
+	Silent = { Enabled = false, Mode = "Auto", Always = true, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 180, CursorRadius = 180, CameraDist = 250, MaxDist = 800, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, FOVColor = Color3.fromRGB(255, 170, 70), FOVRainbow = false, UnlockMouse = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
+	Trigger = { Enabled = false, Always = AIM_MOBILE, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 35, ShowFOV = false, FOVColor = Color3.fromRGB(90, 220, 255), FOVRainbow = false, Delay = 0, FireInterval = 0, HoldTime = 0.04, TeamCheck = false, WallCheck = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
+	Rage = { Enabled = false, AutoFire = true, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.04, FireDelay = 0, ShowButton = true, ButtonSize = 68, MobileActive = true },
 }
 -- Eski (legacy) AimbotUI_Step bu tablodan Silent/Trigger/Rage acikken
 -- kamerayi ele gecirmemesi icin okuyacak (tanim yukarida oldugu icin
@@ -3979,6 +3979,31 @@ end
 	local vLastFire = 0
 	local vActiveFireTool = nil
 	local vActiveFireRemote = nil
+	local vInputBusFiring = false
+	local vInputBusMod = nil
+	pcall(function()
+		local ps = lp:FindFirstChild("PlayerScripts")
+		local ib = ps and ps:FindFirstChild("InputBus")
+		if ib then
+			local ok, mod = pcall(require, ib)
+			if ok and type(mod) == "table" and type(mod.Fire) == "function" then
+				vInputBusMod = mod
+			end
+		end
+	end)
+
+	local function vFireInputBus(state)
+		if vInputBusMod then
+			pcall(function() vInputBusMod:Fire("Fire", state) end)
+		else
+			local rem = ReplicatedStorage:FindFirstChild("Remotes")
+			local onIn = rem and rem:FindFirstChild("OnInput")
+			if onIn and onIn:IsA("BindableEvent") then
+				pcall(function() onIn:Fire("Fire", state) end)
+			end
+		end
+	end
+
 	local function vPointerOnMenu()
 		if UIS:GetFocusedTextBox() then return true end
 		return (Aurora.IsPointerInMenu and Aurora.IsPointerInMenu()) == true
@@ -3986,7 +4011,11 @@ end
 
 	local function vStopFire()
 		vFireToken = vFireToken + 1
-		vReleaseMouse1()
+		if not AIM_MOBILE then vReleaseMouse1() end
+		if vInputBusFiring then
+			vInputBusFiring = false
+			vFireInputBus(Enum.UserInputState.End)
+		end
 		if vActiveFireRemote then
 			local rem = vActiveFireRemote
 			vActiveFireRemote = nil
@@ -3999,7 +4028,7 @@ end
 		if vActiveFireTool then
 			local tl = vActiveFireTool
 			vActiveFireTool = nil
-			if tl.Parent and not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+			if tl.Parent and (AIM_MOBILE or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then
 				pcall(function() tl:Deactivate() end)
 			end
 		end
@@ -4052,11 +4081,8 @@ end
 			end
 		end
 
-		-- 2) Standart silah yolu: Tool:Activate().
-		--    Taramali (full-auto) silahlarda surekli modda (continuous=true)
-		--    hedef varken Deactivate cagrilmaz; boylece taramali silah kendi
-		--    maksimum atis hizinda (kesintisiz) tarar, yari-otomatik silahlarda
-		--    ise her Activate yeni mermi atar.
+		-- 2) Standart silah yolu: Tool:Activate() + oyunun kendi InputBus("Fire")
+		--    eventi (ozellikle mobilde ekrana dokunmadan ve yurumeyi bozmadan ates eder).
 		local shotBefore = vLastOurShotAt
 		if vActiveFireTool and vActiveFireTool ~= tool then
 			vStopFire()
@@ -4064,11 +4090,17 @@ end
 		local ok = pcall(function() tool:Activate() end)
 		if ok then vActiveFireTool = tool end
 
-		-- Bazi silah LocalScript'leri Tool.Activated yerine UIS MouseButton1
-		-- dinler. Tool:Activate() ates uretmiyorsa, pencere odaktaysa, imlec
-		-- menu ustunde degilse VE ekranin guvenli ic alanindaysa (pencere [X]
-		-- dugmesinden uzak) executor mouse1 yedegi kullanilir.
-		local needMouse1 = (not ok) or (vActivateMisses >= 2)
+		-- Vadi Hapishanesi mobil/PC InputBus("Fire") tetigi: ekrana/menuye
+		-- dokunmaz, joystick'i kilitlemez.
+		if not (continuous and vInputBusFiring) then
+			vInputBusFiring = true
+			vFireInputBus(Enum.UserInputState.Begin)
+		end
+
+		-- SADECE PC'de: Tool:Activate() ve InputBus ates uretmiyorsa, pencere
+		-- odaktaysa, imlec menu ustunde degilse VE guvenli ic alandaysa mouse1 yedegi.
+		-- Mobilde ASLA mouse1press/click cagrilmaz (ekrana dokunup yurumeyi/menuyu bozar).
+		local needMouse1 = (not AIM_MOBILE) and ((not ok) or (vActivateMisses >= 2))
 		if needMouse1 and vWindowFocused and not vPointerOnMenu() and vCursorInSafeViewport() and (vMouse1Press or vMouse1Click) then
 			if vMouse1Press and vMouse1Release then
 				if not vMouse1Held then
@@ -4088,13 +4120,19 @@ end
 			ok = true
 		end
 
-		if not ok then return false end
+		if not ok and not vInputBusFiring then return false end
 
 		if not continuous then
 			task.delay(waitTime, function()
-				if vFireToken == myTok and tool.Parent and not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
-					pcall(function() tool:Deactivate() end)
-					if vActiveFireTool == tool then vActiveFireTool = nil end
+				if vFireToken == myTok then
+					if vInputBusFiring then
+						vInputBusFiring = false
+						vFireInputBus(Enum.UserInputState.End)
+					end
+					if tool.Parent and (AIM_MOBILE or not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)) then
+						pcall(function() tool:Deactivate() end)
+						if vActiveFireTool == tool then vActiveFireTool = nil end
+					end
 				end
 				if vLastOurShotAt <= shotBefore then
 					vActivateMisses = math.min(vActivateMisses + 1, 5)
@@ -4715,57 +4753,35 @@ end
 		if on then task.spawn(vEnsureRayHook) end
 	end
 
-	-- Silent Aim hedef secimi:
-	-- * Cursor modu: imlece CursorRadius (px) icinde en yakin hedef
-	-- * Camera modu: kameraya/karaktere CameraDist (stud) icinde en yakin hedef
-	-- * Auto modu  : once imlec yaricapi (CursorRadius / FOV), yoksa yakin CameraDist
+	-- Silent Aim hedef secimi (kesin FOV'a gore):
+	-- * Cursor / Auto: Silent FOV (CursorRadius) icinde imlece en yakin hedef
+	-- * Camera       : Silent FOV + CameraDist icinde kameraya en yakin hedef
 	local function vGetSilentTarget(cam, center)
 		local s = VadiCfg.Silent
 		local mode = s.Mode or "Auto"
-		if mode == "Cursor" then
+		local fov = s.FOV or s.CursorRadius or 180
+		if mode == "Camera" then
+			local cfg = {
+				Part = s.Part,
+				MaxDist = math.min(s.MaxDist or 800, s.CameraDist or 250),
+				Prediction = s.Prediction,
+				FOV = fov,
+				TeamCheck = s.TeamCheck,
+				WallCheck = s.WallCheck,
+				Priority = "Closest distance",
+			}
+			return vGetTarget(cfg, cam, center, false)
+		else
 			local cfg = {
 				Part = s.Part,
 				MaxDist = s.MaxDist,
 				Prediction = s.Prediction,
-				FOV = s.CursorRadius or s.FOV or 180,
+				FOV = fov,
 				TeamCheck = s.TeamCheck,
 				WallCheck = s.WallCheck,
 				Priority = "Closest to cursor",
 			}
 			return vGetTarget(cfg, cam, center, false)
-		elseif mode == "Camera" then
-			local cfg = {
-				Part = s.Part,
-				MaxDist = math.min(s.MaxDist or 800, s.CameraDist or 250),
-				Prediction = s.Prediction,
-				FOV = 99999,
-				TeamCheck = s.TeamCheck,
-				WallCheck = s.WallCheck,
-				Priority = "Closest distance",
-			}
-			return vGetTarget(cfg, cam, center, true)
-		else
-			local cCfg = {
-				Part = s.Part,
-				MaxDist = s.MaxDist,
-				Prediction = s.Prediction,
-				FOV = s.CursorRadius or s.FOV or 180,
-				TeamCheck = s.TeamCheck,
-				WallCheck = s.WallCheck,
-				Priority = "Closest to cursor",
-			}
-			local best = vGetTarget(cCfg, cam, center, false)
-			if best then return best end
-			local camCfg = {
-				Part = s.Part,
-				MaxDist = math.min(s.MaxDist or 800, s.CameraDist or 250),
-				Prediction = s.Prediction,
-				FOV = 99999,
-				TeamCheck = s.TeamCheck,
-				WallCheck = s.WallCheck,
-				Priority = "Closest distance",
-			}
-			return vGetTarget(camCfg, cam, center, true)
 		end
 	end
 
@@ -4801,6 +4817,8 @@ end
 		vFireTool(hold, continuous)
 	end
 
+	local vCurrentMuzzleTarget = nil
+
 	local function vadiCombatStep(dt)
 		local cam = workspace.CurrentCamera
 		if not cam or not gui.Parent then return end
@@ -4808,10 +4826,15 @@ end
 		local center = getCursor(cam)
 		vUpdateFovCircles(center)
 
-		local anyOn = VadiCfg.Silent.Enabled or VadiCfg.Trigger.Enabled or VadiCfg.Rage.Enabled
+		local silentOn = VadiCfg.Silent.Enabled and (not AIM_MOBILE or VadiCfg.Silent.MobileActive)
+		local trigOn = VadiCfg.Trigger.Enabled and (not AIM_MOBILE or VadiCfg.Trigger.MobileActive)
+		local rageOn = VadiCfg.Rage.Enabled and (not AIM_MOBILE or VadiCfg.Rage.MobileActive)
+
+		local anyOn = silentOn or trigOn or rageOn
 		if not anyOn then
 			vadiForcedTarget = nil
 			vPendingAim = nil
+			vCurrentMuzzleTarget = nil
 			vTriggerSeenAt = 0
 			vStopFire()
 			vRestoreMuzzles()
@@ -4821,15 +4844,18 @@ end
 		end
 
 		vSetMobileHit(false)
+		-- Barrel Bullets Silent/Rage acik oldugu surece surekli acik kalir
+		-- (kare aralarinda ac/kapa yapilmadigi icin mermiler asla crosshair'e kacmaz).
+		vSetBarrelBulletsOn(silentOn or rageOn)
+
 		local onMenu = vPointerOnMenu()
-		if onMenu then vReleaseMouse1() end
+		if onMenu and not AIM_MOBILE then vReleaseMouse1() end
 		local silentBest = nil
 		local muzzleTargetPos = nil
 		local wantContinuousFire = false
 
-		-- 1) SILENT AIM: kamera ve imlec HIC oynatilmadan gorunmez MuzzlePoint
-		--    Attachment'i hedefe cevrilir ve Barrel Bullets=true yapilir.
-		if VadiCfg.Silent.Enabled and not VadiCfg.Rage.Enabled then
+		-- 1) SILENT AIM: kesin FOV icindeki hedefe MuzzlePoint Attachment'ini cevirir.
+		if silentOn and not rageOn then
 			local silentReady = VadiCfg.Silent.Always
 				or (not onMenu and isKeyHeldNow(VadiCfg.Silent.Key))
 				or (vPendingAim ~= nil and os.clock() <= vPendingAim.expires)
@@ -4845,17 +4871,12 @@ end
 			end
 		end
 
-		-- 2) TRIGGER BOT: saf trigger bot. Kamerayi/imleci asla oynatmaz.
-		--    FireInterval <= 0.06 iken taramali silahlari kesintisiz (maksimum RPM)
-		--    tutar; hedef cikinca vStopFire ile aninda birakir.
-		if VadiCfg.Trigger.Enabled and not VadiCfg.Rage.Enabled then
-			local held = VadiCfg.Trigger.Always or (not onMenu and isKeyHeldNow(VadiCfg.Trigger.Key))
+		-- 2) TRIGGER BOT: kesin Trigger FOV icindeki hedefe ates eder.
+		if trigOn and not rageOn then
+			local held = VadiCfg.Trigger.Always or (not AIM_MOBILE and not onMenu and isKeyHeldNow(VadiCfg.Trigger.Key))
 			local tool = held and vGetEquippedTool() or nil
 			if held and tool and tool.Enabled ~= false and vToolHasAmmo(tool) then
-				local trigTarget = vGetCrosshairEnemy(VadiCfg.Trigger, cam, center)
-				if not trigTarget then
-					trigTarget = vGetTarget(VadiCfg.Trigger, cam, center, false)
-				end
+				local trigTarget = vGetTarget(VadiCfg.Trigger, cam, center, false)
 				if trigTarget then
 					local now = os.clock()
 					if vTriggerSeenAt == 0 then vTriggerSeenAt = now end
@@ -4868,12 +4889,11 @@ end
 						if rateOk then
 							vTriggerLast = now
 							local holdDur = math.clamp(VadiCfg.Trigger.HoldTime or 0.04, 0.01, 0.2)
-							if VadiCfg.Silent.Enabled then
+							if silentOn then
 								local aimTarget = silentBest or trigTarget
 								vSetForcedTarget(aimTarget, 0.35)
 								vPendingAim = { target = aimTarget, expires = now + 1.0 }
 								muzzleTargetPos = aimTarget.position
-								vSetBarrelBulletsOn(true)
 								vPointMuzzlesAt(muzzleTargetPos)
 							end
 							vFireTool(holdDur, continuous)
@@ -4891,12 +4911,11 @@ end
 
 		-- 3) RAGEBOT: kamera HIC oynatilmadan 360 derece en oncelikli hedefe
 		--    MuzzlePoint Attachment'ini cevirip kesintisiz maksimum RPM'de ates eder.
-		if VadiCfg.Rage.Enabled then
+		if rageOn then
 			local best = vGetTarget(VadiCfg.Rage, cam, center, true)
 			if best then
 				vSetForcedTarget(best, 0.35)
 				muzzleTargetPos = best.position
-				vSetBarrelBulletsOn(true)
 				vPointMuzzlesAt(muzzleTargetPos)
 				local tool = vGetEquippedTool()
 				if VadiCfg.Rage.AutoFire and tool and tool.Enabled ~= false and vToolHasAmmo(tool) then
@@ -4913,28 +4932,132 @@ end
 			end
 		end
 
-		if not wantContinuousFire and (vActiveFireTool or vActiveFireRemote or vMouse1Held) then
-			-- Yalnizca surekli tarama bittiginde tetigi birak (tekil tap atislar
-			-- kendi task.delay zamanlayicisiyla birakilir).
+		if not wantContinuousFire and (vActiveFireTool or vActiveFireRemote or vMouse1Held or vInputBusFiring) then
 			local trigInterval = VadiCfg.Trigger.FireInterval or 0
 			local rageDelay = VadiCfg.Rage.FireDelay or 0
-			if (VadiCfg.Rage.Enabled and rageDelay <= 0.06)
-				or (VadiCfg.Trigger.Enabled and trigInterval <= 0.06)
-				or (not VadiCfg.Rage.Enabled and not VadiCfg.Trigger.Enabled) then
+			if (rageOn and rageDelay <= 0.06)
+				or (trigOn and trigInterval <= 0.06)
+				or (not rageOn and not trigOn) then
 				vStopFire()
 			end
 		end
 
+		vCurrentMuzzleTarget = muzzleTargetPos
 		if muzzleTargetPos then
-			vSetBarrelBulletsOn(true)
 			vPointMuzzlesAt(muzzleTargetPos)
 		else
 			vRestoreMuzzles()
-			vSetBarrelBulletsOn(false)
 		end
 	end
 
+	-- Animasyon / Motor6D guncellemesinden sonra da MuzzlePoint hedefe baksin
+	-- (mermilerin arada bir crosshair yonune kacmasini onler).
+	table.insert(conns, RunService.Heartbeat:Connect(function()
+		if vCurrentMuzzleTarget then
+			vPointMuzzlesAt(vCurrentMuzzleTarget)
+		end
+	end))
+
+	-- MOBIL BUTONLAR (AuraX_main AimButton stili: surukle + dokun ac/kapat)
+	if AIM_MOBILE then
+		local function vMakeMobileBtn(name, caption, yFrac, cfgTbl, resetKey)
+			local btn = new("TextButton", {
+				Name = name, Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(0.5, 0.5),
+				Size = UDim2.fromOffset(cfgTbl.ButtonSize or 68, cfgTbl.ButtonSize or 68), BackgroundColor3 = T.card, BorderSizePixel = 0,
+				Visible = false, ZIndex = 40,
+			}, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+			local bScale = new("UIScale", { Scale = 1 })
+			bScale.Parent = btn
+			local bRing = stroke(accent, 2, 0.1)
+			onAccent(function(a) bRing.Color = a end)
+			bRing.Parent = btn
+			local bFill = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 41 }, { new("UICorner", { CornerRadius = UDim.new(0.5, 0) }) })
+			accentGrad(bFill, 45)
+			bFill.Parent = btn
+			local bMain = new("TextLabel", {
+				Text = caption, Font = Enum.Font.GothamBlack, TextScaled = true, BackgroundTransparency = 1, TextColor3 = T.text,
+				Size = UDim2.fromScale(0.82, 0.34), Position = UDim2.fromScale(0.09, 0.2), ZIndex = 42,
+			}, { new("UITextSizeConstraint", { MaxTextSize = 15, MinTextSize = 8 }) })
+			bMain.Parent = btn
+			local bSub = new("TextLabel", {
+				Text = "ON", Font = Enum.Font.GothamBold, TextScaled = true, BackgroundTransparency = 1, TextColor3 = T.sub,
+				Size = UDim2.fromScale(0.7, 0.2), Position = UDim2.fromScale(0.15, 0.56), ZIndex = 42,
+			}, { new("UITextSizeConstraint", { MaxTextSize = 11, MinTextSize = 6 }) })
+			bSub.Parent = btn
+			btn.Parent = gui
+
+			local function resetPos()
+				local cam = workspace.CurrentCamera
+				local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+				btn.Position = UDim2.fromOffset(vp.X - 70, vp.Y * yFrac)
+			end
+			resetPos()
+			VadiHandlers[resetKey] = resetPos
+
+			local pressed, dragged, startIn, startPos, moveIn = false, false, nil, Vector2.new(0, 0), nil
+			btn.InputBegan:Connect(function(i)
+				if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+				pressed, dragged, startIn, moveIn = true, false, i.Position, i
+				startPos = Vector2.new(btn.Position.X.Offset, btn.Position.Y.Offset)
+				tween(bScale, 0.1, { Scale = 0.92 })
+				i.Changed:Connect(function()
+					if i.UserInputState == Enum.UserInputState.End and pressed then
+						pressed = false
+						tween(bScale, 0.15, { Scale = 1 })
+						if not dragged then
+							cfgTbl.MobileActive = not cfgTbl.MobileActive
+						end
+					end
+				end)
+			end)
+			table.insert(conns, UIS.InputChanged:Connect(function(i)
+				if not pressed or i ~= moveIn then return end
+				if i.UserInputType ~= Enum.UserInputType.Touch and i.UserInputType ~= Enum.UserInputType.MouseMovement then return end
+				local d = i.Position - startIn
+				if not dragged and d.Magnitude >= 10 then dragged = true end
+				if dragged then
+					local cam = workspace.CurrentCamera
+					local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+					local half = (cfgTbl.ButtonSize or 68) / 2
+					btn.Position = UDim2.fromOffset(
+						math.clamp(startPos.X + d.X, half, math.max(half, vp.X - half)),
+						math.clamp(startPos.Y + d.Y, half, math.max(half, vp.Y - half))
+					)
+				end
+			end))
+
+			local wasVis, lastAct = false, nil
+			table.insert(conns, RunService.Heartbeat:Connect(function()
+				local show = cfgTbl.Enabled and cfgTbl.ShowButton
+				if show ~= wasVis then
+					wasVis = show
+					btn.Visible = show
+					if show then
+						bScale.Scale = 0
+						tween(bScale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+					end
+				end
+				if not show then return end
+				local sz = cfgTbl.ButtonSize or 68
+				if btn.Size.X.Offset ~= sz then btn.Size = UDim2.fromOffset(sz, sz) end
+				local act = cfgTbl.MobileActive == true
+				if act ~= lastAct then
+					lastAct = act
+					tween(bFill, 0.2, { BackgroundTransparency = act and 0 or 1 })
+					bMain.TextColor3 = act and Color3.new(1, 1, 1) or T.text
+					bSub.TextColor3 = act and Color3.new(1, 1, 1) or T.sub
+					bSub.Text = act and "ON" or "OFF"
+				end
+			end))
+		end
+
+		vMakeMobileBtn("SilentButton", "SILENT", 0.32, VadiCfg.Silent, "SilentBtnReset")
+		vMakeMobileBtn("TriggerButton", "TRIG", 0.46, VadiCfg.Trigger, "TriggerBtnReset")
+		vMakeMobileBtn("RageButton", "RAGE", 0.74, VadiCfg.Rage, "RageBtnReset")
+	end
+
 	gui.Destroying:Connect(function()
+		vCurrentMuzzleTarget = nil
 		pcall(vStopFire)
 		pcall(vRestoreMuzzles)
 		pcall(vSetMobileHit, false)
@@ -5832,6 +5955,10 @@ do
 	aSilent:AddToggle("Free Cursor", false, function(on) VadiCfg.Silent.UnlockMouse = on end)
 	if not AIM_MOBILE then
 		aSilent:AddKeybind("Silent Key", VadiCfg.Silent.Key, function(b) VadiCfg.Silent.Key = b end)
+	else
+		aSilent:AddToggle("Show Silent Button", VadiCfg.Silent.ShowButton, function(on) VadiCfg.Silent.ShowButton = on end)
+		aSilent:AddSlider("Silent Button Size", 40, 110, VadiCfg.Silent.ButtonSize, function(v) VadiCfg.Silent.ButtonSize = v end, 2)
+		aSilent:AddButton("Reset Silent Button", function() vadiCall("SilentBtnReset") end)
 	end
 	aSilent:AddSlider("Cursor Radius", 10, 500, VadiCfg.Silent.CursorRadius, function(v)
 		VadiCfg.Silent.CursorRadius = v
@@ -5855,9 +5982,13 @@ do
 
 	local aTrig = AimTab:AddSection("Trigger Bot")
 	aTrig:AddToggle("Enable Trigger Bot", false, function(on) VadiCfg.Trigger.Enabled = on vadiCall("TriggerToggle", on) end)
-	aTrig:AddToggle("Trigger Always", false, function(on) VadiCfg.Trigger.Always = on end)
+	aTrig:AddToggle("Trigger Always", VadiCfg.Trigger.Always, function(on) VadiCfg.Trigger.Always = on end)
 	if not AIM_MOBILE then
 		aTrig:AddKeybind("Trigger Key", VadiCfg.Trigger.Key, function(b) VadiCfg.Trigger.Key = b end)
+	else
+		aTrig:AddToggle("Show Trigger Button", VadiCfg.Trigger.ShowButton, function(on) VadiCfg.Trigger.ShowButton = on end)
+		aTrig:AddSlider("Trigger Button Size", 40, 110, VadiCfg.Trigger.ButtonSize, function(v) VadiCfg.Trigger.ButtonSize = v end, 2)
+		aTrig:AddButton("Reset Trigger Button", function() vadiCall("TriggerBtnReset") end)
 	end
 	aTrig:AddSlider("Trigger Reaction Delay", 0, 0.5, VadiCfg.Trigger.Delay, function(v) VadiCfg.Trigger.Delay = v end, 0.005)
 	aTrig:AddSlider("Trigger Fire Interval", 0, 0.5, VadiCfg.Trigger.FireInterval, function(v) VadiCfg.Trigger.FireInterval = v end, 0.005)
@@ -5882,6 +6013,11 @@ do
 	aRage:AddToggle("Rage Team Check", false, function(on) VadiCfg.Rage.TeamCheck = on end)
 	aRage:AddToggle("Rage Wall Check", false, function(on) VadiCfg.Rage.WallCheck = on end)
 	aRage:AddSlider("Rage Fire Delay", 0, 0.5, VadiCfg.Rage.FireDelay, function(v) VadiCfg.Rage.FireDelay = v end, 0.005)
+	if AIM_MOBILE then
+		aRage:AddToggle("Show Rage Button", VadiCfg.Rage.ShowButton, function(on) VadiCfg.Rage.ShowButton = on end)
+		aRage:AddSlider("Rage Button Size", 40, 110, VadiCfg.Rage.ButtonSize, function(v) VadiCfg.Rage.ButtonSize = v end, 2)
+		aRage:AddButton("Reset Rage Button", function() vadiCall("RageBtnReset") end)
+	end
 
 	local aFeed = AimTab:AddSection("Hit Feedback")
 	aFeed:AddToggle("Hitmarker", false, function(on) VadiCfg.Feedback.Hitmarker = on end)
