@@ -265,6 +265,15 @@ if oldGui then warn("[Aurora] eski pencere kapatildi (script ikinci kez calistir
 local gui = new("ScreenGui", { Name = "AuroraX", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 100, IgnoreGuiInset = true })
 gui.Parent = host
 
+-- ScreenGui IgnoreGuiInset = true oldugu icin butun GUI ve imlec koordinatlari
+-- ekran koordinatidir (topbar dahil). WorldToScreenPoint ve GetMouseLocation
+-- de ekran koordinati dondurur; WorldToViewportPoint ise topbar'i cikarir.
+local GUI_INSET = Vector2.new(0, 0)
+pcall(function()
+	local ins = game:GetService("GuiService"):GetGuiInset()
+	if typeof(ins) == "Vector2" then GUI_INSET = Vector2.new(ins.X, ins.Y) end
+end)
+
 local conns = {}
 gui.Destroying:Connect(function() for _, c in ipairs(conns) do c:Disconnect() end end)
 -- panic icin oyunun orijinal degerleri
@@ -3026,8 +3035,8 @@ local function drawESP(d, cam, camCF)
 	if hlOn then d.hl.FillColor = c; d.hl.OutlineColor = c end
 
 	local pos = r.Position
-	local top = cam:WorldToViewportPoint(pos + Vector3.new(0, d.up, 0))
-	local bot = cam:WorldToViewportPoint(pos - Vector3.new(0, d.down, 0))
+	local top = cam:WorldToScreenPoint(pos + Vector3.new(0, d.up, 0))
+	local bot = cam:WorldToScreenPoint(pos - Vector3.new(0, d.down, 0))
 	local front = top.Z > .2 and bot.Z > .2 and finite(top.X) and finite(top.Y) and finite(bot.X) and finite(bot.Y)
 	local mx, y1, y2, x1, x2, w, h
 	local onScr = false
@@ -3131,9 +3140,9 @@ local function drawESP(d, cam, camCF)
 			local ln, pr = g.list[i], d.bp[i]
 			if pr and pr[1].Parent and pr[2].Parent then
 				local pa = pcache[pr[1]]
-				if not pa then pa = cam:WorldToViewportPoint(pr[1].Position); pcache[pr[1]] = pa end
+				if not pa then pa = cam:WorldToScreenPoint(pr[1].Position); pcache[pr[1]] = pa end
 				local pb = pcache[pr[2]]
-				if not pb then pb = cam:WorldToViewportPoint(pr[2].Position); pcache[pr[2]] = pb end
+				if not pb then pb = cam:WorldToScreenPoint(pr[2].Position); pcache[pr[2]] = pb end
 				if pa.Z > .2 and pb.Z > .2 then setLine(ln, pa.X, pa.Y, pb.X, pb.Y, c, 1.5) else ln.Visible = false end
 			else
 				ln.Visible = false
@@ -3153,7 +3162,7 @@ RunService:BindToRenderStep('KPUD_PURE_ESP_RENDER', Enum.RenderPriority.Camera.V
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local vp = cam.ViewportSize
-	VW, VH = vp.X, vp.Y
+	VW, VH = vp.X + GUI_INSET.X, vp.Y + GUI_INSET.Y
 	rainbow = Color3.fromHSV((os.clock() * .25) % 1, .85, 1)
 	local camCF = cam.CFrame
 	for _, d in pairs(targets) do
@@ -3243,7 +3252,7 @@ local function isAiming()
 end
 
 local function getCursor(cam)
-	if UIS.TouchEnabled and not UIS.MouseEnabled then return cam.ViewportSize / 2 end
+	if UIS.TouchEnabled and not UIS.MouseEnabled then return cam.ViewportSize / 2 + GUI_INSET end
 	return UIS:GetMouseLocation()
 end
 
@@ -3265,7 +3274,7 @@ local function pickAimPart(char, cursor, cam)
 	for _, n in ipairs(CLOSEST_PARTS) do
 		local p = char:FindFirstChild(n)
 		if p and p:IsA("BasePart") then
-			local v, on = cam:WorldToViewportPoint(p.Position)
+			local v, on = cam:WorldToScreenPoint(p.Position)
 			if on then
 				local d = (Vector2.new(v.X, v.Y) - cursor).Magnitude
 				if not bestD or d < bestD then best, bestD = p, d end
@@ -3309,7 +3318,7 @@ local function evaluateAim(char, cam, camPos, cursor, ignoreFov)
 	if Aim.Prediction then
 		point = point + part.AssemblyLinearVelocity * Aim.PredStrength
 	end
-	local v, on = cam:WorldToViewportPoint(point)
+	local v, on = cam:WorldToScreenPoint(point)
 	if not on then return nil end
 	local sd = (Vector2.new(v.X, v.Y) - cursor).Magnitude
 	if not ignoreFov and sd > Aim.FOV then return nil end
@@ -3321,6 +3330,11 @@ pcall(function() RunService:UnbindFromRenderStep("AimbotUI_Step") end)
 RunService:BindToRenderStep("AimbotUI_Step", Enum.RenderPriority.Camera.Value + 1, function(dt)
 	local cam = workspace.CurrentCamera
 	if not cam then return end
+	if Aurora.IsMenuOpen and Aurora.IsMenuOpen() then
+		fovCircle.Visible = false
+		aimTarget = nil
+		return
+	end
 	local cursor = getCursor(cam)
 
 	local showFov = Aim.ShowFOV
@@ -3716,7 +3730,7 @@ local VadiCfg = {
 	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
 	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
 	Silent = { Enabled = false, Mode = "Raycasting", Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 140, MaxDist = 600, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, UnlockMouse = true, Prediction = 0 },
-	Trigger = { Enabled = false, Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 8, Delay = 0.08, TeamCheck = false, WallCheck = false, Prediction = 0 },
+	Trigger = { Enabled = false, Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 40, Delay = 0.08, TeamCheck = false, WallCheck = false, Prediction = 0 },
 	Rage = { Enabled = false, AutoFire = false, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.00, FireDelay = 0.08 },
 }
 local VadiHandlers = {}
@@ -3730,23 +3744,21 @@ end
 -- ---------------------------------------------------------------
 -- Vadi combat runtime: Silent Aim / Trigger Bot / Ragebot
 -- (AuraX arayuzundeki Aimbot sekmesi kontrollerini calistirir)
+--
+-- ONEMLI: VirtualInputManager / VirtualUser KULLANILMAZ.
+-- Ates icin oyunun kendi Tool eventleri kullanilir:
+--   Tool:Activate() -> Tool.Activated (istemci + sunucu)
+--   Tool:Deactivate() -> Tool.Deactivated
+-- Imlec hedefe goturulurken de sadece mousemoverel kullanilir; bu da
+-- oyunun Raycasting:get_mouse_hit() fonksiyonunun okudugu gercek imlectir.
 -- ---------------------------------------------------------------
 do
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-	local vMouseMove = nil
 	local vGenv = nil
 	if type(getgenv) == "function" then
 		local okEnv, env = pcall(getgenv)
 		if okEnv and type(env) == "table" then vGenv = env end
-	end
-	if vGenv then
-		vMouseMove = rawget(vGenv, "mousemoverel")
-			or rawget(vGenv, "MouseMoveRel")
-			or rawget(vGenv, "mouse_move_rel")
-	end
-	if not vMouseMove and type(mousemoverel) == "function" then
-		vMouseMove = mousemoverel
 	end
 
 	local function vExecutorFn(name)
@@ -3759,290 +3771,406 @@ do
 		return nil
 	end
 
-	local vMouse1Click = vExecutorFn("mouse1click") or (type(mouse1click) == "function" and mouse1click or nil)
-	local vMouse1Down = vExecutorFn("mouse1down") or (type(mouse1down) == "function" and mouse1down or nil)
-	local vMouse1Up = vExecutorFn("mouse1up") or (type(mouse1up) == "function" and mouse1up or nil)
-
-	local GuiService = game:GetService("GuiService")
-	local vTouchId = 7
-	local vFireBtn, vFireBtnAt = nil, 0
-	local vLastMethod = nil
-
-	local function vNote(m)
-		if vLastMethod ~= m then
-			vLastMethod = m
-			Aurora:Notify("Auto Fire", "method: " .. m, 3)
-		end
+	-- Sadece imlec hareketi icin executor fonksiyonu. Ates tamamen Tool
+	-- eventleri uzerinden gider; VIM/VirtualUser yok.
+	local vMouseMove = vExecutorFn("mousemoverel")
+		or vExecutorFn("MouseMoveRel")
+		or vExecutorFn("mouse_move_rel")
+		or vExecutorFn("mousemoverelative")
+		or vExecutorFn("move_mouse_rel")
+	if not vMouseMove and type(mousemoverel) == "function" then
+		vMouseMove = mousemoverel
 	end
 
-	-- Mobilde silahin ekran ates butonunu bul (ContextActionGui / TouchGui icinde)
-	local function vFindFireButton()
-		if vFireBtn and vFireBtn.Parent then return vFireBtn end
-		if os.clock() - vFireBtnAt < 2 then return nil end
-		vFireBtnAt = os.clock()
-		local pg = lp:FindFirstChild("PlayerGui")
-		if not pg then return nil end
-		for _, rootName in ipairs({ "ContextActionGui", "TouchGui" }) do
-			local root = pg:FindFirstChild(rootName)
-			if root then
-				for _, d in ipairs(root:GetDescendants()) do
-					if d:IsA("GuiButton") and d.Visible then
-						local n = string.lower(d.Name)
-						if n:find("fire") or n:find("shoot") or n:find("attack") or n:find("primary") then
-							vFireBtn = d
-							return d
-						end
-					end
-				end
-			end
+	local vMouseMoveBroken = false
+	local vMouseMoveFails = 0
+	local vLastMoveFrom = nil
+	local vLastMoveRequest = nil
+	local vLastMoveCheck = 0
+	local vLastAimPos = nil
+	local vUserCursor = nil
+
+	local vWindowFocused = true
+	table.insert(conns, UIS.WindowFocused:Connect(function() vWindowFocused = true end))
+	table.insert(conns, UIS.WindowFocusReleased:Connect(function() vWindowFocused = false end))
+
+	local function vScreenSize(cam)
+		local vp = cam.ViewportSize
+		return Vector2.new(vp.X + GUI_INSET.X, vp.Y + GUI_INSET.Y)
+	end
+
+	-- ------------------------------------------------------------
+	-- ATES: oyunun kendi Tool eventleri (VIM/VirtualUser yok)
+	-- ------------------------------------------------------------
+	local function vGetEquippedTool()
+		local ch = lp.Character
+		if not ch then return nil end
+		local t = ch:FindFirstChildOfClass("Tool")
+		if t then return t end
+		for _, o in ipairs(ch:GetChildren()) do
+			if o:IsA("Tool") then return o end
 		end
 		return nil
 	end
 
-	local function vPressButton(b)
-		return pcall(function()
-			local vim = game:GetService("VirtualInputManager")
-			local sg = b:FindFirstAncestorOfClass("ScreenGui")
-			local off = (sg and not sg.IgnoreGuiInset) and GuiService:GetGuiInset() or Vector2.new(0, 0)
-			local c = b.AbsolutePosition + b.AbsoluteSize / 2 + off
-			vim:SendTouchEvent(vTouchId, 0, c.X, c.Y)
-			task.delay(0.05, function()
-				pcall(function() vim:SendTouchEvent(vTouchId, 2, c.X, c.Y) end)
-			end)
-		end)
-	end
+	local vLastFire = 0
+	local function vFireTool(hold)
+		if not gui.Parent then return false end
+		if Aurora.IsMenuOpen and Aurora.IsMenuOpen() then return false end
+		if not vWindowFocused then return false end
+		local tool = vGetEquippedTool()
+		if not tool or tool.Enabled == false then return false end
+		-- Oyuncu zaten Mouse1'e basiyorsa oyunun kendi atesini bolme.
+		if UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then return false end
+		local now = os.clock()
+		if now - vLastFire < 0.015 then return false end
+		vLastFire = now
 
-	-- Elinde silah (Tool) yoksa ASLA tiklama; boylece menulere/ekrana rastgele basmaz.
-	local function vClick()
-		local ch = lp.Character
-		local tool = ch and ch:FindFirstChildOfClass("Tool")
-		if not tool then return end
-		-- sentetik tiklama Aurora'nin X / kucult butonlarina denk gelirse kapatmasin
-		Aurora.NoClose = os.clock() + 0.4
+		local ok = pcall(function() tool:Activate() end)
+		if not ok then return false end
 
-		if AIM_MOBILE then
-			-- Dokunmatikte imlec yok: rastgele konuma tiklamak yerine ates butonuna bas
-			local b = vFindFireButton()
-			if b and vPressButton(b) then
-				vNote("button " .. b.Name)
-				return
+		-- Kisa bir sure sonra birak: bir sonraki Activate tekrar ates etsin.
+		local waitTime = math.clamp(tonumber(hold) or 0.05, 0.02, 0.2)
+		task.delay(waitTime, function()
+			if tool.Parent and not UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
+				pcall(function() tool:Deactivate() end)
 			end
-			pcall(function() tool:Activate() end)
-			vNote("tool:Activate")
-			return
-		end
-
-		if vMouse1Click then
-			pcall(vMouse1Click)
-			vNote("mouse1click")
-			return
-		end
-		if vMouse1Down and vMouse1Up then
-			pcall(vMouse1Down)
-			task.delay(0.04, function() pcall(vMouse1Up) end)
-			vNote("mouse1down/up")
-			return
-		end
-		pcall(function()
-			local vim = game:GetService("VirtualInputManager")
-			local mp = UIS:GetMouseLocation()
-			vim:SendMouseButtonEvent(mp.X, mp.Y, 0, true, game, 1)
-			task.delay(0.04, function()
-				pcall(function() vim:SendMouseButtonEvent(mp.X, mp.Y, 0, false, game, 1) end)
-			end)
 		end)
-		pcall(function() tool:Activate() end)
-		vNote("VIM mouse")
+		return true
 	end
 
-	-- Imleci hedefe tasima + 1. sahista fare kilidini gecici cozme.
-	-- Vadi'de PManager Actor VM'lerinde calistigi icin ray hook'u her zaman
-	-- yakalayamaz; bu yuzden asil guvenilir yol gercek imleci hedefe goturmektir.
+	-- ------------------------------------------------------------
+	-- IMLEC / KAMERA NISAN MODU
+	-- ------------------------------------------------------------
 	local vCursorAimActive = false
+	local vAimMode = nil
 	local vSavedMouseBehavior = nil
 	local vSavedMouseIcon = nil
 	local vSavedSensitivity = nil
-	local vStartedFirstPerson = false
 	local vCursorAimUntil = 0
 
 	local function vIsFirstPerson()
 		local ch = lp.Character
 		local head = ch and ch:FindFirstChild("Head")
 		local hum = ch and ch:FindFirstChildOfClass("Humanoid")
-		return head ~= nil and hum ~= nil and hum.Health > 0 and head.LocalTransparencyModifier >= 1
+		if not (head and hum and hum.Health > 0) then return false end
+		if lp.CameraMode == Enum.CameraMode.LockFirstPerson then return true end
+		return head.LocalTransparencyModifier >= 0.95
 	end
 
-	local function vSetCursorAim(on, freeOnly)
-		if not on or VadiCfg.Silent.UnlockMouse == false then
-			if vCursorAimActive then
-				pcall(function()
-					-- Kameranin istedigi duruma gore geri yukle; yanlislikla kilitli
-					-- birakmamak icin 3. sahista varsayilan olarak serbest birak.
-					local fp = vIsFirstPerson()
-					if not freeOnly and (fp or (vSavedMouseBehavior == Enum.MouseBehavior.LockCenter and not vStartedFirstPerson)) then
-						UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
-					else
-						UIS.MouseBehavior = Enum.MouseBehavior.Default
-					end
-					if vSavedMouseIcon ~= nil then UIS.MouseIconEnabled = vSavedMouseIcon end
-					if vSavedSensitivity ~= nil then UIS.MouseDeltaSensitivity = vSavedSensitivity end
-				end)
-				vCursorAimActive = false
-				vSavedMouseBehavior = nil
-				vSavedMouseIcon = nil
-				vSavedSensitivity = nil
-				vStartedFirstPerson = false
-			end
+	local function vApplyAimMode(mode)
+		if mode == "camera" then
+			-- Kamera hedefe kilitlenir; imlec merkezde kalir. get_mouse_hit()
+			-- merkez isinini kullanir, boylece mousemoverel olmasa da isabet.
+			UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+		else
+			-- Imlec serbest birakilir ve hedefin ekran noktasina tasinir.
+			UIS.MouseBehavior = Enum.MouseBehavior.Default
+		end
+		UIS.MouseIconEnabled = false
+		UIS.MouseDeltaSensitivity = 0
+	end
+
+	local function vRestoreCursor()
+		if not vCursorAimActive then return end
+		pcall(function()
+			if vSavedMouseBehavior ~= nil then UIS.MouseBehavior = vSavedMouseBehavior end
+			if vSavedMouseIcon ~= nil then UIS.MouseIconEnabled = vSavedMouseIcon end
+			if vSavedSensitivity ~= nil then UIS.MouseDeltaSensitivity = vSavedSensitivity end
+		end)
+		vCursorAimActive = false
+		vAimMode = nil
+		vSavedMouseBehavior = nil
+		vSavedMouseIcon = nil
+		vSavedSensitivity = nil
+		vLastAimPos = nil
+	end
+
+	local function vSetCursorAim(on, mode)
+		if not on then
+			vRestoreCursor()
 			return
 		end
-		local mb = UIS.MouseBehavior
-		if mb == Enum.MouseBehavior.LockCenter or mb == Enum.MouseBehavior.LockCurrentPosition then
-			if not vCursorAimActive then
-				vSavedMouseBehavior = mb
-				vSavedMouseIcon = UIS.MouseIconEnabled
-				vSavedSensitivity = UIS.MouseDeltaSensitivity
-				vStartedFirstPerson = vIsFirstPerson()
-				vCursorAimActive = true
-			end
-			UIS.MouseBehavior = Enum.MouseBehavior.Default
-			UIS.MouseIconEnabled = false
-		elseif vCursorAimActive then
-			UIS.MouseBehavior = Enum.MouseBehavior.Default
-			UIS.MouseIconEnabled = false
+		if not vCursorAimActive then
+			vSavedMouseBehavior = UIS.MouseBehavior
+			vSavedMouseIcon = UIS.MouseIconEnabled
+			vSavedSensitivity = UIS.MouseDeltaSensitivity
+			vCursorAimActive = true
 		end
-		if vCursorAimActive then
-			UIS.MouseDeltaSensitivity = 0
-		end
+		if mode then vAimMode = mode end
+		vApplyAimMode(vAimMode or "cursor")
 	end
 
-	local function vKeepCursorAim()
-		-- Sunucu createbullet gonderdiginde get_mouse_hit() tekrar okunur;
-		-- imleci hedefte ping x2 + pay kadar tut (min 0.35 sn, max 0.9 sn).
-		local ping = 0
-		pcall(function() ping = Stats.Network.ServerStatsItem["Data Ping"]:GetValue() / 1000 end)
-		vCursorAimUntil = os.clock() + math.clamp(ping * 2 + 0.2, 0.35, 0.9)
-		vSetCursorAim(true)
+	local function vKeepCursorAim(mode)
+		-- Sunucu createbullet gonderdiginde PManager get_mouse_hit()'i tekrar
+		-- okur. Yuksek ping'de imlec erken merkeze donmesin diye 0.35 sn tut.
+		vCursorAimUntil = os.clock() + 0.35
+		vSetCursorAim(true, mode)
+	end
+
+	local function vChooseMode(forceCamera)
+		if forceCamera or AIM_MOBILE then return "camera" end
+		if not vMouseMove or vMouseMoveBroken then return "camera" end
+		local mb = UIS.MouseBehavior
+		local locked = mb == Enum.MouseBehavior.LockCenter or mb == Enum.MouseBehavior.LockCurrentPosition
+		if locked and not VadiCfg.Silent.UnlockMouse then return "camera" end
+		return "cursor"
 	end
 
 	local function vMoveCursorTo(x, y)
-		if not vMouseMove then return false, false end
+		if not vMouseMove or vMouseMoveBroken then return false, false end
 		local cam = workspace.CurrentCamera
 		if cam then
-			local vp = cam.ViewportSize
-			x = math.clamp(x, 40, math.max(40, vp.X - 40))
-			y = math.clamp(y, 60, math.max(60, vp.Y - 40))
+			local ss = vScreenSize(cam)
+			x = math.clamp(x, 6, math.max(6, ss.X - 6))
+			y = math.clamp(y, GUI_INSET.Y + 6, math.max(GUI_INSET.Y + 6, ss.Y - 6))
 		end
 		local cur = UIS:GetMouseLocation()
 		local dx, dy = x - cur.X, y - cur.Y
-		if math.abs(dx) < 0.5 and math.abs(dy) < 0.5 then return true, false end
-		local ok = pcall(vMouseMove, dx, dy)
-		return ok, ok
-	end
-
-	-- Hedefe nisan al. Kilitliyken (1. sahis, Unlock kapali) kamerayi cevir;
-	-- serbestken gercek imleci tasi. mousemoverel yoksa kamera yedegi devreye girer.
-	local function vAimAt(best)
-		if not best then return false, false end
-		local cam = workspace.CurrentCamera
-		local mb = UIS.MouseBehavior
-		local locked = mb == Enum.MouseBehavior.LockCenter or mb == Enum.MouseBehavior.LockCurrentPosition
-		if locked then
-			if not cam then return false, false end
-			local camPos = cam.CFrame.Position
-			local d = best.position - camPos
-			if d.Magnitude <= 0.05 then return false, false end
-			pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
+		if math.abs(dx) < 0.5 and math.abs(dy) < 0.5 then
+			vLastAimPos = Vector2.new(x, y)
+			vLastMoveRequest = nil
 			return true, false
 		end
+		local ok = pcall(vMouseMove, dx, dy)
+		if not ok then
+			vMouseMoveBroken = true
+			return false, false
+		end
+		vLastMoveFrom = cur
+		vLastMoveRequest = Vector2.new(x, y)
+		vLastMoveCheck = os.clock() + 0.05
+		vLastAimPos = Vector2.new(x, y)
+		return true, true
+	end
+
+	-- mousemoverel gercekten imleci oynatti mi? Oyun imleci her karede
+	-- merkeze geri kilitliyorsa (1. sahista normaldir) bunu yanlislikla
+	-- "bozuk" saymamak icin 1. sahista kontrol yapilmaz.
+	local function vCheckMouseMove()
+		if not vLastMoveRequest or vMouseMoveBroken then return end
+		if os.clock() < vLastMoveCheck then return end
+		local req, from = vLastMoveRequest, vLastMoveFrom
+		vLastMoveRequest = nil
+		if not from then return end
+		local cur = UIS:GetMouseLocation()
+		if (cur - from).Magnitude < 2 then
+			vMouseMoveFails = vMouseMoveFails + 1
+			if vMouseMoveFails >= 4 and not vIsFirstPerson() then
+				vMouseMoveBroken = true
+			end
+		else
+			vMouseMoveFails = 0
+		end
+	end
+
+	-- Kullanicinin gercek nisangah noktasi: bizim tasidigimiz imlecten
+	-- farkli bir yere giderse kullanici fareyi oynatti demektir.
+	local function vUpdateUserCursor(cur)
+		if vLastAimPos then
+			if (cur - vLastAimPos).Magnitude > 6 then
+				vUserCursor = cur
+			end
+		else
+			vUserCursor = cur
+		end
+		if not vUserCursor then vUserCursor = cur end
+	end
+
+	local function vAimAt(best, forceCamera)
+		if not best then return false, false, nil end
+		local cam = workspace.CurrentCamera
+		if not cam then return false, false, nil end
+
+		local mode = vChooseMode(forceCamera)
+		vSetCursorAim(true, mode)
+
+		if mode == "camera" then
+			vLastAimPos = nil
+			local camPos = cam.CFrame.Position
+			local d = best.position - camPos
+			if d.Magnitude > 0.05 then
+				pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
+			end
+			return true, false, mode
+		end
+
 		local ok, movedNow = false, false
-		if AIM_MOBILE then
-			-- Dokunmatikte gercek imlec yok: dogrudan kamerayi hedefe cevir.
-			if cam then
-				local camPos = cam.CFrame.Position
-				local d = best.position - camPos
-				if d.Magnitude > 0.05 then
-					pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
-					ok = true
-				end
-			end
-		else
-			if best.screen then
-				ok, movedNow = vMoveCursorTo(best.screen.X, best.screen.Y)
-			end
-			if not ok and cam then
-				local camPos = cam.CFrame.Position
-				local d = best.position - camPos
-				if d.Magnitude > 0.05 then
-					pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
-					ok = true
-				end
-			end
+		if best.screen then
+			ok, movedNow = vMoveCursorTo(best.screen.X, best.screen.Y)
 		end
-		return ok, movedNow
+		if not ok then
+			-- mousemoverel yok/bozuk: kamerayi hedefe cevir. Gorunur olur
+			-- ama isabet garantidir; oyun get_mouse_hit() merkezden okur.
+			vMouseMoveBroken = true
+			mode = "camera"
+			vSetCursorAim(true, "camera")
+			vLastAimPos = nil
+			local camPos = cam.CFrame.Position
+			local d = best.position - camPos
+			if d.Magnitude > 0.05 then
+				pcall(function() cam.CFrame = CFrame.lookAt(camPos, best.position) end)
+			end
+			return true, false, mode
+		end
+		return true, movedNow, mode
 	end
 
-	-- Imlec yeni tasindiysa oyunun tiklamayi islemesi icin 1-2 kare bekle.
-	local function vClickAfterAim(ok, movedNow)
-		if not ok then return end
-		if movedNow then
-			task.delay(0.02, function()
-				if gui.Parent then vClick() end
-			end)
-		else
-			vClick()
-		end
-	end
-
-	gui.Destroying:Connect(function()
-		pcall(vSetCursorAim, false, true)
-		pcall(function() RunService:UnbindFromRenderStep("AuroraVadiCombat") end)
-	end)
-
+	-- ------------------------------------------------------------
+	-- HEDEF SECIMI
+	-- ------------------------------------------------------------
 	local vadiForcedTarget, vadiForcedUntil = nil, 0
+
 	local function vSetForcedTarget(best, duration)
 		if not best then return end
 		vadiForcedTarget = best
-		vadiForcedUntil = os.clock() + (duration or 0.25)
+		vadiForcedUntil = os.clock() + (duration or 0.45)
 	end
 
 	local function vForcedPosition()
-		if not vadiForcedTarget or os.clock() > vadiForcedUntil then return nil end
-		local part = vadiForcedTarget.part
+		local t = vadiForcedTarget
+		if not t or os.clock() > vadiForcedUntil then return nil end
+		local part = t.part
 		if not part or not part.Parent then return nil end
 		local pos = part.Position
-		local pred = tonumber(vadiForcedTarget.pred) or 0
+		local pred = tonumber(t.pred) or 0
 		if pred > 0 then pos = pos + part.AssemblyLinearVelocity * pred end
-		return pos, vadiForcedTarget
+		t.position = pos
+		return pos, t
 	end
 
-	-- Ileri bildirim: vGetTarget asagida atanir.
-	local vGetTarget
-
-	local function vResolveHookTarget()
-		local pos = vForcedPosition()
-		if pos then return pos end
-		-- Ragebot acikken Silent devre disi: ray iki farkli hedefe cekilmesin.
-		if VadiCfg.Rage.Enabled or not VadiCfg.Silent.Enabled then return nil end
-		local silentHeld
-		if AIM_MOBILE then
-			silentHeld = VadiCfg.Silent.Always
-		else
-			silentHeld = isKeyHeldNow(VadiCfg.Silent.Key)
-				or (VadiCfg.Silent.Always and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1))
-		end
-		if silentHeld then
-			local cam = workspace.CurrentCamera
-			if cam then
-				local best = vGetTarget and vGetTarget(VadiCfg.Silent, cam, getCursor(cam), false) or nil
-				return best and best.position or nil
+	-- Oyun kamerasi 1. sahista / ADS'te imleci her karede LockCenter'a geri
+	-- kilitler. Heartbeat'te tekrar serbest birak ki sunucudan gelen
+	-- createbullet istegi imleci hedefte gorsun. (RenderStep + Heartbeat
+	-- birlikte, kameranin kilitledigi kareyi de kapatir.)
+	table.insert(conns, RunService.Heartbeat:Connect(function()
+		if not vCursorAimActive then return end
+		if Aurora.IsMenuOpen and Aurora.IsMenuOpen() then return end
+		vApplyAimMode(vAimMode)
+		if vAimMode == "cursor" and os.clock() <= vCursorAimUntil then
+			local pos = vForcedPosition()
+			if pos then
+				local cam = workspace.CurrentCamera
+				if cam then
+					local v, on = cam:WorldToScreenPoint(pos)
+					if on then vMoveCursorTo(v.X, v.Y) end
+				end
 			end
 		end
-		return nil
+	end))
+
+	local VADI_CLOSEST_PARTS = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart" }
+
+	local function vPickPart(char, partName, cursor, cam)
+		if partName == "Head" then
+			return char:FindFirstChild("Head")
+		elseif partName == "HumanoidRootPart" then
+			return char:FindFirstChild("HumanoidRootPart")
+		elseif partName == "Torso" or partName == "Chest" then
+			return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
+		end
+		local best, bestD
+		for _, n in ipairs(VADI_CLOSEST_PARTS) do
+			local p = char:FindFirstChild(n)
+			if p and p:IsA("BasePart") then
+				local v, on = cam:WorldToScreenPoint(p.Position)
+				if on then
+					local d = (Vector2.new(v.X, v.Y) - cursor).Magnitude
+					if not bestD or d < bestD then best, bestD = p, d end
+				end
+			end
+		end
+		return best
 	end
 
-	-- Raycasting:get_mouse_hit() fonksiyonunu da hedefe yonlendirmeyi dene.
-	-- Not: Vadi PManager'i Actor VM'lerinde calisir; hook her Actor'e ulasmaz.
-	-- Bu yuzden asil guvenilir yol yukaridaki gercek imlec hareketidir.
+	local function vGetTarget(cfg, cam, cursor, ignoreFov)
+		if not cfg or not cam then return nil end
+		local camPos = cam.CFrame.Position
+		local best, bestScore
+		local function consider(ch)
+			if not ch or not ch.Parent then return end
+			local plr = Players:GetPlayerFromCharacter(ch)
+			if plr == lp then return end
+			local hum = ch:FindFirstChildOfClass("Humanoid")
+			if not hum or hum.Health <= 0 then return end
+			if plr and cfg.TeamCheck and plr.Team ~= nil and plr.Team == lp.Team then return end
+			local part = vPickPart(ch, cfg.Part, cursor, cam)
+			if not part or not part:IsA("BasePart") then return end
+			local dist = (part.Position - camPos).Magnitude
+			if dist > (cfg.MaxDist or 1000) then return end
+			local pred = tonumber(cfg.Prediction) or 0
+			local pos = part.Position
+			if pred > 0 then pos = pos + part.AssemblyLinearVelocity * pred end
+			local v, on = cam:WorldToScreenPoint(pos)
+			if not on then return end
+			local screen = Vector2.new(v.X, v.Y)
+			local sd = (screen - cursor).Magnitude
+			if not ignoreFov and sd > (cfg.FOV or 140) then return end
+			if cfg.WallCheck and not isVisibleAim(part, ch, camPos) then return end
+
+			local score = sd
+			if cfg.Priority == "Closest distance" then
+				score = dist
+			elseif cfg.Priority == "Lowest health" then
+				score = hum.Health
+			end
+			if not bestScore or score < bestScore then
+				bestScore = score
+				best = {
+					player = plr,
+					char = ch,
+					part = part,
+					position = pos,
+					pred = pred,
+					screen = screen,
+					dist = dist,
+					hum = hum,
+				}
+			end
+		end
+
+		local pf = workspace:FindFirstChild("Players")
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= lp then
+				local ch = plr.Character or (pf and pf:FindFirstChild(plr.Name))
+				if ch and ch:IsA("Model") then consider(ch) end
+			end
+		end
+		return best
+	end
+
+	local function vTargetStillValid(t, cfg, cam, center, ignoreFov)
+		if not t or not t.part or not t.part.Parent then return nil end
+		local hum = t.hum
+		if hum and hum.Health <= 0 then return nil end
+		local camPos = cam.CFrame.Position
+		local pos = t.part.Position
+		local pred = tonumber(t.pred) or 0
+		if pred > 0 then pos = pos + t.part.AssemblyLinearVelocity * pred end
+		local dist = (pos - camPos).Magnitude
+		if dist > (cfg.MaxDist or 1000) then return nil end
+		local v, on = cam:WorldToScreenPoint(pos)
+		if not on then return nil end
+		local screen = Vector2.new(v.X, v.Y)
+		-- Kucuk bir histerezis: hedef tam FOV kenarindayken titremesin.
+		if not ignoreFov and center and (screen - center).Magnitude > (cfg.FOV or 140) * 1.35 then return nil end
+		if cfg.WallCheck and not isVisibleAim(t.part, t.char, camPos) then return nil end
+		t.position = pos
+		t.screen = screen
+		t.dist = dist
+		return t
+	end
+
+	local function vSelect(cfg, cam, center, ignoreFov)
+		local forced = vTargetStillValid(vadiForcedTarget, cfg, cam, center, ignoreFov)
+		if forced then return forced end
+		vadiForcedTarget = nil
+		return vGetTarget(cfg, cam, center, ignoreFov)
+	end
+
+	-- Raycasting:get_mouse_hit() hook'u (best effort). Vadi PManager'i Actor
+	-- VM'lerinde calistigi icin her zaman yakalanmaz; asil guvenilir yol
+	-- yukaridaki gercek imlec hareketi / kamera kilididir.
 	local vadiRayPatched = false
 	local vadiRayFailedAt = 0
 	local vadiRayModule, vadiRayOriginal = nil, nil
@@ -4062,13 +4190,12 @@ do
 			ray.__auroraOriginalGetMouseHit = orig
 			ray.get_mouse_hit = function(self, raw, params)
 				if not raw then
-					local pos = vResolveHookTarget()
+					local pos = vForcedPosition()
 					if pos then
 						local cam = workspace.CurrentCamera
 						if cam then
 							local dir = pos - cam.CFrame.Position
 							if dir.Magnitude > 0.05 then
-								-- PManager bu CFrame'in .Position degerini hedef noktasi olarak kullaniyor.
 								return CFrame.new(pos, pos + dir)
 							end
 						end
@@ -4092,87 +4219,6 @@ do
 		end
 	end)
 
-	local VADI_CLOSEST_PARTS = { "Head", "UpperTorso", "Torso", "LowerTorso", "HumanoidRootPart" }
-
-	local function vPickPart(char, partName, cursor, cam)
-		if partName == "Head" then
-			return char:FindFirstChild("Head")
-		elseif partName == "HumanoidRootPart" then
-			return char:FindFirstChild("HumanoidRootPart")
-		elseif partName == "Torso" or partName == "Chest" then
-			return char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso") or char:FindFirstChild("HumanoidRootPart")
-		end
-		local best, bestD
-		for _, n in ipairs(VADI_CLOSEST_PARTS) do
-			local p = char:FindFirstChild(n)
-			if p and p:IsA("BasePart") then
-				local v, on = cam:WorldToViewportPoint(p.Position)
-				if on then
-					local d = (Vector2.new(v.X, v.Y) - cursor).Magnitude
-					if not bestD or d < bestD then best, bestD = p, d end
-				end
-			end
-		end
-		return best
-	end
-
-	vGetTarget = function(cfg, cam, cursor, ignoreFov)
-		if not cfg or not cam then return nil end
-		local camPos = cam.CFrame.Position
-		local best, bestScore
-		local function consider(ch)
-			if not ch or not ch.Parent then return end
-			local plr = Players:GetPlayerFromCharacter(ch)
-			if plr == lp then return end
-			local hum = ch:FindFirstChildOfClass("Humanoid")
-			if not hum or hum.Health <= 0 then return end
-			if plr and cfg.TeamCheck and plr.Team ~= nil and plr.Team == lp.Team then return end
-			local part = vPickPart(ch, cfg.Part, cursor, cam)
-			if not part or not part:IsA("BasePart") then return end
-			local dist = (part.Position - camPos).Magnitude
-			if dist > (cfg.MaxDist or 1000) then return end
-			local pred = tonumber(cfg.Prediction) or 0
-			local pos = part.Position
-			if pred > 0 then pos = pos + part.AssemblyLinearVelocity * pred end
-			local v, on = cam:WorldToViewportPoint(pos)
-			if not on then return end
-			local sd = (Vector2.new(v.X, v.Y) - cursor).Magnitude
-			if not ignoreFov and sd > (cfg.FOV or 140) then return end
-			if cfg.WallCheck and not isVisibleAim(part, ch, camPos) then return end
-
-			local score = sd
-			if cfg.Priority == "Closest distance" then
-				score = dist
-			elseif cfg.Priority == "Lowest health" then
-				score = hum.Health
-			end
-			if not bestScore or score < bestScore then
-				bestScore = score
-				best = {
-					player = plr,
-					char = ch,
-					part = part,
-					position = pos,
-					pred = pred,
-					screen = Vector2.new(v.X, v.Y),
-					dist = dist,
-					hum = hum,
-				}
-			end
-		end
-
-		local pf = workspace:FindFirstChild("Players")
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= lp then
-				local ch = plr.Character or (pf and pf:FindFirstChild(plr.Name))
-				if ch and ch:IsA("Model") then consider(ch) end
-			end
-		end
-		return best
-	end
-
-	-- Ray hook'u arka planda bir kez kur (Actor VM'leri nedeniyle garanti degil,
-	-- asil yedek mekanizma imlec hareketidir).
 	task.spawn(function() pcall(vEnsureRayHook) end)
 
 	-- Silent FOV dairesi
@@ -4189,14 +4235,12 @@ do
 	vSilentFovStroke.Parent = vSilentFov
 	vSilentFov.Parent = gui
 
-	local vSilentFovPos = Vector2.new(0, 0)
-	local vSilentOrigin, vTriggerOrigin = nil, nil
 	local vTriggerLast, vRageLast = 0, 0
 
 	-- Arayuzden gelen cagrilar (vadiCall)
 	VadiHandlers.SilentToggle = function(on)
 		VadiCfg.Silent.Enabled = on
-		if on then task.spawn(vEnsureRayHook) else vadiForcedTarget = nil end
+		if on then task.spawn(vEnsureRayHook) end
 	end
 	VadiHandlers.SilentMode = function(mode)
 		VadiCfg.Silent.Mode = mode
@@ -4204,149 +4248,174 @@ do
 	end
 	VadiHandlers.TriggerToggle = function(on)
 		VadiCfg.Trigger.Enabled = on
-		if on then task.spawn(vEnsureRayHook) else vadiForcedTarget = nil end
+		if on then task.spawn(vEnsureRayHook) end
 	end
 	VadiHandlers.RageToggle = function(on)
 		VadiCfg.Rage.Enabled = on
-		if on then task.spawn(vEnsureRayHook) else vadiForcedTarget = nil end
+		if on then task.spawn(vEnsureRayHook) end
 	end
 
-	-- Ates tusuna basilinca ilk kareyi kacirmamak icin imleci hemen hedefe cek.
+	-- Ates tusuna basilinca ilk kareyi kacirmamak icin hedefi hemen kilitle.
 	table.insert(conns, UIS.InputBegan:Connect(function(input, gp)
-		if gp and input.UserInputType == Enum.UserInputType.Keyboard then return end
-		local firePress = input.UserInputType == Enum.UserInputType.MouseButton1
-		if VadiCfg.Silent.Enabled and not VadiCfg.Rage.Enabled and (matchesKey(input, VadiCfg.Silent.Key) or (VadiCfg.Silent.Always and firePress)) then
-			local cam = workspace.CurrentCamera
-			if cam then
-				local origin = getCursor(cam)
-				local best = vGetTarget(VadiCfg.Silent, cam, origin, false)
+		if gp then return end
+		if input.UserInputType == Enum.UserInputType.Keyboard and UIS:GetFocusedTextBox() then return end
+		local cam = workspace.CurrentCamera
+		if not cam then return end
+
+		if VadiCfg.Silent.Enabled and not VadiCfg.Rage.Enabled then
+			local held = VadiCfg.Silent.Always or matchesKey(input, VadiCfg.Silent.Key)
+			if held then
+				local center = vUserCursor or getCursor(cam)
+				local best = vSelect(VadiCfg.Silent, cam, center, false)
 				if best then
-					vSilentOrigin = origin
-					vSetForcedTarget(best, 0.35)
-					vKeepCursorAim()
-					vAimAt(best)
+					vSetForcedTarget(best, 0.5)
+					local ok, _, mode = vAimAt(best, false)
+					if ok then vKeepCursorAim(mode) end
 				end
 			end
 		end
 	end))
 
-	-- Klasik trigger: nisangahtan (imlec/ekran merkezi) ray at, dusman oyuncuya carpiyorsa true.
-	-- Duvar arkasi otomatik elenir (ray once duvara carpar). Imleci/kamerayi OYNATMAZ.
-	local vTrigParams = RaycastParams.new()
-	vTrigParams.FilterType = Enum.RaycastFilterType.Exclude
-	vTrigParams.IgnoreWater = true
-	local function vCrosshairOnEnemy(cfg, cam, cursor)
-		local filter = { cam }
-		if lp.Character then table.insert(filter, lp.Character) end
-		vTrigParams.FilterDescendantsInstances = filter
-		local tol = tonumber(cfg.FOV) or 0
-		local pts = { Vector2.new(0, 0) }
-		if tol > 0 then
-			pts[2], pts[3], pts[4], pts[5] = Vector2.new(tol, 0), Vector2.new(-tol, 0), Vector2.new(0, tol), Vector2.new(0, -tol)
-		end
-		for _, o in ipairs(pts) do
-			local ray = cam:ViewportPointToRay(cursor.X + o.X, cursor.Y + o.Y)
-			local res = workspace:Raycast(ray.Origin, ray.Direction * 2000, vTrigParams)
-			local inst = res and res.Instance
-			if inst then
-				local m = inst
-				while m and m ~= workspace do
-					if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") then break end
-					m = m.Parent
-				end
-				if m and m ~= workspace and m:IsA("Model") and m ~= lp.Character then
-					local hum = m:FindFirstChildOfClass("Humanoid")
-					local plr = Players:GetPlayerFromCharacter(m)
-					if plr and hum and hum.Health > 0 then
-						if not (cfg.TeamCheck and plr.Team ~= nil and plr.Team == lp.Team) then
-							return true
-						end
-					end
-				end
-			end
-		end
-		return false
+	local function vFireAfterAim(best, hold)
+		-- Imlec/kamera hedefe otursun diye 1-2 kare bekle, sonra Tool'u ates et.
+		task.delay(0.02, function()
+			if not gui.Parent then return end
+			if Aurora.IsMenuOpen and Aurora.IsMenuOpen() then return end
+			local t = vadiForcedTarget
+			if not t or not t.part or not t.part.Parent then return end
+			if best and t.part ~= best.part then return end
+			vFireTool(hold)
+		end)
 	end
 
 	local function vadiCombatStep(dt)
 		local cam = workspace.CurrentCamera
 		if not cam or not gui.Parent then return end
-		local cursor = getCursor(cam)
 
-		if not (VadiCfg.Silent.Enabled or VadiCfg.Trigger.Enabled or VadiCfg.Rage.Enabled) then
+		if Aurora.IsMenuOpen and Aurora.IsMenuOpen() then
 			vadiForcedTarget = nil
-			vSilentOrigin, vTriggerOrigin = nil, nil
+			vUserCursor = nil
+			vLastAimPos = nil
+			vCursorAimUntil = 0
+			vSilentFov.Visible = false
+			if vCursorAimActive then vRestoreCursor() end
+			return
 		end
 
-		local fovOrigin = cursor
+		local cursor = getCursor(cam)
+		vUpdateUserCursor(cursor)
+		local center = vUserCursor or cursor
 
-		-- Silent Aim: hedefi sec, imleci hedefe gotur (actor VM'lerinde de calisir)
-		-- "Always" tek basina imleci surekli kacirmasin: PC'de ates tusu da basili olmali.
-		-- Mobilde ayri bir tus olmadigi icin "Always" tek basina etkinlestirir.
-		-- FOV merkezi ates boyunca sabit kalir; hedef degistikce imlecle birlikte kaymaz.
-		local silentFiring
-		if AIM_MOBILE then
-			silentFiring = not VadiCfg.Rage.Enabled and VadiCfg.Silent.Enabled and VadiCfg.Silent.Always
-		else
-			local lmbDown = UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-			silentFiring = not VadiCfg.Rage.Enabled and VadiCfg.Silent.Enabled and (isKeyHeldNow(VadiCfg.Silent.Key) or (VadiCfg.Silent.Always and lmbDown))
-		end
-		if silentFiring then
-			if not vSilentOrigin then vSilentOrigin = cursor end
-			fovOrigin = vSilentOrigin
-			local best = vGetTarget(VadiCfg.Silent, cam, fovOrigin, false)
-			if best then
-				vSetForcedTarget(best, 0.3)
-				vKeepCursorAim()
-				vAimAt(best)
-			end
-		else
-			vSilentOrigin = nil
-		end
-		vSilentFovPos = fovOrigin
+		vCheckMouseMove()
 
-		local showSilentFov = VadiCfg.Silent.ShowFOV
-		vSilentFov.Visible = showSilentFov
-		if showSilentFov then
-			vSilentFov.Size = UDim2.fromOffset(VadiCfg.Silent.FOV * 2, VadiCfg.Silent.FOV * 2)
-			vSilentFov.Position = UDim2.fromOffset(vSilentFovPos.X, vSilentFovPos.Y)
+		local anyOn = VadiCfg.Silent.Enabled or VadiCfg.Trigger.Enabled or VadiCfg.Rage.Enabled
+		if not anyOn and os.clock() > vCursorAimUntil then
+			vadiForcedTarget = nil
+			vUserCursor = nil
+			vLastAimPos = nil
+			vSilentFov.Visible = false
+			if vCursorAimActive then vRestoreCursor() end
+			return
 		end
 
-		-- Trigger Bot: nisangah FOV'unda hedef varsa otomatik ates
-		-- Ragebot acikken cift tiklama/hedef cakismasi olmasin diye Trigger durur.
-		if VadiCfg.Trigger.Enabled and not VadiCfg.Rage.Enabled then
-			-- Mobilde tus yok: Trigger acikken surekli aktif
-			local held = AIM_MOBILE or VadiCfg.Trigger.Always or isKeyHeldNow(VadiCfg.Trigger.Key)
-			if held and os.clock() - vTriggerLast >= (VadiCfg.Trigger.Delay or 0.08) then
-				if vCrosshairOnEnemy(VadiCfg.Trigger, cam, cursor) then
-					vTriggerLast = os.clock()
-					vClick()
+		local silentBest = nil
+
+		if anyOn then
+			-- Silent Aim: hedefi sec, imleci hedefe gotur (Actor VM'lerinde de
+			-- calisir). "Always" VadiHub'daki gibi gercekten her zaman calisir.
+			local silentFiring = VadiCfg.Silent.Enabled
+				and not VadiCfg.Rage.Enabled
+				and (VadiCfg.Silent.Always or isKeyHeldNow(VadiCfg.Silent.Key))
+
+			if silentFiring then
+				local best = vSelect(VadiCfg.Silent, cam, center, false)
+				if best then
+					silentBest = best
+					vSetForcedTarget(best, 0.5)
+					local ok, _, mode = vAimAt(best, false)
+					if ok then vKeepCursorAim(mode) end
 				end
 			end
-		end
 
-		-- Ragebot: Trigger ile ayni hat (imleci hedefe gotur -> tikla)
-		if VadiCfg.Rage.Enabled then
-			local lmbDown = (not AIM_MOBILE) and UIS:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
-			-- AutoFire kapaliysa sadece sen ates ederken nisan al (yoksa kamera surekli kilitli kalir)
-			if VadiCfg.Rage.AutoFire or lmbDown then
-				local best = vGetTarget(VadiCfg.Rage, cam, cursor, true)
+			-- Trigger Bot: crosshair FOV'unda hedef varsa Tool'u ates et.
+			-- Ragebot acikken Trigger durur (cift hedef cakismasi olmasin).
+			if VadiCfg.Trigger.Enabled and not VadiCfg.Rage.Enabled then
+				local held = VadiCfg.Trigger.Always or isKeyHeldNow(VadiCfg.Trigger.Key)
+				if held and os.clock() - vTriggerLast >= (VadiCfg.Trigger.Delay or 0.08) then
+					local best = silentBest
+					if not best then
+						best = vSelect(VadiCfg.Trigger, cam, center, false)
+					else
+						-- Silent ile ayni hedefe ates et; iki hedef arasinda savas olmasin.
+						best = vTargetStillValid(best, VadiCfg.Trigger, cam, center, true) or best
+					end
+					if best then
+						vTriggerLast = os.clock()
+						vSetForcedTarget(best, 0.5)
+						local ok, _, mode = vAimAt(best, false)
+						if ok then
+							vKeepCursorAim(mode)
+							vFireAfterAim(best, 0.06)
+						end
+					end
+				end
+			end
+
+			-- Ragebot: kamerayi hedefe kilitler (gorunur aimbot) ve istenirse
+			-- Tool'u otomatik ates eder. Cursor modunda bile kamera kilidi
+			-- sayesinde get_mouse_hit() merkezden hedefi vurur.
+			if VadiCfg.Rage.Enabled then
+				local best = vSelect(VadiCfg.Rage, cam, center, true)
 				if best then
-					vSetForcedTarget(best, 0.35)
-					vKeepCursorAim()
-					local ok, movedNow = vAimAt(best)
-					if VadiCfg.Rage.AutoFire and os.clock() - vRageLast >= (VadiCfg.Rage.FireDelay or 0.08) then
-						vRageLast = os.clock()
-						vClickAfterAim(ok, movedNow)
+					vSetForcedTarget(best, 0.5)
+					local ok, _, mode = vAimAt(best, true)
+					if ok then
+						vKeepCursorAim(mode)
+						if VadiCfg.Rage.AutoFire and os.clock() - vRageLast >= (VadiCfg.Rage.FireDelay or 0.08) then
+							vRageLast = os.clock()
+							vFireAfterAim(best, 0.07)
+						end
 					end
 				end
 			end
 		end
 
-		if os.clock() > vCursorAimUntil then
-			vSetCursorAim(false)
+		-- Ates sonrasi 0.35 sn imleci/kamerayi hedefte tut: sunucu
+		-- createbullet gonderdiginde PManager get_mouse_hit()'i hala
+		-- hedefe dogrultmus olsun.
+		if os.clock() <= vCursorAimUntil then
+			local pos = vForcedPosition()
+			if pos then
+				local v, on = cam:WorldToScreenPoint(pos)
+				if vAimMode == "camera" then
+					vSetCursorAim(true, "camera")
+					local camPos = cam.CFrame.Position
+					if (pos - camPos).Magnitude > 0.05 then
+						pcall(function() cam.CFrame = CFrame.lookAt(camPos, pos) end)
+					end
+				else
+					vSetCursorAim(true, "cursor")
+					if on then vMoveCursorTo(v.X, v.Y) end
+				end
+			end
+		elseif vCursorAimActive then
+			vRestoreCursor()
+		end
+
+		local showSilentFov = VadiCfg.Silent.Enabled
+			and not VadiCfg.Rage.Enabled
+			and VadiCfg.Silent.ShowFOV
+		vSilentFov.Visible = showSilentFov
+		if showSilentFov then
+			vSilentFov.Size = UDim2.fromOffset(VadiCfg.Silent.FOV * 2, VadiCfg.Silent.FOV * 2)
+			vSilentFov.Position = UDim2.fromOffset(center.X, center.Y)
 		end
 	end
+
+	gui.Destroying:Connect(function()
+		pcall(vRestoreCursor)
+		pcall(function() RunService:UnbindFromRenderStep("AuroraVadiCombat") end)
+	end)
 
 	pcall(function() RunService:UnbindFromRenderStep("AuroraVadiCombat") end)
 	RunService:BindToRenderStep("AuroraVadiCombat", Enum.RenderPriority.Last.Value, vadiCombatStep)
@@ -4606,7 +4675,7 @@ local vHitTw = nil
 local function vFlashHit(headshot)
 	if not VadiCfg.Feedback.Hitmarker then return end
 	local cam = workspace.CurrentCamera
-	local mp = (AIM_MOBILE and cam) and (cam.ViewportSize / 2) or UIS:GetMouseLocation()
+	local mp = (AIM_MOBILE and cam) and (cam.ViewportSize / 2 + GUI_INSET) or UIS:GetMouseLocation()
 	vHitMark.Position = UDim2.fromOffset(mp.X, mp.Y)
 	vHitMark.TextColor3 = headshot and Color3.fromRGB(255, 80, 80) or Color3.new(1, 1, 1)
 	vHitMark.TextTransparency = 0
@@ -4630,7 +4699,7 @@ local function vDamagePopup(amount, pos, headshot)
 	if not VadiCfg.Feedback.DamagePopup or typeof(pos) ~= "Vector3" then return end
 	local cam = workspace.CurrentCamera
 	if not cam then return end
-	local sp = cam:WorldToViewportPoint(pos)
+	local sp = cam:WorldToScreenPoint(pos)
 	if sp.Z <= 0 then return end
 	local l = Instance.new("TextLabel")
 	l.Size = UDim2.fromOffset(80, 24)
@@ -5233,7 +5302,7 @@ do
 	local aSilent = AimTab:AddSection("Silent Aim")
 	aSilent:AddToggle("Enable Silent Aim", false, function(on) VadiCfg.Silent.Enabled = on vadiCall("SilentToggle", on) end)
 	aSilent:AddToggle("Always Active", false, function(on) VadiCfg.Silent.Always = on end)
-	aSilent:AddToggle("Unlock Mouse (1st person)", true, function(on) VadiCfg.Silent.UnlockMouse = on end)
+	aSilent:AddToggle("Free Cursor (1st person / ADS)", true, function(on) VadiCfg.Silent.UnlockMouse = on end)
 	if not AIM_MOBILE then
 		aSilent:AddKeybind("Silent Key", VadiCfg.Silent.Key, function(b) VadiCfg.Silent.Key = b end)
 	end
@@ -5244,6 +5313,7 @@ do
 	aSilent:AddToggle("Silent Wall Check", false, function(on) VadiCfg.Silent.WallCheck = on end)
 	aSilent:AddSlider("Silent Prediction", 0, 0.3, VadiCfg.Silent.Prediction, function(v) VadiCfg.Silent.Prediction = v end, 0.01)
 	aSilent:AddToggle("Show Silent FOV", false, function(on) VadiCfg.Silent.ShowFOV = on end)
+	aSilent:AddLabel("Moves the real cursor; fire normally. No VirtualInputManager. If the cursor cannot move, the camera is snapped instead.")
 
 	local aTrig = AimTab:AddSection("Trigger Bot")
 	aTrig:AddToggle("Enable Trigger Bot", false, function(on) VadiCfg.Trigger.Enabled = on vadiCall("TriggerToggle", on) end)
@@ -5251,7 +5321,7 @@ do
 	if not AIM_MOBILE then
 		aTrig:AddKeybind("Trigger Key", VadiCfg.Trigger.Key, function(b) VadiCfg.Trigger.Key = b end)
 	end
-	aTrig:AddSlider("Trigger Tolerance (px)", 0, 60, VadiCfg.Trigger.FOV, function(v) VadiCfg.Trigger.FOV = v end, 1)
+	aTrig:AddSlider("Trigger FOV", 5, 200, VadiCfg.Trigger.FOV, function(v) VadiCfg.Trigger.FOV = v end, 1)
 	aTrig:AddSlider("Trigger Delay (s)", 0.03, 0.5, VadiCfg.Trigger.Delay, function(v) VadiCfg.Trigger.Delay = v end, 0.01)
 	aTrig:AddToggle("Trigger Team Check", false, function(on) VadiCfg.Trigger.TeamCheck = on end)
 	aTrig:AddToggle("Trigger Wall Check", false, function(on) VadiCfg.Trigger.WallCheck = on end)
