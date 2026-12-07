@@ -2869,12 +2869,28 @@ end
 local function measure(d)
 	local r = d.root
 	local ok, cf, size = pcall(function() return d.model:GetBoundingBox() end)
-	local off, sx, sy, sz = CFrame.new(), 4, 6, 2
+	local good, off, sx, sy, sz = false, nil, nil, nil, nil
 	if ok and cf and size and finite(size.X) and finite(size.Y) and finite(size.Z) then
 		local o = r.CFrame:ToObjectSpace(cf)
 		if o.Position.Magnitude < 8 then
 			off = o; sx = math.clamp(size.X + .2, 2, 7); sy = math.clamp(size.Y + .2, 3, 10); sz = math.clamp(size.Z + .2, 1.5, 7)
+			good = true
 		end
+	end
+	if not good then
+		-- olcum basarisiz: eski gecerli boyutu koru, BUYUK VARSAYILANA SIFIRLAMA YOK
+		-- (uzaktaki hedeflerde GetBoundingBox sik sik gecici basarisiz oluyor; eskiden
+		-- bu durumda 4x6x2 gibi buyuk bir varsayilana donulup %35 lerp ile oraya
+		-- surukleniyordu, bu da "uzaklastikca ESP kutusu buyuyor" hatasina sebep oluyordu)
+		if d.boxSize then
+			d.carrier.Size = d.boxSize
+			local cy = (r.CFrame * d.boxOff).Position.Y
+			d.up = math.clamp(cy + d.boxSize.Y * .5 - r.Position.Y, 1, 8)
+			d.down = math.clamp(r.Position.Y - (cy - d.boxSize.Y * .5), 1, 8)
+			d.ratio = math.clamp(d.boxSize.X * .8 / d.boxSize.Y, .38, .62)
+			return
+		end
+		off, sx, sy, sz = CFrame.new(), 2, 5, 1.5
 	end
 	local ns = Vector3.new(sx, sy, sz)
 	if d.boxSize then ns = d.boxSize:Lerp(ns, .35); off = d.boxOff:Lerp(off, .35) end
@@ -3046,8 +3062,8 @@ local function drawESP(d, cam, camCF)
 	if hlOn then d.hl.FillColor = c; d.hl.OutlineColor = c end
 
 	local pos = r.Position
-	local top = cam:WorldToScreenPoint(pos + Vector3.new(0, d.up, 0))
-	local bot = cam:WorldToScreenPoint(pos - Vector3.new(0, d.down, 0))
+	local top = cam:WorldToViewportPoint(pos + Vector3.new(0, d.up, 0))
+	local bot = cam:WorldToViewportPoint(pos - Vector3.new(0, d.down, 0))
 	local front = top.Z > .2 and bot.Z > .2 and finite(top.X) and finite(top.Y) and finite(bot.X) and finite(bot.Y)
 	local mx, y1, y2, x1, x2, w, h
 	local onScr = false
@@ -3151,9 +3167,9 @@ local function drawESP(d, cam, camCF)
 			local ln, pr = g.list[i], d.bp[i]
 			if pr and pr[1].Parent and pr[2].Parent then
 				local pa = pcache[pr[1]]
-				if not pa then pa = cam:WorldToScreenPoint(pr[1].Position); pcache[pr[1]] = pa end
+				if not pa then pa = cam:WorldToViewportPoint(pr[1].Position); pcache[pr[1]] = pa end
 				local pb = pcache[pr[2]]
-				if not pb then pb = cam:WorldToScreenPoint(pr[2].Position); pcache[pr[2]] = pb end
+				if not pb then pb = cam:WorldToViewportPoint(pr[2].Position); pcache[pr[2]] = pb end
 				if pa.Z > .2 and pb.Z > .2 then setLine(ln, pa.X, pa.Y, pb.X, pb.Y, c, 1.5) else ln.Visible = false end
 			else
 				ln.Visible = false
