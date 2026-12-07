@@ -964,9 +964,20 @@ function Aurora:CreateWindow(titleText, subtitle)
 
 			function Section:AddLabel(t)
 				local r = row(32, t)
-				local __trLb = label({ Text = T_(t), TextSize = 12, TextColor3 = T.sub, Size = UDim2.new(1, -28, 1, 0), Position = UDim2.fromOffset(14, 0) })
+				r.AutomaticSize = Enum.AutomaticSize.Y
+				local __trLb = label({ Text = T_(t), TextSize = 12, TextColor3 = T.sub, TextWrapped = true, AutomaticSize = Enum.AutomaticSize.Y, Size = UDim2.new(1, -28, 0, 20), Position = UDim2.fromOffset(14, 6) })
 				__trLb.Parent = r
 				regT(__trLb, t)
+				return {
+					Row = r,
+					Label = __trLb,
+					Set = function(nt)
+						pcall(function() __trLb.Text = tostring(nt or "") end)
+					end,
+					SetVisible = function(vis)
+						pcall(function() r.Visible = vis == true end)
+					end,
+				}
 			end
 
 			-- Ozel icerik icin bos, otomatik boyutlanan kap (liste vb.)
@@ -2869,28 +2880,12 @@ end
 local function measure(d)
 	local r = d.root
 	local ok, cf, size = pcall(function() return d.model:GetBoundingBox() end)
-	local good, off, sx, sy, sz = false, nil, nil, nil, nil
+	local off, sx, sy, sz = CFrame.new(), 4, 6, 2
 	if ok and cf and size and finite(size.X) and finite(size.Y) and finite(size.Z) then
 		local o = r.CFrame:ToObjectSpace(cf)
 		if o.Position.Magnitude < 8 then
 			off = o; sx = math.clamp(size.X + .2, 2, 7); sy = math.clamp(size.Y + .2, 3, 10); sz = math.clamp(size.Z + .2, 1.5, 7)
-			good = true
 		end
-	end
-	if not good then
-		-- olcum basarisiz: eski gecerli boyutu koru, BUYUK VARSAYILANA SIFIRLAMA YOK
-		-- (uzaktaki hedeflerde GetBoundingBox sik sik gecici basarisiz oluyor; eskiden
-		-- bu durumda 4x6x2 gibi buyuk bir varsayilana donulup %35 lerp ile oraya
-		-- surukleniyordu, bu da "uzaklastikca ESP kutusu buyuyor" hatasina sebep oluyordu)
-		if d.boxSize then
-			d.carrier.Size = d.boxSize
-			local cy = (r.CFrame * d.boxOff).Position.Y
-			d.up = math.clamp(cy + d.boxSize.Y * .5 - r.Position.Y, 1, 8)
-			d.down = math.clamp(r.Position.Y - (cy - d.boxSize.Y * .5), 1, 8)
-			d.ratio = math.clamp(d.boxSize.X * .8 / d.boxSize.Y, .38, .62)
-			return
-		end
-		off, sx, sy, sz = CFrame.new(), 2, 5, 1.5
 	end
 	local ns = Vector3.new(sx, sy, sz)
 	if d.boxSize then ns = d.boxSize:Lerp(ns, .35); off = d.boxOff:Lerp(off, .35) end
@@ -3062,8 +3057,8 @@ local function drawESP(d, cam, camCF)
 	if hlOn then d.hl.FillColor = c; d.hl.OutlineColor = c end
 
 	local pos = r.Position
-	local top = cam:WorldToViewportPoint(pos + Vector3.new(0, d.up, 0))
-	local bot = cam:WorldToViewportPoint(pos - Vector3.new(0, d.down, 0))
+	local top = cam:WorldToScreenPoint(pos + Vector3.new(0, d.up, 0))
+	local bot = cam:WorldToScreenPoint(pos - Vector3.new(0, d.down, 0))
 	local front = top.Z > .2 and bot.Z > .2 and finite(top.X) and finite(top.Y) and finite(bot.X) and finite(bot.Y)
 	local mx, y1, y2, x1, x2, w, h
 	local onScr = false
@@ -3167,9 +3162,9 @@ local function drawESP(d, cam, camCF)
 			local ln, pr = g.list[i], d.bp[i]
 			if pr and pr[1].Parent and pr[2].Parent then
 				local pa = pcache[pr[1]]
-				if not pa then pa = cam:WorldToViewportPoint(pr[1].Position); pcache[pr[1]] = pa end
+				if not pa then pa = cam:WorldToScreenPoint(pr[1].Position); pcache[pr[1]] = pa end
 				local pb = pcache[pr[2]]
-				if not pb then pb = cam:WorldToViewportPoint(pr[2].Position); pcache[pr[2]] = pb end
+				if not pb then pb = cam:WorldToScreenPoint(pr[2].Position); pcache[pr[2]] = pb end
 				if pa.Z > .2 and pb.Z > .2 then setLine(ln, pa.X, pa.Y, pb.X, pb.Y, c, 1.5) else ln.Visible = false end
 			else
 				ln.Visible = false
@@ -3180,7 +3175,8 @@ local function drawESP(d, cam, camCF)
 	end
 end
 
-RunService:BindToRenderStep('KPUD_PURE_ESP_RENDER', Enum.RenderPriority.Camera.Value + 20, function(dt)
+pcall(function() RunService:UnbindFromRenderStep('KPUD_PURE_ESP_RENDER') end)
+table.insert(conns, RunService.RenderStepped:Connect(function(dt)
 	slowTimer = slowTimer + dt
 	if slowTimer >= .12 then
 		slowTimer = 0
@@ -3195,7 +3191,7 @@ RunService:BindToRenderStep('KPUD_PURE_ESP_RENDER', Enum.RenderPriority.Camera.V
 	for _, d in pairs(targets) do
 		pcall(drawESP, d, cam, camCF)
 	end
-end)
+end))
 
 ------------------------------------------------------------------ AIMBOT ENTEGRASYONU
 local AIM_MOBILE = UIS.TouchEnabled and not UIS.MouseEnabled -- saf dokunmatik cihaz (telefon/tablet)
@@ -3356,7 +3352,7 @@ local function evaluateAim(char, cam, camPos, cursor, ignoreFov)
 end
 
 pcall(function() RunService:UnbindFromRenderStep("AimbotUI_Step") end)
-RunService:BindToRenderStep("AimbotUI_Step", Enum.RenderPriority.Camera.Value + 1, function(dt)
+table.insert(conns, RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local cursor = getCursor(cam)
@@ -3450,7 +3446,7 @@ RunService:BindToRenderStep("AimbotUI_Step", Enum.RenderPriority.Camera.Value + 
 	else
 		aimTarget = nil
 	end
-end)
+end))
 
 table.insert(conns, UIS.InputBegan:Connect(function(input, gp)
 	if gp and input.UserInputType == Enum.UserInputType.Keyboard then return end
@@ -3746,7 +3742,8 @@ table.insert(conns, RunService.Heartbeat:Connect(function(dt)
 end))
 
 pcall(function() RunService:UnbindFromRenderStep("HitboxUI_Step") end)
-RunService:BindToRenderStep("HitboxUI_Step", Enum.RenderPriority.Last.Value, function()
+pcall(function() RunService:UnbindFromRenderStep("HitboxUI_Step") end)
+table.insert(conns, RunService.RenderStepped:Connect(function()
 	if not Hit.Enabled then return end
 	local sx, sy, sz = getScale()
 	for _, rec in pairs(records) do
@@ -3759,7 +3756,7 @@ RunService:BindToRenderStep("HitboxUI_Step", Enum.RenderPriority.Last.Value, fun
 			end)
 		end
 	end
-end)
+end))
 
 
 ------------------------------------------------------------------ VADI HAPISHANESI MODULU (WORLD ESP, VISUALS, FEEDBACK)
@@ -3772,6 +3769,21 @@ local VadiCfg = {
 	Silent = { Enabled = false, Mode = "Auto", Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 180, CursorRadius = 180, CameraDist = 250, MaxDist = 800, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, FOVColor = Color3.fromRGB(255, 170, 70), FOVRainbow = false, UnlockMouse = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
 	Trigger = { Enabled = false, Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton2 }, FOV = 35, ShowFOV = false, FOVColor = Color3.fromRGB(90, 220, 255), FOVRainbow = false, Delay = 0, FireInterval = 0, HoldTime = 0.04, TeamCheck = false, WallCheck = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
 	Rage = { Enabled = false, AutoFire = false, Part = "Head", Priority = "Closest distance", MaxDist = 1000, TeamCheck = false, WallCheck = false, Prediction = 0.04, FireDelay = 0, ShowButton = true, ButtonSize = 68, MobileActive = true },
+	Defense = {
+		AntiSpray = false,
+		AntiBaton = false,
+		AntiTaser = false,
+		AutoArrest = false,
+		ArrestRange = 14,
+		InfStamina = false,
+		AntiGuardBarrier = false,
+		AutoUncuff = false,
+		UnlockReset = false,
+		AntiOOB = false,
+		InstantPrompt = false,
+		InstantDoorMinigame = false,
+		AutoFrisk = false,
+	},
 }
 -- Eski (legacy) AimbotUI_Step bu tablodan Silent/Trigger/Rage acikken
 -- kamerayi ele gecirmemesi icin okuyacak (tanim yukarida oldugu icin
@@ -4020,15 +4032,19 @@ end
 	local vActiveFireRemote = nil
 	local vInputBusFiring = false
 	local vInputBusMod = nil
-	pcall(function()
-		local ps = lp:FindFirstChild("PlayerScripts")
-		local ib = ps and ps:FindFirstChild("InputBus")
-		if ib then
-			local ok, mod = pcall(require, ib)
-			if ok and type(mod) == "table" and type(mod.Fire) == "function" then
-				vInputBusMod = mod
+	-- require() bazi executor'larda cagiran thread'in CoreGui (Plugin) kimligini
+	-- dusurebildigi icin ayri bir task.spawn thread'inde calistirilir.
+	task.spawn(function()
+		pcall(function()
+			local ps = lp:FindFirstChild("PlayerScripts")
+			local ib = ps and ps:FindFirstChild("InputBus")
+			if ib then
+				local ok, mod = pcall(require, ib)
+				if ok and type(mod) == "table" and type(mod.Fire) == "function" then
+					vInputBusMod = mod
+				end
 			end
-		end
+		end)
 	end)
 
 	local function vFireInputBus(state)
@@ -4422,18 +4438,77 @@ end
 	vVisParams.FilterType = Enum.RaycastFilterType.Exclude
 	vVisParams.IgnoreWater = true
 
-	-- Oyunun Raycasting:get_parameters("player") mantigi:
-	-- Team veya TeamID ayniysa (ve CanTeamkill ~= true ise) takim arkadasidir.
-	local function vIsTeammate(plr)
+	-- Vadi Hapishanesi takim/fraksiyon kontrolu:
+	-- Dump: Team:GetAttribute("TeamID") > 0 => Polis / Gardiyan / Ust Yonetim ("allied")
+	--       Team:GetAttribute("TeamID") <= 0 => Mahkum / Suclu / Kacis ("axis")
+	local function vGetFaction(team)
+		if not team then return nil end
+		local tid = team:GetAttribute("TeamID")
+		if type(tid) == "number" then
+			return tid > 0 and "allied" or "axis"
+		end
+		local n = string.lower(team.Name or "")
+		if string.find(n, "corrections", 1, true)
+			or string.find(n, "police", 1, true)
+			or string.find(n, "warden", 1, true)
+			or string.find(n, "director", 1, true)
+			or string.find(n, "staff", 1, true)
+			or string.find(n, "admin", 1, true)
+			or string.find(n, "management", 1, true)
+			or string.find(n, "guard", 1, true)
+			or string.find(n, "officer", 1, true)
+			or string.find(n, "polis", 1, true)
+			or string.find(n, "yonetim", 1, true)
+		then
+			return "allied"
+		end
+		if string.find(n, "security", 1, true)
+			or string.find(n, "booking", 1, true)
+			or string.find(n, "escapee", 1, true)
+			or string.find(n, "inmate", 1, true)
+			or string.find(n, "criminal", 1, true)
+			or string.find(n, "prisoner", 1, true)
+			or string.find(n, "menu", 1, true)
+		then
+			return "axis"
+		end
+		return nil
+	end
+
+	-- Polis / Ust Yonetim (allied) kendi fraksiyonuna (allied) asla ates etmez.
+	-- Suclu / Mahkum (axis) Polis / Ust Yonetim'e her zaman ates edebilir;
+	-- baska mahkumlara ates etmeme durumu TeamCheck aciksa devreye girer.
+	local function vIsBlockedTarget(plr, teamCheck)
 		if not plr or not plr.Team or not lp.Team then return false end
-		if plr.Team:GetAttribute("CanTeamkill") == true or lp.Team:GetAttribute("CanTeamkill") == true then
+		local myFac = vGetFaction(lp.Team)
+		local thFac = vGetFaction(plr.Team)
+		if myFac == "allied" then
+			if thFac == "allied" or plr.Team == lp.Team then
+				return true
+			end
 			return false
 		end
-		if plr.Team == lp.Team then return true end
-		local myTid = lp.Team:GetAttribute("TeamID")
-		local thTid = plr.Team:GetAttribute("TeamID")
-		return myTid ~= nil and thTid ~= nil and myTid == thTid
+		if myFac == "axis" then
+			if thFac == "allied" then
+				return false
+			end
+			if teamCheck and (thFac == "axis" or plr.Team == lp.Team) then
+				return true
+			end
+			return false
+		end
+		if teamCheck then
+			if plr.Team:GetAttribute("CanTeamkill") == true or lp.Team:GetAttribute("CanTeamkill") == true then
+				return false
+			end
+			if plr.Team == lp.Team then return true end
+			local myTid = lp.Team:GetAttribute("TeamID")
+			local thTid = plr.Team:GetAttribute("TeamID")
+			return myTid ~= nil and thTid ~= nil and myTid == thTid
+		end
+		return false
 	end
+	Aurora.VadiGetFaction = vGetFaction
 
 	-- Oyunun gercek mermi filtresi: Effects, GameZones, RaycastIgnore ve
 	-- kendi karakterimiz engel sayilmaz.
@@ -4479,7 +4554,7 @@ end
 		if not plr or plr == lp then return nil end
 		local hum = model:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 then return nil end
-		if cfg.TeamCheck and vIsTeammate(plr) then return nil end
+		if vIsBlockedTarget(plr, cfg.TeamCheck) then return nil end
 		return {
 			player = plr,
 			char = model,
@@ -4535,7 +4610,7 @@ end
 			if plr == lp then return end
 			local hum = ch:FindFirstChildOfClass("Humanoid")
 			if not hum or hum.Health <= 0 then return end
-			if plr and cfg.TeamCheck and vIsTeammate(plr) then return end
+			if plr and vIsBlockedTarget(plr, cfg.TeamCheck) then return end
 			local part = vPickPart(ch, cfg.Part, cursor, cam, ignoreFov)
 			if not part or not part:IsA("BasePart") then return end
 			local dist = (part.Position - camPos).Magnitude
@@ -4586,7 +4661,7 @@ end
 		if not t or not t.part or not t.part.Parent then return nil end
 		local hum = t.hum
 		if hum and hum.Health <= 0 then return nil end
-		if t.player and cfg.TeamCheck and vIsTeammate(t.player) then return nil end
+		if t.player and vIsBlockedTarget(t.player, cfg.TeamCheck) then return nil end
 		local camPos = cam.CFrame.Position
 		local pos = t.part.Position
 		local pred = tonumber(t.pred) or 0
@@ -4624,7 +4699,7 @@ end
 	local vMetaAlive = true
 
 	local function vSilentShouldRedirect()
-		if not vMetaAlive or not gui.Parent then return false end
+		if not vMetaAlive then return false end
 		if not vCurrentMuzzleTarget then return false end
 		return VadiCfg.Rage.Enabled or VadiCfg.Silent.Enabled
 	end
@@ -4725,8 +4800,10 @@ end
 	end)
 
 	task.spawn(function()
-		pcall(vEnsureRayHook)
 		pcall(vEnsureMetaHook)
+	end)
+	task.spawn(function()
+		pcall(vEnsureRayHook)
 	end)
 
 	-- Silent & Trigger FOV daireleri (menu acikken de gorunur, tiklamayi engellemez)
@@ -4803,6 +4880,7 @@ end
 	local vTriggerLast, vTriggerSeenAt, vRageLast = 0, 0, 0
 
 	-- Arayuzden gelen cagrilar (vadiCall)
+	VadiHandlers.EnsureMetaHook = vEnsureMetaHook
 	VadiHandlers.SilentToggle = function(on)
 		VadiCfg.Silent.Enabled = on
 		if on then task.spawn(vEnsureRayHook) end
@@ -5132,7 +5210,10 @@ end
 	end)
 
 	pcall(function() RunService:UnbindFromRenderStep("AuroraVadiCombat") end)
-	RunService:BindToRenderStep("AuroraVadiCombat", Enum.RenderPriority.Last.Value, vadiCombatStep)
+	local vCombatConn = RunService.RenderStepped:Connect(vadiCombatStep)
+	gui.Destroying:Connect(function()
+		if vCombatConn then pcall(function() vCombatConn:Disconnect() end) end
+	end)
 end)()
 local refreshVadiWorldESP, vadiCleanup
 
@@ -5142,14 +5223,14 @@ local SoundService = game:GetService("SoundService")
 local Debris = game:GetService("Debris")
 
 pcall(function() RunService:UnbindFromRenderStep("AuroraFovLock") end)
-RunService:BindToRenderStep("AuroraFovLock", Enum.RenderPriority.Camera.Value + 5, function()
+table.insert(conns, RunService.RenderStepped:Connect(function()
 	if FovLock.On and FovLock.Value then
 		local cam = workspace.CurrentCamera
 		if cam and cam.FieldOfView ~= FovLock.Value then
 			cam.FieldOfView = FovLock.Value
 		end
 	end
-end)
+end))
 
 local VadiState = { hits = 0, damage = 0, kills = 0, lastDamageChar = nil, staffNotified = {}, fps = 60 }
 local vadiConns = {}
@@ -5188,26 +5269,105 @@ local function vGetPartOf(obj)
 	return obj:FindFirstChildWhichIsA("BasePart", true)
 end
 
-local function vIsStaff(p)
-	if not p then return false end
+local vIncognitoStaff = {}
+local vGroupRoleCache = {}
+local vStaffLabelRef = nil
+
+task.spawn(function()
+	local rem = ReplicatedStorage:FindFirstChild("Remotes")
+	local lb = rem and rem:FindFirstChild("Leaderboard")
+	local inc = lb and lb:FindFirstChild("Incognito")
+	if inc and inc:IsA("RemoteEvent") then
+		vConnect(inc.OnClientEvent, function(plr, enabled)
+			if plr then
+				vIncognitoStaff[plr.UserId] = (enabled == true) or nil
+			end
+		end)
+	end
+end)
+
+local function vMatchModWord(txt)
+	if type(txt) ~= "string" or txt == "" then return nil end
+	local s = " " .. string.lower(txt):gsub("[%p_]+", " ") .. " "
+	-- Oyun ici normal rutbeleri (Director, Warden, Medical Staff vb.) ele
+	if s:find(" medical staff ", 1, true) or s:find(" prison staff ", 1, true) then return nil end
+	if s:find(" owner ", 1, true) or s:find(" founder ", 1, true) then return "Owner" end
+	if s:find(" developer ", 1, true) or s:find(" dev ", 1, true) then return "Developer" end
+	if s:find(" administrator ", 1, true) or s:find(" admin ", 1, true) or s:find(" head admin ", 1, true) then return "Admin" end
+	if s:find(" moderator ", 1, true) or s:find(" mod ", 1, true) or s:find(" trial mod ", 1, true) or s:find(" senior mod ", 1, true) or s:find(" head mod ", 1, true) then return "Moderator" end
+	if s:find(" community manager ", 1, true) then return "Manager" end
+	return nil
+end
+
+local function vGetStaffRole(p)
+	if not p then return nil end
+	-- 1) Leaderboard Incognito (sadece gercek oyun yetkilileri kullanabilir)
+	if vIncognitoStaff[p.UserId] then
+		return "Incognito"
+	end
+	-- 2) Oyun sahibi (CreatorId)
+	if game.CreatorType == Enum.CreatorType.User and p.UserId == game.CreatorId then
+		return "Owner"
+	end
+	-- 3) Roblox grup rolu (kisi basina 1 kez sorgulanir, normal oyun rutbelerini saymaz)
+	if game.CreatorType == Enum.CreatorType.Group and game.CreatorId and game.CreatorId > 0 then
+		local cached = vGroupRoleCache[p.UserId]
+		if cached == nil then
+			local okR, role = pcall(function() return p:GetRoleInGroup(game.CreatorId) end)
+			cached = (okR and type(role) == "string") and role or ""
+			vGroupRoleCache[p.UserId] = cached
+		end
+		local matched = vMatchModWord(cached)
+		if matched then return matched end
+	end
+	-- 4) MDRT admin arayuzu veya F3X (oyun ici UserTag/meslek rolleri kontrol edilmez)
 	local c = vGetChar(p)
-	if c then
-		local gc = c:FindFirstChild("GameCritical")
-		local tag = gc and gc:FindFirstChild("UserTag")
-		if tag then
-			for _, lbl in ipairs(tag:GetDescendants()) do
-				if lbl:IsA("TextLabel") then
-					local s = string.lower(lbl.Text or "")
-					if s:find("owner") or s:find("admin") or s:find("mod") or s:find("staff") or s:find("developer") or s:find("director") then
-						return true
-					end
+	local pg = p:FindFirstChild("PlayerGui")
+	if pg and pg:FindFirstChild("MDRT", true) then return "Admin" end
+	local bp = p:FindFirstChild("Backpack")
+	if (bp and bp:FindFirstChild("Building Tools by F3X")) or (c and c:FindFirstChild("Building Tools by F3X")) then
+		return "Admin"
+	end
+	return nil
+end
+
+local function vRefreshStaffList(notifyNew)
+	if not VadiCfg.Feedback.StaffAlert then
+		if vStaffLabelRef then vStaffLabelRef.SetVisible(false) end
+		return
+	end
+	if vStaffLabelRef then vStaffLabelRef.SetVisible(true) end
+	local found = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if p ~= lp then
+			local role = vGetStaffRole(p)
+			if role then
+				table.insert(found, p.Name)
+				if notifyNew and not VadiState.staffNotified[p.UserId] then
+					VadiState.staffNotified[p.UserId] = true
+					Aurora:Notify("Staff Alert", p.Name .. " (" .. role .. ")", 5, "warning")
+				end
+				if vStaffLabelRef and VadiCfg.Feedback.StaffAlert then
+					vStaffLabelRef.Set("Staff (" .. tostring(#found) .. "): " .. table.concat(found, ", "))
 				end
 			end
 		end
 	end
-	local pg = p:FindFirstChild("PlayerGui")
-	if pg and pg:FindFirstChild("MDRT", true) then return true end
-	return false
+	if vStaffLabelRef and VadiCfg.Feedback.StaffAlert then
+		if #found == 0 then
+			vStaffLabelRef.Set("Staff (0)")
+		else
+			vStaffLabelRef.Set("Staff (" .. tostring(#found) .. "): " .. table.concat(found, ", "))
+		end
+	end
+end
+
+VadiHandlers.SetStaffLabel = function(ref)
+	vStaffLabelRef = ref
+	if ref then ref.SetVisible(VadiCfg.Feedback.StaffAlert == true) end
+end
+VadiHandlers.RefreshStaff = function()
+	task.spawn(function() vRefreshStaffList(true) end)
 end
 
 local function vGetArmorInfo(sv)
@@ -5505,12 +5665,363 @@ local function vTeleportToLocation(locName)
 	end
 end
 
--- Per-frame Vadi visuals & HUD loop
-local vHudAcc, vStaffAcc = 0, 0
+-- Per-frame Vadi visuals, defense & HUD loop
+local vHudAcc, vStaffAcc, vArrestAcc, vSprayAcc, vUncuffAcc, vResetAcc = 0, 0, 0, 0, 0, 0
+local vPromptSvc = game:GetService("ProximityPromptService")
+local vStarterGui = game:GetService("StarterGui")
+local vRepStorage = game:GetService("ReplicatedStorage")
+
+-- Auto Frisk / Confiscate (TrashStorage.Configuration.Remotes.StartFrisk)
+task.spawn(function()
+	local ts = vRepStorage:FindFirstChild("TrashStorage")
+	local cfg = ts and ts:FindFirstChild("Configuration")
+	local rem = cfg and cfg:FindFirstChild("Remotes")
+	local startFrisk = rem and rem:FindFirstChild("StartFrisk")
+	if startFrisk and startFrisk:IsA("RemoteEvent") then
+		vConnect(startFrisk.OnClientEvent, function(storedFolder, targetPlr)
+			if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
+			if not storedFolder then return end
+			local getFac = Aurora.VadiGetFaction
+			local fac = (type(getFac) == "function") and getFac(lp.Team) or nil
+			if not fac and lp.Team then
+				local tid = lp.Team:GetAttribute("TeamID")
+				if type(tid) == "number" then fac = (tid <= 0) and "axis" or "allied" end
+			end
+			local friskRem = rem:FindFirstChild("FriskItem")
+			local takeRem = rem:FindFirstChild("TakeItem")
+			task.spawn(function()
+				task.wait(0.08)
+				for _, item in ipairs(storedFolder:GetChildren()) do
+					if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then break end
+					if fac == "allied" and friskRem and targetPlr then
+						pcall(function() friskRem:FireServer(item, targetPlr.Name) end)
+					elseif fac == "axis" and takeRem then
+						pcall(function() takeRem:FireServer(item) end)
+					end
+					task.wait(0.05)
+				end
+			end)
+		end)
+	end
+end)
+local vFirePromptFn = nil
+if type(fireproximityprompt) == "function" then
+	vFirePromptFn = fireproximityprompt
+elseif type(getgenv) == "function" then
+	local okG, g = pcall(getgenv)
+	if okG and type(g) == "table" and type(g.fireproximityprompt) == "function" then
+		vFirePromptFn = g.fireproximityprompt
+	end
+end
+
+local function vFindSV(sv, name)
+	if not sv then return nil end
+	return sv:FindFirstChild(name) or sv:FindFirstChild(name, true)
+end
+
+local function vApplyDoorBypass()
+	if not (VadiCfg.Defense and VadiCfg.Defense.InstantDoorMinigame) then return end
+	local rem = vRepStorage:FindFirstChild("Remotes")
+	local da = rem and rem:FindFirstChild("DoorActivity")
+	if da and da:IsA("RemoteFunction") then
+		pcall(function()
+			da.OnClientInvoke = function()
+				return true
+			end
+		end)
+	end
+end
+
+VadiHandlers.ApplyDoorBypass = vApplyDoorBypass
+vConnect(lp.CharacterAdded, function()
+	task.delay(0.6, vApplyDoorBypass)
+end)
+
+vConnect(vPromptSvc.PromptShown, function(pr)
+	if VadiCfg.Defense and VadiCfg.Defense.InstantPrompt and pr and pr:IsA("ProximityPrompt") then
+		if pr:GetAttribute("_AuraOrigHold") == nil then
+			pcall(function() pr:SetAttribute("_AuraOrigHold", pr.HoldDuration) end)
+		end
+		pcall(function() pr.HoldDuration = 0 end)
+	end
+end)
+
+VadiHandlers.ApplyInstantPrompts = function(on)
+	for _, d in ipairs(workspace:GetDescendants()) do
+		if d:IsA("ProximityPrompt") then
+			if on then
+				if d:GetAttribute("_AuraOrigHold") == nil then
+					pcall(function() d:SetAttribute("_AuraOrigHold", d.HoldDuration) end)
+				end
+				pcall(function() d.HoldDuration = 0 end)
+			else
+				local orig = d:GetAttribute("_AuraOrigHold")
+				if type(orig) == "number" then
+					pcall(function() d.HoldDuration = orig end)
+				end
+			end
+		end
+	end
+end
+
+local function vRecoverHumanoid(hum)
+	if not hum or hum.Health <= 0 then return end
+	if hum.PlatformStand then hum.PlatformStand = false end
+	if not hum.AutoRotate then hum.AutoRotate = true end
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Jumping, true) end)
+	local st = hum:GetState()
+	if st == Enum.HumanoidStateType.Physics
+		or st == Enum.HumanoidStateType.FallingDown
+		or st == Enum.HumanoidStateType.PlatformStanding
+		or st == Enum.HumanoidStateType.Ragdoll
+	then
+		pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+	end
+end
+
+local function vTriggerPrompt(pr)
+	if not pr or not pr:IsA("ProximityPrompt") or not pr.Enabled then return end
+	if vFirePromptFn then
+		pcall(vFirePromptFn, pr)
+	else
+		pcall(function()
+			pr:InputHoldBegin()
+			task.delay(0.05, function() pcall(function() pr:InputHoldEnd() end) end)
+		end)
+	end
+end
+
 vConnect(RunService.RenderStepped, function(dt)
 	if dt and dt > 0 then VadiState.fps = VadiState.fps * 0.9 + (1 / dt) * 0.1 end
 
 	local sv = vGetSV(lp)
+	local def = VadiCfg.Defense
+	local myChar = lp.Character
+	local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+
+	-- 1) Anti Pepper Spray (SprayClient -> PepperSprayEffect RenderStep + WeaponEffects.ImageLabel)
+	if def and def.AntiSpray then
+		vSprayAcc += dt
+		if vSprayAcc >= 0.25 then
+			vSprayAcc = 0
+			pcall(function() RunService:UnbindFromRenderStep("PepperSprayEffect") end)
+		end
+		local pg = lp:FindFirstChild("PlayerGui")
+		local we = pg and pg:FindFirstChild("WeaponEffects")
+		local img = we and we:FindFirstChild("ImageLabel")
+		if img then
+			pcall(function()
+				img.ImageTransparency = 1
+				img.Visible = false
+				local fr = img:FindFirstChild("Frame")
+				if fr then
+					fr.BackgroundTransparency = 1
+					fr.Visible = false
+				end
+			end)
+		end
+	end
+
+	-- 2) Anti Baton Knockdown (Kinetic -> Incapacitation:ragdoll -> Motor6D + BallSocketConstraint + Ragdolled/Stunned)
+	if def and def.AntiBaton and myChar and myHum and myHum.Health > 0 then
+		local rag = vFindSV(sv, "Ragdolled")
+		local stun = vFindSV(sv, "Stunned")
+		local tased = vFindSV(sv, "Tased")
+		local canStand = vFindSV(sv, "CanStand")
+		local lockTools = vFindSV(sv, "LockTools")
+
+		local isTased = tased and tased.Value == true
+		local isRag = (rag and rag.Value == true) or (stun and stun.Value == true) or (myHum.RequiresNeck == false)
+		if isRag or (myHum.PlatformStand and not isTased) then
+			for _, d in ipairs(myChar:GetDescendants()) do
+				if d:IsA("Motor6D") and not d.Enabled then
+					d.Enabled = true
+				elseif d:IsA("BallSocketConstraint") then
+					pcall(function() d:Destroy() end)
+				end
+			end
+			if rag and rag.Value then pcall(function() rag.Value = false end) end
+			if stun and stun.Value then pcall(function() stun.Value = false end) end
+			if canStand and not canStand.Value then pcall(function() canStand.Value = true end) end
+			if lockTools and lockTools.Value then pcall(function() lockTools.Value = false end) end
+			if myHum.RequiresNeck == false then pcall(function() myHum.RequiresNeck = true end) end
+			vRecoverHumanoid(myHum)
+		end
+	end
+
+	-- 3) Anti Taser Knockdown (Energy -> Incapacitation:tase -> Tased + PlatformStand + LockTools)
+	if def and def.AntiTaser and myChar and myHum and myHum.Health > 0 then
+		local tased = vFindSV(sv, "Tased")
+		local canStand = vFindSV(sv, "CanStand")
+		local lockTools = vFindSV(sv, "LockTools")
+
+		if tased and tased.Value == true then
+			pcall(function() tased.Value = false end)
+			if canStand and not canStand.Value then pcall(function() canStand.Value = true end) end
+			if lockTools and lockTools.Value then pcall(function() lockTools.Value = false end) end
+			vRecoverHumanoid(myHum)
+		end
+	end
+
+	-- 4) Infinite Stamina & No Jump Cooldown (Stamina-modulescript-.lua)
+	if def and def.InfStamina and sv then
+		local stAmt = vFindSV(sv, "StaminaAmount")
+		local maxSt = vFindSV(sv, "MaxStamina")
+		local canSprint = vFindSV(sv, "CanSprint")
+		local canJump = vFindSV(sv, "CanJump")
+		local jumpCd = vFindSV(sv, "JumpCooldown")
+		local defJp = vFindSV(sv, "DefaultJumpPower")
+		if stAmt and maxSt and stAmt.Value < maxSt.Value then
+			pcall(function() stAmt.Value = maxSt.Value end)
+		end
+		if canSprint and not canSprint.Value then pcall(function() canSprint.Value = true end) end
+		if canJump then
+			if not canJump.Value then pcall(function() canJump.Value = true end) end
+			if canJump:GetAttribute("ForceSet") == true then
+				pcall(function() canJump:SetAttribute("ForceSet", false) end)
+			end
+		end
+		if jumpCd and jumpCd.Value ~= 0 then pcall(function() jumpCd.Value = 0 end) end
+		if myHum and defJp and myHum.JumpPower == 0 then
+			pcall(function() myHum.JumpPower = defJp.Value end)
+		end
+	end
+
+	-- 5) Anti Guard Barriers (LocalZoneController + Stamina AntiGuardBarriers)
+	if def and def.AntiGuardBarrier and sv then
+		local agb = sv:FindFirstChild("AntiGuardBarriers")
+		if agb then
+			local inter = agb:FindFirstChild("Interacting")
+			if inter and inter.Value == true then
+				pcall(function() inter.Value = false end)
+			end
+			local bars = agb:FindFirstChild("Barriers")
+			if bars and #bars:GetChildren() > 0 then
+				pcall(function() bars:ClearAllChildren() end)
+			end
+		end
+	end
+
+	-- 6) Auto Uncuff / Escape Detain (Handcuffs-modulescript-.lua -> RequestRelease)
+	if def and def.AutoUncuff and sv then
+		vUncuffAcc += dt
+		if vUncuffAcc >= 0.45 then
+			vUncuffAcc = 0
+			local cuffed = vFindSV(sv, "Cuffed")
+			local detained = vFindSV(sv, "Detained")
+			if (cuffed and cuffed.Value == true) or (detained and detained.Value == true) then
+				local rem = vRepStorage:FindFirstChild("Remotes")
+				local hc = rem and rem:FindFirstChild("Handcuffs")
+				local rel = hc and hc:FindFirstChild("RequestRelease")
+				if rel and rel:IsA("RemoteEvent") then
+					pcall(function() rel:FireServer() end)
+				end
+			end
+		end
+	end
+
+	-- 7) Unlock Reset Button (ResetCallback-modulescript-.lua)
+	if def and def.UnlockReset then
+		vResetAcc += dt
+		if vResetAcc >= 0.6 then
+			vResetAcc = 0
+			pcall(function() vStarterGui:SetCore("ResetButtonCallback", true) end)
+		end
+	end
+
+	-- 8) Anti Out-of-Bounds (oobClient-localscript-.lua -> Lighting.Monotone + WarningFrame)
+	if def and def.AntiOOB then
+		local mono = Lighting:FindFirstChild("Monotone")
+		if mono and mono.Saturation ~= 0 then
+			pcall(function() mono.Saturation = 0 end)
+		end
+		local pg = lp:FindFirstChild("PlayerGui")
+		local oob = pg and pg:FindFirstChild("OutOfBounds")
+		local wf = oob and oob:FindFirstChild("WarningFrame")
+		if wf and wf.Visible then
+			pcall(function() wf.Visible = false end)
+		end
+	end
+
+	-- 9) Auto Arrest (yaklasinca otomatik kelepce / tutuklama)
+	if def and def.AutoArrest and myChar and myHum and myHum.Health > 0 then
+		vArrestAcc += dt
+		if vArrestAcc >= 0.15 then
+			vArrestAcc = 0
+			local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+			if myRoot then
+				local maxDist = tonumber(def.ArrestRange) or 14
+				local getFac = Aurora.VadiGetFaction
+				local myFac = (type(getFac) == "function") and getFac(lp.Team) or nil
+				local nearestPlr, nearestChar, nearestDist = nil, nil, maxDist
+				for _, plr in ipairs(Players:GetPlayers()) do
+					if plr ~= lp then
+						local thFac = (type(getFac) == "function") and getFac(plr.Team) or nil
+						local isAlly = (myFac == "allied" and (thFac == "allied" or plr.Team == lp.Team))
+							or (myFac == nil and plr.Team ~= nil and plr.Team == lp.Team)
+						if not isAlly then
+							local ch = plr.Character
+							local root = ch and ch:FindFirstChild("HumanoidRootPart")
+							local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+							if root and hum and hum.Health > 0 then
+								local d = (root.Position - myRoot.Position).Magnitude
+								if d <= nearestDist then
+									local tsv = vGetSV(plr)
+									local cuffed = vFindSV(tsv, "Cuffed")
+									local detained = vFindSV(tsv, "Detained")
+									local canCuff = vFindSV(tsv, "CanBeCuffed")
+									if not (cuffed and cuffed.Value == true)
+										and not (detained and detained.Value == true)
+										and not (canCuff and canCuff.Value == false)
+									then
+										nearestDist = d
+										nearestPlr = plr
+										nearestChar = ch
+									end
+								end
+							end
+						end
+					end
+				end
+
+				if nearestPlr and nearestChar then
+					local cuffs = myChar:FindFirstChild("Handcuffs")
+					if not cuffs then
+						local bp = lp:FindFirstChild("Backpack")
+						local bpCuffs = bp and bp:FindFirstChild("Handcuffs")
+						if bpCuffs and bpCuffs:IsA("Tool") then
+							pcall(function() myHum:EquipTool(bpCuffs) end)
+							cuffs = myChar:FindFirstChild("Handcuffs") or bpCuffs
+						end
+					end
+					for _, desc in ipairs(nearestChar:GetDescendants()) do
+						if desc:IsA("ProximityPrompt") and desc.Enabled then
+							local txt = string.lower((desc.ActionText or "") .. " " .. (desc.ObjectText or "") .. " " .. desc.Name)
+							if string.find(txt, "cuff", 1, true)
+								or string.find(txt, "arrest", 1, true)
+								or string.find(txt, "detain", 1, true)
+								or string.find(txt, "kelep", 1, true)
+								or string.find(txt, "tutuk", 1, true)
+							then
+								vTriggerPrompt(desc)
+							end
+						end
+					end
+					if cuffs and cuffs.Parent == myChar then
+						pcall(function() cuffs:Activate() end)
+						local rem = vRepStorage:FindFirstChild("Remotes")
+						local onIn = rem and rem:FindFirstChild("OnInput")
+						if onIn and onIn:IsA("BindableEvent") then
+							pcall(function() onIn:Fire("Fire", Enum.UserInputState.Begin) end)
+							task.delay(0.05, function()
+								pcall(function() onIn:Fire("Fire", Enum.UserInputState.End) end)
+							end)
+						end
+					end
+				end
+			end
+		end
+	end
 	if VadiCfg.Visual.NoShake and sv then
 		local cr = sv:FindFirstChild("ClientRegistry")
 		local sh = cr and cr:FindFirstChild("Shaking")
@@ -5564,17 +6075,12 @@ vConnect(RunService.RenderStepped, function(dt)
 		end
 	end
 
-	-- Staff alert check every 1.5s
+	-- Staff alert check every 2.5s (1 kez bildirim + canli liste guncellemesi)
 	vStaffAcc += dt
-	if vStaffAcc >= 1.5 then
+	if vStaffAcc >= 2.5 then
 		vStaffAcc = 0
 		if VadiCfg.Feedback.StaffAlert then
-			for _, p in ipairs(Players:GetPlayers()) do
-				if p ~= lp and vIsStaff(p) and not VadiState.staffNotified[p] then
-					VadiState.staffNotified[p] = true
-					Aurora:Notify("Staff Alert", "Staff detected: " .. p.Name, 5, "warning")
-				end
-			end
+			task.spawn(function() vRefreshStaffList(true) end)
 		end
 	end
 end)
@@ -6087,7 +6593,36 @@ do
 	aFeed:AddToggle("Hitmarker", false, function(on) VadiCfg.Feedback.Hitmarker = on end)
 	aFeed:AddToggle("Hit Sound", false, function(on) VadiCfg.Feedback.HitSound = on end)
 	aFeed:AddToggle("Damage Popup", false, function(on) VadiCfg.Feedback.DamagePopup = on end)
-	aFeed:AddToggle("Staff Nearby Alert", false, function(on) VadiCfg.Feedback.StaffAlert = on end)
+end
+
+-- 6. PRISON SEKME
+local PrisonTab = Window:AddTab("Prison", "o")
+do
+	local pDef = PrisonTab:AddSection("Prison Defense")
+	pDef:AddToggle("Anti Pepper Spray", false, function(on) VadiCfg.Defense.AntiSpray = on end)
+	pDef:AddToggle("Anti Baton Knockdown", false, function(on) VadiCfg.Defense.AntiBaton = on end)
+	pDef:AddToggle("Anti Taser Knockdown", false, function(on) VadiCfg.Defense.AntiTaser = on end)
+	pDef:AddToggle("Auto Arrest", false, function(on) VadiCfg.Defense.AutoArrest = on end)
+	pDef:AddSlider("Auto Arrest Range", 5, 30, VadiCfg.Defense.ArrestRange, function(v) VadiCfg.Defense.ArrestRange = v end, 1)
+
+	local pUtil = PrisonTab:AddSection("Prison Utility")
+	pUtil:AddToggle("Infinite Stamina", false, function(on) VadiCfg.Defense.InfStamina = on end)
+	pUtil:AddToggle("Anti Guard Barriers", false, function(on) VadiCfg.Defense.AntiGuardBarrier = on end)
+	pUtil:AddToggle("Auto Uncuff", false, function(on) VadiCfg.Defense.AutoUncuff = on end)
+	pUtil:AddToggle("Unlock Reset Button", false, function(on) VadiCfg.Defense.UnlockReset = on end)
+	pUtil:AddToggle("Anti Out of Bounds", false, function(on) VadiCfg.Defense.AntiOOB = on end)
+	pUtil:AddToggle("Instant Interact", false, function(on) VadiCfg.Defense.InstantPrompt = on vadiCall("ApplyInstantPrompts", on) end)
+	pUtil:AddToggle("Instant Vent Minigame", false, function(on) VadiCfg.Defense.InstantDoorMinigame = on if on then vadiCall("ApplyDoorBypass") end end)
+	pUtil:AddToggle("Auto Frisk Loot", false, function(on) VadiCfg.Defense.AutoFrisk = on end)
+	local pStaffLbl = nil
+	pUtil:AddToggle("Staff Nearby Alert", false, function(on)
+		VadiCfg.Feedback.StaffAlert = on
+		if pStaffLbl then pStaffLbl.SetVisible(on) end
+		vadiCall("RefreshStaff")
+	end)
+	pStaffLbl = pUtil:AddLabel("Staff (0)")
+	pStaffLbl.SetVisible(false)
+	vadiCall("SetStaffLabel", pStaffLbl)
 end
 
 -- 7. SETTINGS SEKME
