@@ -2623,7 +2623,26 @@ local ESP = {
 	Inventory = false,
 	InvMax = 4,
 	InvScale = 100,
-	TeamColor = false,
+	TeamColor = true,
+	ColorMode = "Team",
+	TeamColors = {
+		["Department of Corrections"] = Color3.fromRGB(70, 145, 255),
+		["State Police"] = Color3.fromRGB(55, 195, 255),
+		["Minimum Security"] = Color3.fromRGB(85, 220, 130),
+		["Medium Security"] = Color3.fromRGB(255, 190, 65),
+		["Maximum Security"] = Color3.fromRGB(255, 75, 85),
+		["Booking"] = Color3.fromRGB(185, 195, 210),
+		["Escapee"] = Color3.fromRGB(220, 90, 255),
+	},
+	TeamRainbows = {
+		["Department of Corrections"] = false,
+		["State Police"] = false,
+		["Minimum Security"] = false,
+		["Medium Security"] = false,
+		["Maximum Security"] = false,
+		["Booking"] = false,
+		["Escapee"] = false,
+	},
 	VisColor = false,
 	Rainbow = false,
 	TeamCheck = false,
@@ -2879,6 +2898,28 @@ end
 
 local function measure(d)
 	local r = d.root
+	if d.player then
+		-- Oyuncu kutusunu silah/aksesuar/efektlerden etkilenmeden gercek kafa-ayak yuksekliginden olc
+		-- (uzaklasinca veya silah tutunca kutunun buyumesini/kaymasini onler)
+		local head = d.model and d.model:FindFirstChild("Head")
+		local hum = d.hum
+		local upH = 2.65
+		local downH = 3.05
+		if head and head:IsA("BasePart") then
+			upH = math.clamp((head.Position.Y + head.Size.Y * 0.5 + 0.3) - r.Position.Y, 1.9, 3.2)
+		end
+		if hum and hum.HipHeight and hum.HipHeight > 0 then
+			downH = math.clamp(hum.HipHeight + r.Size.Y * 0.5 + 0.15, 2.2, 3.6)
+		end
+		d.up = upH
+		d.down = downH
+		d.ratio = 0.52
+		local totalH = upH + downH
+		d.boxSize = Vector3.new(totalH * 0.52, totalH, 2.2)
+		d.boxOff = CFrame.new(0, (upH - downH) * 0.5, 0)
+		d.carrier.Size = d.boxSize
+		return
+	end
 	local ok, cf, size = pcall(function() return d.model:GetBoundingBox() end)
 	local off, sx, sy, sz = CFrame.new(), 4, 6, 2
 	if ok and cf and size and finite(size.X) and finite(size.Y) and finite(size.Z) then
@@ -2966,11 +3007,14 @@ end
 workspace.DescendantAdded:Connect(function(o) if ESP.NPC and o:IsA('Humanoid') then task.defer(addNPC, o) end end)
 
 local function slowESP()
-	local cam, mine = workspace.CurrentCamera, lp.Character and lp.Character:FindFirstChild('HumanoidRootPart')
-	if not (ESP.Player or ESP.NPC) or not mine or not cam then
+	local cam = workspace.CurrentCamera
+	local mine = lp.Character and lp.Character:FindFirstChild('HumanoidRootPart')
+	if not (ESP.Player or ESP.NPC) or not cam then
 		if next(targets) then clearAllESP() end
 		return
 	end
+	if not overlay.Parent then pcall(function() overlay.Parent = host end) end
+	local originPos = (mine and mine.Position) or cam.CFrame.Position
 	vParams.FilterDescendantsInstances = lp.Character and {lp.Character, world} or {world}
 	local now = os.clock()
 	local seen = {}
@@ -2985,7 +3029,7 @@ local function slowESP()
 		local rt = d and d.root or model:FindFirstChild('HumanoidRootPart') or model.PrimaryPart or model:FindFirstChild('Head')
 		if not rt or not rt:IsA('BasePart') or not rt.Parent then return end
 		if player and ESP.TeamCheck and lp.Team and player.Team == lp.Team then return end
-		local dist = (rt.Position - mine.Position).Magnitude
+		local dist = (rt.Position - originPos).Magnitude
 		if dist > (d and ESP.Range * 1.04 or ESP.Range) then return end
 		d = d or createESP(model, player)
 		if not d then return end
@@ -3011,8 +3055,12 @@ local function slowESP()
 	end
 
 	if ESP.Player then
+		local pf = workspace:FindFirstChild('Players')
 		for _, p in ipairs(Players:GetPlayers()) do
-			if p ~= lp and p.Character then consider(p.Character, p) end
+			if p ~= lp then
+				local ch = p.Character or (pf and pf:FindFirstChild(p.Name))
+				if ch then consider(ch, p) end
+			end
 		end
 	end
 	if ESP.NPC then
@@ -3040,10 +3088,33 @@ local function drawArrow(d, camCF, c)
 	show(g, true)
 end
 
+local function resolveESPColor(d)
+	if ESP.VisColor then return d.visible and GREEN or RED end
+	if ESP.Rainbow or ESP.ColorMode == "Rainbow" then return rainbow end
+	if ESP.ColorMode == "Single" then return ESP.Color end
+	local plr = d.player
+	local team = plr and plr.Team
+	if ESP.ColorMode == "CustomTeam" then
+		local tn = team and team.Name
+		if tn then
+			if ESP.TeamRainbows and ESP.TeamRainbows[tn] then return rainbow end
+			if ESP.TeamColors and ESP.TeamColors[tn] then return ESP.TeamColors[tn] end
+		end
+		return ESP.Color
+	end
+	-- Varsayilan: oyunun gercek takim rengi
+	if team then
+		local custom = team:GetAttribute("CustomColor")
+		if typeof(custom) == "Color3" then return custom end
+		return team.TeamColor.Color
+	end
+	return ESP.Color
+end
+
 local function drawESP(d, cam, camCF)
 	local r = d.root
 	if not d.active or not r.Parent then hideTarget(d) return end
-	local c = ESP.Rainbow and rainbow or d.color
+	local c = resolveESPColor(d)
 	if ESP.Box3D then
 		d.carrier.CFrame = r.CFrame * d.boxOff
 		d.box3.Color3 = c; d.box3.LineThickness = .012 * ESP.Thickness + .015
@@ -3057,8 +3128,9 @@ local function drawESP(d, cam, camCF)
 	if hlOn then d.hl.FillColor = c; d.hl.OutlineColor = c end
 
 	local pos = r.Position
-	local top = cam:WorldToScreenPoint(pos + Vector3.new(0, d.up, 0))
-	local bot = cam:WorldToScreenPoint(pos - Vector3.new(0, d.down, 0))
+	-- gui IgnoreGuiInset=true oldugu icin WorldToViewportPoint kullanilir (topbar kaymasi 0)
+	local top = cam:WorldToViewportPoint(pos + Vector3.new(0, d.up, 0))
+	local bot = cam:WorldToViewportPoint(pos - Vector3.new(0, d.down, 0))
 	local front = top.Z > .2 and bot.Z > .2 and finite(top.X) and finite(top.Y) and finite(bot.X) and finite(bot.Y)
 	local mx, y1, y2, x1, x2, w, h
 	local onScr = false
@@ -3162,9 +3234,9 @@ local function drawESP(d, cam, camCF)
 			local ln, pr = g.list[i], d.bp[i]
 			if pr and pr[1].Parent and pr[2].Parent then
 				local pa = pcache[pr[1]]
-				if not pa then pa = cam:WorldToScreenPoint(pr[1].Position); pcache[pr[1]] = pa end
+				if not pa then pa = cam:WorldToViewportPoint(pr[1].Position); pcache[pr[1]] = pa end
 				local pb = pcache[pr[2]]
-				if not pb then pb = cam:WorldToScreenPoint(pr[2].Position); pcache[pr[2]] = pb end
+				if not pb then pb = cam:WorldToViewportPoint(pr[2].Position); pcache[pr[2]] = pb end
 				if pa.Z > .2 and pb.Z > .2 then setLine(ln, pa.X, pa.Y, pb.X, pb.Y, c, 1.5) else ln.Visible = false end
 			else
 				ln.Visible = false
@@ -3185,7 +3257,7 @@ table.insert(conns, RunService.RenderStepped:Connect(function(dt)
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local vp = cam.ViewportSize
-	VW, VH = vp.X + GUI_INSET.X, vp.Y + GUI_INSET.Y
+	VW, VH = vp.X, vp.Y
 	rainbow = Color3.fromHSV((os.clock() * .25) % 1, .85, 1)
 	local camCF = cam.CFrame
 	for _, d in pairs(targets) do
@@ -3705,7 +3777,18 @@ table.insert(conns, RunService.Heartbeat:Connect(function(dt)
 				local root = char:FindFirstChild("HumanoidRootPart")
 				if hum and hum.Health > 0 and root then
 					eligible = true
-					if Hit.TeamCheck and plr.Team ~= nil and plr.Team == lp.Team then eligible = false end
+					local getFac = Aurora.VadiGetFaction
+					local myFac = (type(getFac) == "function") and getFac(lp.Team) or nil
+					local thFac = (type(getFac) == "function") and getFac(plr.Team) or nil
+					if myFac == "allied" and (thFac == "allied" or (plr.Team ~= nil and plr.Team == lp.Team)) then
+						eligible = false
+					elseif Hit.TeamCheck then
+						if myFac == "axis" and thFac == "axis" then
+							eligible = false
+						elseif plr.Team ~= nil and plr.Team == lp.Team then
+							eligible = false
+						end
+					end
 					if eligible and camPos and (root.Position - camPos).Magnitude > Hit.MaxDistance then eligible = false end
 				end
 			end
@@ -3763,7 +3846,7 @@ end))
 Aurora.FlyFlag = Aurora.FlyFlag or { On = false }
 local FovLock = { On = false, Value = nil }
 local VadiCfg = {
-	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, MaxDist = 600 },
+	WorldESP = { Materials = false, TrashBins = false, Armory = false, Fusebox = false, Vents = false, MaxDist = 600 },
 	Visual = { NoShake = false, NoRecoil = false, NoVignette = false, NoAimDOF = false, NoKinetic = false, FOVEnabled = false, FOVValue = 90 },
 	Feedback = { Hitmarker = false, HitSound = false, DamagePopup = false, StaffAlert = false },
 	Silent = { Enabled = false, Mode = "Auto", Always = false, Key = { kind = "mouse", value = Enum.UserInputType.MouseButton1 }, FOV = 180, CursorRadius = 180, CameraDist = 250, MaxDist = 800, Part = "Head", TeamCheck = false, WallCheck = false, ShowFOV = false, FOVColor = Color3.fromRGB(255, 170, 70), FOVRainbow = false, UnlockMouse = false, Prediction = 0.04, ShowButton = true, ButtonSize = 68, MobileActive = true },
@@ -3782,6 +3865,9 @@ local VadiCfg = {
 		InstantPrompt = false,
 		InstantDoorMinigame = false,
 		AutoFrisk = false,
+		AutoTrash = false,
+		Noclip = false,
+		Wallbang = false,
 	},
 }
 -- Eski (legacy) AimbotUI_Step bu tablodan Silent/Trigger/Rage acikken
@@ -4716,6 +4802,7 @@ end
 		if type(orig) ~= "function" then vadiRayFailedAt = os.clock() return false end
 		vadiRayModule, vadiRayOriginal = ray, orig
 
+		local origRay = ray.__auroraOriginalRaycast or ray.raycast
 		local okPatch = pcall(function()
 			ray.__auroraOriginalGetMouseHit = orig
 			ray.get_mouse_hit = function(self, raw, params)
@@ -4733,6 +4820,31 @@ end
 					end
 				end
 				return orig(self, raw, params)
+			end
+			if type(origRay) == "function" then
+				ray.__auroraOriginalRaycast = origRay
+				ray.raycast = function(self, origin, dir, params, dbg)
+					if vMetaAlive and VadiCfg.Defense and VadiCfg.Defense.Wallbang and typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
+						local pf = workspace:FindFirstChild("Players")
+						if pf then
+							local targets = {}
+							for _, ch in ipairs(pf:GetChildren()) do
+								if ch ~= lp.Character then
+									table.insert(targets, ch)
+								end
+							end
+							if #targets > 0 then
+								local wp = RaycastParams.new()
+								wp.FilterType = Enum.RaycastFilterType.Include
+								wp.FilterDescendantsInstances = targets
+								wp.IgnoreWater = true
+								local hit = workspace:Raycast(origin, dir, wp)
+								if hit then return hit end
+							end
+						end
+					end
+					return origRay(self, origin, dir, params, dbg)
+				end
 			end
 		end)
 
@@ -5424,10 +5536,10 @@ local function vGetAmmo(tool)
 	return nil
 end
 
--- World ESP (Folder inside PlayerGui so BillboardGui + Highlight render reliably in 3D)
+-- World ESP (host/CoreGui icinde tutulur, takim degisince veya respawn olunca silinmez)
 local vadiWorldFolder = Instance.new("Folder")
 vadiWorldFolder.Name = "AuroraVadiWorldESP"
-vadiWorldFolder.Parent = lp:WaitForChild("PlayerGui")
+vadiWorldFolder.Parent = host
 
 local vadiWorldItems = {}
 local function clearVadiWorldESP()
@@ -5472,11 +5584,12 @@ local function addVadiWorldTag(part, text, color, adorneeModel)
 end
 
 local function anyWorldESPOn()
-	return VadiCfg.WorldESP.Materials or VadiCfg.WorldESP.TrashBins or VadiCfg.WorldESP.Armory or VadiCfg.WorldESP.Fusebox
+	return VadiCfg.WorldESP.Materials or VadiCfg.WorldESP.TrashBins or VadiCfg.WorldESP.Armory or VadiCfg.WorldESP.Fusebox or VadiCfg.WorldESP.Vents
 end
 
 function refreshVadiWorldESP()
 	clearVadiWorldESP()
+	if not vadiWorldFolder.Parent then pcall(function() vadiWorldFolder.Parent = host end) end
 	if not anyWorldESPOn() then return end
 	local seen = {}
 	local function tagOnce(part, text, color, model)
@@ -5537,6 +5650,22 @@ function refreshVadiWorldESP()
 			for _, ch in ipairs(f:GetChildren()) do
 				local p = vGetPartOf(ch)
 				if p then tagOnce(p, "[FUSEBOX] " .. ch.Name, Color3.fromRGB(255, 130, 80), ch:IsA("Model") and ch or p) end
+			end
+		end
+	end
+	if VadiCfg.WorldESP.Vents then
+		local ventRoots = {}
+		for _, rn in ipairs({ "Map", "unorganized_2", "unorganized 2" }) do
+			local rf = workspace:FindFirstChild(rn)
+			if rf then table.insert(ventRoots, rf) end
+		end
+		if #ventRoots == 0 then table.insert(ventRoots, workspace) end
+		for _, rf in ipairs(ventRoots) do
+			for _, obj in ipairs(rf:GetDescendants()) do
+				if obj:IsA("Model") and string.lower(obj.Name) == "vent" then
+					local p = vGetPartOf(obj)
+					if p then tagOnce(p, "[VENT]", Color3.fromRGB(90, 235, 255), obj) end
+				end
 			end
 		end
 	end
@@ -5718,24 +5847,27 @@ end
 
 local function vFireFriskItem(rem, item, targetObj)
 	if not rem or not item then return end
-	local fac = vGetMyFaction()
+	local def = VadiCfg.Defense
 	local friskRem = rem:FindFirstChild("FriskItem")
 	local takeRem = rem:FindFirstChild("TakeItem")
-	if fac == "allied" then
-		-- Polis / Ust Yonetim: cop kutularina dokunma, Kontrol (Frisk) ekraninda tum silahlara/esyalara el koy
-		if vIsTrashTarget(targetObj) then return end
-		local tName = vTargetNameOf(targetObj)
-		if friskRem and tName then
-			pcall(function() friskRem:FireServer(item, tName) end)
+	local isTrash = vIsTrashTarget(targetObj)
+	if isTrash then
+		-- Yalnizca Auto Trash Loot aciksa cop kutusundan topla
+		if def and def.AutoTrash and takeRem then
+			pcall(function() takeRem:FireServer(item) end)
 		end
 		return
 	end
-	if takeRem then
-		pcall(function() takeRem:FireServer(item) end)
+	-- Yalnizca Auto Frisk aciksa tutuklanan oyuncudan el koy
+	if def and def.AutoFrisk and friskRem then
+		local tName = vTargetNameOf(targetObj)
+		if tName then
+			pcall(function() friskRem:FireServer(item, tName) end)
+		end
 	end
 end
 
--- Auto Frisk / Confiscate (StartFrisk + Frisking UI ScrollingFrame dinleyici + anlik tarama)
+-- Auto Frisk / Auto Trash Loot (StartFrisk + Frisking UI ScrollingFrame dinleyici + anlik tarama)
 local vLastFriskTarget = nil
 local vFriskRemotes = nil
 local vFriskScrolling = nil
@@ -5749,11 +5881,18 @@ elseif type(getgenv) == "function" then
 	end
 end
 
+local function vShouldLootCurrentFrisk(targetObj)
+	local def = VadiCfg.Defense
+	if not def then return false end
+	if vIsTrashTarget(targetObj) then
+		return def.AutoTrash == true
+	end
+	return def.AutoFrisk == true
+end
+
 local function vSweepFriskUI()
-	if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
 	if not vFriskScrolling then return end
-	local fac = vGetMyFaction()
-	if fac == "allied" and vIsTrashTarget(vLastFriskTarget) then return end
+	if not vShouldLootCurrentFrisk(vLastFriskTarget) then return end
 	for _, btn in ipairs(vFriskScrolling:GetChildren()) do
 		if btn.Name ~= "ItemEx" and btn:IsA("TextButton") then
 			local toolVal = btn:FindFirstChild("Tool")
@@ -5781,23 +5920,20 @@ task.spawn(function()
 			if activeFolderConn then pcall(function() activeFolderConn:Disconnect() end) activeFolderConn = nil end
 			if not storedFolder then return end
 			activeFolderConn = storedFolder.ChildAdded:Connect(function(child)
-				if VadiCfg.Defense and VadiCfg.Defense.AutoFrisk then
+				if vShouldLootCurrentFrisk(targetObj) then
 					task.delay(0.05, function()
-						if child and child.Parent == storedFolder and VadiCfg.Defense and VadiCfg.Defense.AutoFrisk then
+						if child and child.Parent == storedFolder and vShouldLootCurrentFrisk(targetObj) then
 							vFireFriskItem(rem, child, targetObj)
 						end
 					end)
 				end
 			end)
-			if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
+			if not vShouldLootCurrentFrisk(targetObj) then return end
 			task.spawn(function()
-				task.wait(0.08)
 				for _, item in ipairs(storedFolder:GetChildren()) do
-					if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then break end
+					if not vShouldLootCurrentFrisk(targetObj) then break end
 					vFireFriskItem(rem, item, targetObj)
-					task.wait(0.05)
 				end
-				task.wait(0.15)
 				vSweepFriskUI()
 			end)
 		end)
@@ -5812,14 +5948,10 @@ task.spawn(function()
 	vFriskScrolling = sc
 	if sc then
 		vConnect(sc.ChildAdded, function(btn)
-			if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
+			if not vShouldLootCurrentFrisk(vLastFriskTarget) then return end
 			if not btn or btn.Name == "ItemEx" or not btn:IsA("TextButton") then return end
 			task.delay(0.06, function()
-				if not (btn and btn.Parent == sc and VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
-				local fac = vGetMyFaction()
-				if fac == "allied" and vIsTrashTarget(vLastFriskTarget) then
-					return
-				end
+				if not (btn and btn.Parent == sc and vShouldLootCurrentFrisk(vLastFriskTarget)) then return end
 				local toolVal = btn:FindFirstChild("Tool")
 				if toolVal and toolVal:IsA("ObjectValue") and toolVal.Value and rem then
 					vFireFriskItem(rem, toolVal.Value, vLastFriskTarget)
@@ -6105,6 +6237,36 @@ local function vFindHandcuffsTool(container)
 	return nil
 end
 
+-- Noclip (RunService.Stepped uzerinde, kapatilinca orijinal CanCollide degerlerini geri yukler)
+local vNoclipWasOn = false
+vConnect(RunService.Stepped, function()
+	local def = VadiCfg.Defense
+	local myChar = lp.Character
+	if def and def.Noclip and myChar then
+		vNoclipWasOn = true
+		for _, p in ipairs(myChar:GetDescendants()) do
+			if p:IsA("BasePart") then
+				if p:GetAttribute("_AuraOrigCol") == nil then
+					pcall(function() p:SetAttribute("_AuraOrigCol", p.CanCollide) end)
+				end
+				if p.CanCollide then
+					p.CanCollide = false
+				end
+			end
+		end
+	elseif vNoclipWasOn and myChar then
+		vNoclipWasOn = false
+		for _, p in ipairs(myChar:GetDescendants()) do
+			if p:IsA("BasePart") then
+				local orig = p:GetAttribute("_AuraOrigCol")
+				if type(orig) == "boolean" then
+					p.CanCollide = orig
+				end
+			end
+		end
+	end
+end)
+
 vConnect(RunService.RenderStepped, function(dt)
 	if dt and dt > 0 then VadiState.fps = VadiState.fps * 0.9 + (1 / dt) * 0.1 end
 
@@ -6283,16 +6445,14 @@ vConnect(RunService.RenderStepped, function(dt)
 		end)
 	end
 
-	-- 8b) Auto Frisk Loot:
-	--     - Polis/Ust Yonetim (allied): birini tutuklayinca Kontrol'e basmadan otomatik OfficerAction("frisk") gonderir ve esyalarini alir
-	--     - Mahkum/Suclu (axis): cop kutusunun yanindayken (<= 14 stud) copu otomatik acar ve icindekileri toplar
-	if def and def.AutoFrisk and myChar and myHum and myHum.Health > 0 then
+	-- 8b) Auto Frisk (tutuklanan oyuncuyu otomatik friskle) & Auto Trash Loot (0 bekleme: yakindaki copu aninda ac/topla)
+	if def and (def.AutoFrisk or def.AutoTrash) and myChar and myHum and myHum.Health > 0 then
 		vPromptAcc += dt
-		if vPromptAcc >= 0.45 then
+		local interval = def.AutoTrash and 0.06 or 0.35
+		if vPromptAcc >= interval then
 			vPromptAcc = 0
 			pcall(function()
-				local fac = vGetMyFaction()
-				if fac == "allied" then
+				if def.AutoFrisk then
 					local cuffs = vFindHandcuffsTool(myChar)
 					local vars = cuffs and cuffs:FindFirstChild("Variables")
 					local cuffing = vars and vars:FindFirstChild("CharacterCuffing")
@@ -6309,45 +6469,45 @@ vConnect(RunService.RenderStepped, function(dt)
 					else
 						VadiState.lastAutoFriskCuffed = nil
 					end
-					return
 				end
 
-				-- Mahkum / Suclu (axis): yakindaki cop kutusu prompt'unu (Attachment dahil) otomatik tetikle
-				if not vPromptScanned then vEnsurePromptScan(false) end
-				local myRoot = myChar:FindFirstChild("HumanoidRootPart")
-				if not myRoot then return end
-				local myPos = myRoot.Position
-				local binsFolder = workspace:FindFirstChild("unorganized_map_bins")
-				for pr in pairs(vKnownPrompts) do
-					if pr and pr.Parent and pr.Enabled then
-						local isBin = (binsFolder and pr:IsDescendantOf(binsFolder))
-						if not isBin then
-							local par = pr.Parent
-							local anc = par and par.Parent
-							local nm = string.lower(
-								(par and par.Name or "") .. " "
-								.. (anc and anc.Name or "") .. " "
-								.. (pr.ActionText or "") .. " "
-								.. (pr.ObjectText or "") .. " "
-								.. (pr.Name or "")
-							)
-							if string.find(nm, "bin", 1, true)
-								or string.find(nm, "trash", 1, true)
-								or string.find(nm, "frisk", 1, true)
-								or string.find(nm, "cop", 1, true)
-							then
-								isBin = true
+				if def.AutoTrash then
+					if not vPromptScanned then vEnsurePromptScan(false) end
+					local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+					if not myRoot then return end
+					local myPos = myRoot.Position
+					local binsFolder = workspace:FindFirstChild("unorganized_map_bins")
+					for pr in pairs(vKnownPrompts) do
+						if pr and pr.Parent and pr.Enabled then
+							local isBin = (binsFolder and pr:IsDescendantOf(binsFolder))
+							if not isBin then
+								local par = pr.Parent
+								local anc = par and par.Parent
+								local nm = string.lower(
+									(par and par.Name or "") .. " "
+									.. (anc and anc.Name or "") .. " "
+									.. (pr.ActionText or "") .. " "
+									.. (pr.ObjectText or "") .. " "
+									.. (pr.Name or "")
+								)
+								if string.find(nm, "bin", 1, true)
+									or string.find(nm, "trash", 1, true)
+									or string.find(nm, "cop", 1, true)
+								then
+									isBin = true
+								end
 							end
-						end
-						if isBin then
-							local pos = vPromptWorldPos(pr)
-							if pos and (pos - myPos).Magnitude <= 14 then
-								vTriggerPrompt(pr)
-								break
+							if isBin then
+								local pos = vPromptWorldPos(pr)
+								if pos and (pos - myPos).Magnitude <= 14 then
+									vZeroPrompt(pr)
+									vTriggerPrompt(pr)
+									break
+								end
 							end
+						elseif not (pr and pr.Parent) then
+							vKnownPrompts[pr] = nil
 						end
-					elseif not (pr and pr.Parent) then
-						vKnownPrompts[pr] = nil
 					end
 				end
 			end)
@@ -6464,13 +6624,27 @@ vConnect(RunService.RenderStepped, function(dt)
 		if cm1 then pcall(function() cm1.Value = CFrame.new() end) end
 	end
 	if VadiCfg.Visual.NoRecoil and sv then
-		local sp = sv:FindFirstChild("Springs")
-		if sp then
-			for _, n in ipairs({ "wep_shake", "wep_blowback" }) do
-				local v = sp:FindFirstChild(n)
-				if v then pcall(function() v.Value = CFrame.new() end) end
+		pcall(function()
+			local sp = sv:FindFirstChild("Springs")
+			if sp then
+				for _, v in ipairs(sp:GetChildren()) do
+					if v:IsA("CFrameValue") then
+						v.Value = CFrame.new()
+					end
+				end
 			end
-		end
+			local cf = sv:FindFirstChild("Camera")
+			local bob = cf and cf:FindFirstChild("CameraBob")
+			if bob and bob:IsA("CFrameValue") then bob.Value = CFrame.new() end
+			local cm1 = Lighting:FindFirstChild("CameraMod1")
+			if cm1 and cm1:IsA("CFrameValue") then cm1.Value = CFrame.new() end
+			local cr = sv:FindFirstChild("ClientRegistry")
+			local sh = cr and cr:FindFirstChild("Shaking")
+			local fac = sh and sh:FindFirstChild("Factors")
+			if fac then
+				for _, f in ipairs(fac:GetChildren()) do pcall(function() f:Destroy() end) end
+			end
+		end)
 	end
 	if VadiCfg.Visual.NoVignette then
 		local pg = lp:FindFirstChild("PlayerGui")
@@ -6600,6 +6774,7 @@ do
 	eWorld:AddToggle("Trash Bins", false, function(on) VadiCfg.WorldESP.TrashBins = on refreshVadiWorldESP() end)
 	eWorld:AddToggle("Armory", false, function(on) VadiCfg.WorldESP.Armory = on refreshVadiWorldESP() end)
 	eWorld:AddToggle("Fusebox", false, function(on) VadiCfg.WorldESP.Fusebox = on refreshVadiWorldESP() end)
+	eWorld:AddToggle("Vents", false, function(on) VadiCfg.WorldESP.Vents = on refreshVadiWorldESP() end)
 	eWorld:AddSlider("World ESP Distance", 50, 2000, VadiCfg.WorldESP.MaxDist, function(v) VadiCfg.WorldESP.MaxDist = v refreshVadiWorldESP() end, 10)
 end
 
@@ -6634,8 +6809,35 @@ eInv:AddSlider("Max Items", 1, 40, 4, function(v) ESP.InvMax = math.floor(v) end
 eInv:AddSlider("Card Size (%)", 50, 200, 100, function(v) ESP.InvScale = math.floor(v) end)
 
 local e5 = ESPTab:AddSection("Colors")
+e5:AddDropdown("Color Mode", { "Team Color", "Custom Per-Team", "Single Color", "Rainbow" }, "Team Color", function(o)
+	ESP.ColorMode = (o == "Team Color" and "Team")
+		or (o == "Custom Per-Team" and "CustomTeam")
+		or (o == "Single Color" and "Single")
+		or "Rainbow"
+end)
 e5:AddColorPicker("ESP Color", ESP.Color, function(c) ESP.Color = c end)
-e5:AddToggle("Rainbow Color", false, function(on) ESP.Rainbow = on end)
+e5:AddToggle("All Rainbow", false, function(on) ESP.Rainbow = on end)
+
+do
+	local eTeams = ESPTab:AddSection("Team Colors", true)
+	local vTeamOrder = {
+		"Department of Corrections",
+		"State Police",
+		"Minimum Security",
+		"Medium Security",
+		"Maximum Security",
+		"Booking",
+		"Escapee",
+	}
+	for _, tn in ipairs(vTeamOrder) do
+		eTeams:AddColorPicker(tn, ESP.TeamColors[tn] or ESP.Color, function(c)
+			ESP.TeamColors[tn] = c
+		end)
+		eTeams:AddToggle(tn .. " Rainbow", false, function(on)
+			ESP.TeamRainbows[tn] = on
+		end)
+	end
+end
 
 do
 	local eRad = ESPTab:AddSection("Radar")
@@ -7021,6 +7223,26 @@ do
 	aFeed:AddToggle("Hitmarker", false, function(on) VadiCfg.Feedback.Hitmarker = on end)
 	aFeed:AddToggle("Hit Sound", false, function(on) VadiCfg.Feedback.HitSound = on end)
 	aFeed:AddToggle("Damage Popup", false, function(on) VadiCfg.Feedback.DamagePopup = on end)
+
+	local aWep = AimTab:AddSection("Weapon Mods")
+	aWep:AddToggle("No Recoil", false, function(on) VadiCfg.Visual.NoRecoil = on end)
+	aWep:AddToggle("No Camera Shake", false, function(on) VadiCfg.Visual.NoShake = on end)
+	aWep:AddToggle("Wallbang", false, function(on) VadiCfg.Defense.Wallbang = on end)
+
+	local aHit = AimTab:AddSection("Hitbox", true)
+	aHit:AddToggle("Hitbox Enabled", false, function(on) Hit.Enabled = on end)
+	aHit:AddToggle("Head", false, function(on) Hit.Groups.Head = on end)
+	aHit:AddToggle("Torso", false, function(on) Hit.Groups.Torso = on end)
+	aHit:AddToggle("Hitbox Team Check", false, function(on) Hit.TeamCheck = on end)
+	aHit:AddToggle("Uniform Size", true, function(on) Hit.Uniform = on end)
+	aHit:AddSlider("Scale", 0.1, 15, 2, function(v) Hit.Scale = v end, 0.1)
+	aHit:AddSlider("Width X", 0.1, 15, 2, function(v) Hit.SX = v end, 0.1)
+	aHit:AddSlider("Height Y", 0.1, 15, 2, function(v) Hit.SY = v end, 0.1)
+	aHit:AddSlider("Depth Z", 0.1, 15, 2, function(v) Hit.SZ = v end, 0.1)
+	aHit:AddToggle("Show Box", false, function(on) Hit.ShowBox = on end)
+	aHit:AddSlider("Transparency", 0, 1, 0.5, function(v) Hit.Transparency = v end, 0.05)
+	aHit:AddColorPicker("Hitbox Color", Hit.Color, function(c) Hit.Color = c end)
+	aHit:AddToggle("No Collide", false, function(on) Hit.NoCollide = on end)
 end
 
 -- 6. PRISON SEKME
@@ -7040,7 +7262,9 @@ do
 	pUtil:AddToggle("Anti Out of Bounds", false, function(on) VadiCfg.Defense.AntiOOB = on end)
 	pUtil:AddToggle("Instant Interact", false, function(on) VadiCfg.Defense.InstantPrompt = on vadiCall("ApplyInstantPrompts", on) end)
 	pUtil:AddToggle("Instant Vent Minigame", false, function(on) VadiCfg.Defense.InstantDoorMinigame = on if on then vadiCall("ApplyDoorBypass") end end)
-	pUtil:AddToggle("Auto Frisk Loot", false, function(on) VadiCfg.Defense.AutoFrisk = on if on then vadiCall("SweepFriskUI") end end)
+	pUtil:AddToggle("Auto Frisk", false, function(on) VadiCfg.Defense.AutoFrisk = on if on then vadiCall("SweepFriskUI") end end)
+	pUtil:AddToggle("Auto Trash Loot", false, function(on) VadiCfg.Defense.AutoTrash = on if on then vadiCall("SweepFriskUI") end end)
+	pUtil:AddToggle("Noclip", false, function(on) VadiCfg.Defense.Noclip = on end)
 	local pStaffLbl = nil
 	pUtil:AddToggle("Staff Nearby Alert", false, function(on)
 		VadiCfg.Feedback.StaffAlert = on
