@@ -1,1 +1,315 @@
+-- Nova UI | sekmeli, suruklenebilir arayuz
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local CoreGui = game:GetService("CoreGui")
 
+local Theme = {
+    Background = Color3.fromRGB(18, 18, 24),
+    Element    = Color3.fromRGB(30, 30, 40),
+    Hover      = Color3.fromRGB(40, 40, 54),
+    Accent     = Color3.fromRGB(124, 92, 255),
+    Text       = Color3.fromRGB(235, 235, 245),
+    SubText    = Color3.fromRGB(150, 150, 165),
+    Stroke     = Color3.fromRGB(48, 48, 60),
+}
+local TOGGLE_KEY = Enum.KeyCode.RightShift
+
+local function create(class, props, children)
+    local obj = Instance.new(class)
+    for _, child in ipairs(children or {}) do child.Parent = obj end
+    for k, v in pairs(props or {}) do obj[k] = v end
+    return obj
+end
+
+local function tween(obj, props, t)
+    TweenService:Create(obj, TweenInfo.new(t or 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function corner(r) return create("UICorner", {CornerRadius = UDim.new(0, r or 8)}) end
+local function stroke() return create("UIStroke", {Color = Theme.Stroke, Thickness = 1}) end
+
+local function isClick(input)
+    return input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+local function isMove(input)
+    return input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local Library = {}
+
+function Library:CreateWindow(title)
+    local parent = (gethui and gethui()) or CoreGui
+    local old = parent:FindFirstChild("NovaUI")
+    if old then old:Destroy() end
+
+    local connections = {}
+    local function connect(signal, fn)
+        local c = signal:Connect(fn)
+        table.insert(connections, c)
+        return c
+    end
+
+    local gui = create("ScreenGui", {
+        Name = "NovaUI", ResetOnSpawn = false,
+        ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = parent,
+    })
+
+    local main = create("Frame", {
+        Size = UDim2.fromOffset(520, 340), Position = UDim2.fromScale(0.5, 0.5),
+        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Theme.Background,
+        BorderSizePixel = 0, Parent = gui,
+    }, {corner(10), stroke()})
+
+    -- Ust bar
+    local topbar = create("Frame", {
+        Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, Parent = main,
+    })
+    create("TextLabel", {
+        Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(14, 0),
+        BackgroundTransparency = 1, Text = title or "Nova UI",
+        TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 15,
+        TextXAlignment = Enum.TextXAlignment.Left, Parent = topbar,
+    })
+    local close = create("TextButton", {
+        Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -34, 0, 7),
+        BackgroundColor3 = Theme.Element, Text = "X", TextColor3 = Theme.SubText,
+        Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, Parent = topbar,
+    }, {corner(6)})
+    create("Frame", {
+        Size = UDim2.new(1, 0, 0, 1), Position = UDim2.fromOffset(0, 40),
+        BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = main,
+    })
+
+    -- Sol sekme listesi
+    local sidebar = create("Frame", {
+        Size = UDim2.new(0, 130, 1, -41), Position = UDim2.fromOffset(0, 41),
+        BackgroundTransparency = 1, Parent = main,
+    }, {
+        create("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}),
+        create("UIPadding", {
+            PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
+        }),
+    })
+    create("Frame", {
+        Size = UDim2.new(0, 1, 1, -41), Position = UDim2.fromOffset(130, 41),
+        BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = main,
+    })
+
+    local content = create("Frame", {
+        Size = UDim2.new(1, -131, 1, -41), Position = UDim2.fromOffset(131, 41),
+        BackgroundTransparency = 1, Parent = main,
+    })
+
+    -- Surukleme
+    local dragging, dragStart, startPos = false, nil, nil
+    connect(topbar.InputBegan, function(input)
+        if isClick(input) then
+            dragging, dragStart, startPos = true, input.Position, main.Position
+        end
+    end)
+    connect(UserInputService.InputChanged, function(input)
+        if dragging and isMove(input) then
+            local d = input.Position - dragStart
+            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
+                                      startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    connect(UserInputService.InputEnded, function(input)
+        if isClick(input) then dragging = false end
+    end)
+
+    -- Gizle / goster
+    connect(UserInputService.InputBegan, function(input, processed)
+        if not processed and input.KeyCode == TOGGLE_KEY then
+            gui.Enabled = not gui.Enabled
+        end
+    end)
+
+    local Window = {}
+    local tabs = {}
+
+    function Window:Destroy()
+        for _, c in ipairs(connections) do c:Disconnect() end
+        gui:Destroy()
+    end
+    close.MouseButton1Click:Connect(function() Window:Destroy() end)
+
+    function Window:CreateTab(name)
+        local button = create("TextButton", {
+            Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = Theme.Element,
+            BackgroundTransparency = 1, Text = name, TextColor3 = Theme.SubText,
+            Font = Enum.Font.GothamMedium, TextSize = 13, AutoButtonColor = false,
+            Parent = sidebar,
+        }, {corner(6)})
+
+        local page = create("ScrollingFrame", {
+            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
+            ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Accent,
+            CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+            Visible = false, Parent = content,
+        }, {
+            create("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}),
+            create("UIPadding", {
+                PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12),
+                PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
+            }),
+        })
+
+        local function select()
+            for _, t in ipairs(tabs) do
+                t.page.Visible = false
+                tween(t.button, {BackgroundTransparency = 1, TextColor3 = Theme.SubText})
+            end
+            page.Visible = true
+            tween(button, {BackgroundTransparency = 0, TextColor3 = Theme.Text})
+        end
+        button.MouseButton1Click:Connect(select)
+        table.insert(tabs, {button = button, page = page})
+        if #tabs == 1 then select() end
+
+        local Tab = {}
+
+        function Tab:Label(text)
+            return create("TextLabel", {
+                Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Text = text,
+                TextColor3 = Theme.SubText, Font = Enum.Font.Gotham, TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left, Parent = page,
+            })
+        end
+
+        function Tab:Button(text, callback)
+            local btn = create("TextButton", {
+                Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element, Text = text,
+                TextColor3 = Theme.Text, Font = Enum.Font.GothamMedium, TextSize = 13,
+                AutoButtonColor = false, Parent = page,
+            }, {corner(8), stroke()})
+            btn.MouseEnter:Connect(function() tween(btn, {BackgroundColor3 = Theme.Hover}) end)
+            btn.MouseLeave:Connect(function() tween(btn, {BackgroundColor3 = Theme.Element}) end)
+            btn.MouseButton1Click:Connect(function()
+                tween(btn, {BackgroundColor3 = Theme.Accent}, 0.08)
+                task.delay(0.12, function() tween(btn, {BackgroundColor3 = Theme.Element}) end)
+                if callback then task.spawn(callback) end
+            end)
+            return btn
+        end
+
+        function Tab:Toggle(text, default, callback)
+            local state = default == true
+            local holder = create("TextButton", {
+                Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element, Text = "",
+                AutoButtonColor = false, Parent = page,
+            }, {corner(8), stroke()})
+            create("TextLabel", {
+                Size = UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(12, 0),
+                BackgroundTransparency = 1, Text = text, TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamMedium, TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left, Parent = holder,
+            })
+            local switch = create("Frame", {
+                Size = UDim2.fromOffset(36, 18), Position = UDim2.new(1, -48, 0.5, -9),
+                BackgroundColor3 = Theme.Background, BorderSizePixel = 0, Parent = holder,
+            }, {corner(9)})
+            local knob = create("Frame", {
+                Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(2, 2),
+                BackgroundColor3 = Theme.SubText, BorderSizePixel = 0, Parent = switch,
+            }, {corner(7)})
+
+            local function render()
+                tween(switch, {BackgroundColor3 = state and Theme.Accent or Theme.Background})
+                tween(knob, {
+                    Position = state and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
+                    BackgroundColor3 = state and Theme.Text or Theme.SubText,
+                })
+            end
+            render()
+
+            local api = {}
+            function api:Set(value)
+                state = value == true
+                render()
+                if callback then task.spawn(callback, state) end
+            end
+            holder.MouseButton1Click:Connect(function() api:Set(not state) end)
+            return api
+        end
+
+        function Tab:Slider(text, min, max, default, callback)
+            local value = math.clamp(default or min, min, max)
+            local holder = create("Frame", {
+                Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = Theme.Element,
+                BorderSizePixel = 0, Parent = page,
+            }, {corner(8), stroke()})
+            create("TextLabel", {
+                Size = UDim2.new(1, -80, 0, 20), Position = UDim2.fromOffset(12, 6),
+                BackgroundTransparency = 1, Text = text, TextColor3 = Theme.Text,
+                Font = Enum.Font.GothamMedium, TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Left, Parent = holder,
+            })
+            local valueLabel = create("TextLabel", {
+                Size = UDim2.fromOffset(60, 20), Position = UDim2.new(1, -72, 0, 6),
+                BackgroundTransparency = 1, Text = tostring(value), TextColor3 = Theme.SubText,
+                Font = Enum.Font.Gotham, TextSize = 13,
+                TextXAlignment = Enum.TextXAlignment.Right, Parent = holder,
+            })
+            local bar = create("Frame", {
+                Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 34),
+                BackgroundColor3 = Theme.Background, BorderSizePixel = 0, Parent = holder,
+            }, {corner(3)})
+            local fill = create("Frame", {
+                Size = UDim2.fromScale((value - min) / (max - min), 1),
+                BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = bar,
+            }, {corner(3)})
+
+            local function set(v)
+                value = math.clamp(math.floor(v + 0.5), min, max)
+                fill.Size = UDim2.fromScale((value - min) / (max - min), 1)
+                valueLabel.Text = tostring(value)
+                if callback then task.spawn(callback, value) end
+            end
+            local function fromInput(input)
+                local pct = math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
+                set(min + (max - min) * pct)
+            end
+
+            local sliding = false
+            connect(holder.InputBegan, function(input)
+                if isClick(input) then sliding = true; fromInput(input) end
+            end)
+            connect(UserInputService.InputChanged, function(input)
+                if sliding and isMove(input) then fromInput(input) end
+            end)
+            connect(UserInputService.InputEnded, function(input)
+                if isClick(input) then sliding = false end
+            end)
+
+            return {Set = function(_, v) set(v) end}
+        end
+
+        return Tab
+    end
+
+    return Window
+end
+
+-- ORNEK KULLANIM
+local Window = Library:CreateWindow("Nova UI")
+
+local Main = Window:CreateTab("Ana")
+Main:Label("Genel ayarlar")
+Main:Button("Buton", function()
+    print("Butona basildi")
+end)
+Main:Toggle("Toggle", false, function(state)
+    print("Toggle:", state)
+end)
+Main:Slider("Slider", 0, 100, 50, function(value)
+    print("Deger:", value)
+end)
+
+local Settings = Window:CreateTab("Ayarlar")
+Settings:Label("RightShift: menuyu gizle / goster")
+Settings:Button("Arayuzu kapat", function()
+    Window:Destroy()
+end)
