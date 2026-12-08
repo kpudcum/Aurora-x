@@ -5680,30 +5680,65 @@ local vStarterGui = game:GetService("StarterGui")
 local vRepStorage = game:GetService("ReplicatedStorage")
 local vHttpSvc = game:GetService("HttpService")
 
-local function vFireFriskItem(rem, item, targetPlr)
-	if not rem or not item then return end
+local function vGetMyFaction()
 	local getFac = Aurora.VadiGetFaction
 	local fac = (type(getFac) == "function") and getFac(lp.Team) or nil
 	if not fac and lp.Team then
 		local tid = lp.Team:GetAttribute("TeamID")
 		if type(tid) == "number" then fac = (tid <= 0) and "axis" or "allied" end
 	end
+	return fac
+end
+
+local function vIsTrashTarget(t)
+	if t == nil then return true end
+	local nm = ""
+	if typeof(t) == "Instance" then
+		nm = string.lower(t.Name or "")
+		if string.find(nm, "bin", 1, true) or string.find(nm, "trash", 1, true) then
+			return true
+		end
+		local full = string.lower(t:GetFullName())
+		if string.find(full, "trashstorage", 1, true) or string.find(full, "map_bins", 1, true) then
+			return true
+		end
+		return false
+	elseif type(t) == "string" then
+		nm = string.lower(t)
+		return string.find(nm, "bin", 1, true) ~= nil or string.find(nm, "trash", 1, true) ~= nil
+	end
+	return false
+end
+
+local function vTargetNameOf(t)
+	if typeof(t) == "Instance" then return t.Name end
+	if type(t) == "string" then return t end
+	return nil
+end
+
+local function vFireFriskItem(rem, item, targetObj)
+	if not rem or not item then return end
+	local fac = vGetMyFaction()
 	local friskRem = rem:FindFirstChild("FriskItem")
 	local takeRem = rem:FindFirstChild("TakeItem")
 	if fac == "allied" then
-		-- Polis / Ust Yonetim tarafindayken cop kutularina dokunma, sadece gercek oyuncu ust aramasinda el koy
-		if friskRem and typeof(targetPlr) == "Instance" and targetPlr:IsA("Player") then
-			pcall(function() friskRem:FireServer(item, targetPlr.Name) end)
+		-- Polis / Ust Yonetim: cop kutularina dokunma, Kontrol (Frisk) ekraninda tum silahlara/esyalara el koy
+		if vIsTrashTarget(targetObj) then return end
+		local tName = vTargetNameOf(targetObj)
+		if friskRem and tName then
+			pcall(function() friskRem:FireServer(item, tName) end)
 		end
 		return
 	end
-	if fac == "axis" and takeRem then
+	if takeRem then
 		pcall(function() takeRem:FireServer(item) end)
 	end
 end
 
--- Auto Frisk / Confiscate (StartFrisk + Frisking UI ScrollingFrame yedek dinleyici)
+-- Auto Frisk / Confiscate (StartFrisk + Frisking UI ScrollingFrame dinleyici + anlik tarama)
 local vLastFriskTarget = nil
+local vFriskRemotes = nil
+local vFriskScrolling = nil
 local vFireSignalFn = nil
 if type(firesignal) == "function" then
 	vFireSignalFn = firesignal
@@ -5714,58 +5749,75 @@ elseif type(getgenv) == "function" then
 	end
 end
 
+local function vSweepFriskUI()
+	if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
+	if not vFriskScrolling then return end
+	local fac = vGetMyFaction()
+	if fac == "allied" and vIsTrashTarget(vLastFriskTarget) then return end
+	for _, btn in ipairs(vFriskScrolling:GetChildren()) do
+		if btn.Name ~= "ItemEx" and btn:IsA("TextButton") then
+			local toolVal = btn:FindFirstChild("Tool")
+			if toolVal and toolVal:IsA("ObjectValue") and toolVal.Value and vFriskRemotes then
+				vFireFriskItem(vFriskRemotes, toolVal.Value, vLastFriskTarget)
+			end
+			if vFireSignalFn then
+				pcall(vFireSignalFn, btn.MouseButton1Click)
+			end
+		end
+	end
+end
+VadiHandlers.SweepFriskUI = vSweepFriskUI
+
 task.spawn(function()
 	local ts = vRepStorage:WaitForChild("TrashStorage", 15)
 	local cfg = ts and ts:WaitForChild("Configuration", 10)
 	local rem = cfg and cfg:WaitForChild("Remotes", 10)
+	vFriskRemotes = rem
 	local startFrisk = rem and rem:WaitForChild("StartFrisk", 10)
 	local activeFolderConn = nil
 	if startFrisk and startFrisk:IsA("RemoteEvent") then
-		vConnect(startFrisk.OnClientEvent, function(storedFolder, targetPlr)
-			vLastFriskTarget = targetPlr
+		vConnect(startFrisk.OnClientEvent, function(storedFolder, targetObj)
+			vLastFriskTarget = targetObj
 			if activeFolderConn then pcall(function() activeFolderConn:Disconnect() end) activeFolderConn = nil end
 			if not storedFolder then return end
 			activeFolderConn = storedFolder.ChildAdded:Connect(function(child)
 				if VadiCfg.Defense and VadiCfg.Defense.AutoFrisk then
 					task.delay(0.05, function()
 						if child and child.Parent == storedFolder and VadiCfg.Defense and VadiCfg.Defense.AutoFrisk then
-							vFireFriskItem(rem, child, targetPlr)
+							vFireFriskItem(rem, child, targetObj)
 						end
 					end)
 				end
 			end)
 			if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
 			task.spawn(function()
-				task.wait(0.1)
+				task.wait(0.08)
 				for _, item in ipairs(storedFolder:GetChildren()) do
 					if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then break end
-					vFireFriskItem(rem, item, targetPlr)
-					task.wait(0.06)
+					vFireFriskItem(rem, item, targetObj)
+					task.wait(0.05)
 				end
+				task.wait(0.15)
+				vSweepFriskUI()
 			end)
 		end)
 	end
 
-	-- UI ScrollingFrame uzerinden eklenen esya butonlarini da yakala (StartFrisk kacsa bile calisir)
+	-- UI ScrollingFrame uzerinden eklenen esya butonlarini da yakala
 	local pg = lp:WaitForChild("PlayerGui", 15)
 	local ui = pg and pg:WaitForChild("UI", 15)
 	local fr = ui and ui:WaitForChild("Frisking", 15)
 	local frFrame = fr and fr:WaitForChild("Frame", 10)
 	local sc = frFrame and frFrame:WaitForChild("ScrollingFrame", 10)
+	vFriskScrolling = sc
 	if sc then
 		vConnect(sc.ChildAdded, function(btn)
 			if not (VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
 			if not btn or btn.Name == "ItemEx" or not btn:IsA("TextButton") then return end
-			task.delay(0.08, function()
+			task.delay(0.06, function()
 				if not (btn and btn.Parent == sc and VadiCfg.Defense and VadiCfg.Defense.AutoFrisk) then return end
-				local getFac = Aurora.VadiGetFaction
-				local fac = (type(getFac) == "function") and getFac(lp.Team) or nil
-				if not fac and lp.Team then
-					local tid = lp.Team:GetAttribute("TeamID")
-					if type(tid) == "number" then fac = (tid <= 0) and "axis" or "allied" end
-				end
-				-- Polis/Ust Yonetim tarafindayken cop kutularina dokunma
-				if fac == "allied" and not (typeof(vLastFriskTarget) == "Instance" and vLastFriskTarget:IsA("Player")) then
+				local fac = vGetMyFaction()
+				if fac == "allied" and vIsTrashTarget(vLastFriskTarget) then
 					return
 				end
 				local toolVal = btn:FindFirstChild("Tool")
@@ -6857,7 +6909,7 @@ do
 	pUtil:AddToggle("Anti Out of Bounds", false, function(on) VadiCfg.Defense.AntiOOB = on end)
 	pUtil:AddToggle("Instant Interact", false, function(on) VadiCfg.Defense.InstantPrompt = on vadiCall("ApplyInstantPrompts", on) end)
 	pUtil:AddToggle("Instant Vent Minigame", false, function(on) VadiCfg.Defense.InstantDoorMinigame = on if on then vadiCall("ApplyDoorBypass") end end)
-	pUtil:AddToggle("Auto Frisk Loot", false, function(on) VadiCfg.Defense.AutoFrisk = on end)
+	pUtil:AddToggle("Auto Frisk Loot", false, function(on) VadiCfg.Defense.AutoFrisk = on if on then vadiCall("SweepFriskUI") end end)
 	local pStaffLbl = nil
 	pUtil:AddToggle("Staff Nearby Alert", false, function(on)
 		VadiCfg.Feedback.StaffAlert = on
