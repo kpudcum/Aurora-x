@@ -1,1731 +1,516 @@
 --[[
-	Aurora X Remake V2
-	Original Aurora-style channel/category UI
-	Modern dark aurora gradient, animated categories, channel sidebar, mobile + PC
-	Single Luau file
-
-	Recommended:
-	StarterPlayer > StarterPlayerScripts > LocalScript
+	AURORA X - FX ENHANCER
+	Mevcut Aurora UI'ye dokunmaz, sadece gorsel efekt + animasyon ekler.
+	Kullanim: aurora free.txt scripti calistiktan SONRA bu script calisir.
+	ScreenGui adi "AuroraX" bulunur, uzerine efektler enjekte edilir.
 ]]
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local Lighting = game:GetService("Lighting")
 
 local lp = Players.LocalPlayer
-local playerGui = lp:WaitForChild("PlayerGui")
 
-local GUI_NAME = "AuroraX_RemakeV2"
-local old = playerGui:FindFirstChild(GUI_NAME)
-if old then old:Destroy() end
-
-local Aurora = {}
-Aurora.Flags = {}
-Aurora.Controls = {}
-Aurora.Categories = {}
-Aurora.CurrentCategory = nil
-Aurora.CurrentChannel = nil
-Aurora.Connections = {}
-Aurora.Open = true
-Aurora.MobileOpen = false
-
-local T = {
-	bg = Color3.fromRGB(6, 8, 16),
-	bg2 = Color3.fromRGB(10, 13, 25),
-	panel = Color3.fromRGB(14, 18, 34),
-	panel2 = Color3.fromRGB(18, 23, 43),
-	row = Color3.fromRGB(21, 26, 48),
-	row2 = Color3.fromRGB(27, 33, 59),
-	stroke = Color3.fromRGB(48, 55, 83),
-	soft = Color3.fromRGB(35, 41, 65),
-	text = Color3.fromRGB(240, 244, 255),
-	sub = Color3.fromRGB(163, 172, 204),
-	dim = Color3.fromRGB(103, 113, 148),
-	accent = Color3.fromRGB(142, 94, 255),
-	accent2 = Color3.fromRGB(48, 169, 255),
-	good = Color3.fromRGB(86, 230, 150),
-	warn = Color3.fromRGB(255, 202, 87),
-	err = Color3.fromRGB(255, 104, 122),
-	white = Color3.fromRGB(255, 255, 255),
-}
-
-local ACCENTS = {
-	Aurora = { Color3.fromRGB(142, 94, 255), Color3.fromRGB(48, 169, 255) },
-	Royal = { Color3.fromRGB(92, 100, 255), Color3.fromRGB(255, 198, 82) },
-	Candy = { Color3.fromRGB(255, 96, 198), Color3.fromRGB(74, 218, 255) },
-	Toxic = { Color3.fromRGB(158, 255, 64), Color3.fromRGB(155, 84, 255) },
-	Fire = { Color3.fromRGB(255, 82, 72), Color3.fromRGB(255, 191, 71) },
-	Ice = { Color3.fromRGB(75, 204, 255), Color3.fromRGB(167, 121, 255) },
-}
-
-local function new(class, props, kids)
-	local o = Instance.new(class)
-	for k, v in pairs(props or {}) do
-		o[k] = v
-	end
-	for _, c in ipairs(kids or {}) do
-		c.Parent = o
-	end
-	return o
+local function getHost()
+	local ok, h = pcall(function() return gethui() end)
+	if ok and h then return h end
+	return lp:WaitForChild("PlayerGui")
 end
 
-local function corner(r)
-	return new("UICorner", { CornerRadius = UDim.new(0, r or 10) })
+local host = getHost()
+
+local gui
+for i = 1, 120 do
+	gui = host:FindFirstChild("AuroraX")
+	if gui then break end
+	task.wait(0.1)
+end
+if not gui then
+	warn("[Aurora FX] AuroraX ScreenGui bulunamadi")
+	return
 end
 
-local function stroke(c, t, tr)
-	return new("UIStroke", {
-		Color = c or T.stroke,
-		Thickness = t or 1,
-		Transparency = tr or 0,
-		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-	})
-end
+-- ================ YARDIMCILAR ================
 
-local function pad(l, t, r, b)
-	return new("UIPadding", {
-		PaddingLeft = UDim.new(0, l or 0),
-		PaddingTop = UDim.new(0, t or 0),
-		PaddingRight = UDim.new(0, r or 0),
-		PaddingBottom = UDim.new(0, b or 0),
-	})
-end
-
-local function list(gap, horizontal)
-	return new("UIListLayout", {
-		Padding = UDim.new(0, gap or 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		FillDirection = horizontal and Enum.FillDirection.Horizontal or Enum.FillDirection.Vertical,
-	})
-end
-
-local function grid(cell, padSize)
-	return new("UIGridLayout", {
-		CellSize = cell,
-		CellPadding = padSize or UDim2.fromOffset(8, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-	})
-end
-
-local function grad(a, b, rot)
-	return new("UIGradient", {
-		Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, a),
-			ColorSequenceKeypoint.new(1, b),
-		}),
-		Rotation = rot or 0,
-	})
-end
-
-local function tw(o, dur, props, style, dir)
+local function tw(o, d, p, style, dir)
 	local t = TweenService:Create(
 		o,
-		TweenInfo.new(dur or 0.22, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
-		props
+		TweenInfo.new(d or 0.22, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out),
+		p
 	)
 	t:Play()
 	return t
 end
 
-local function safe(fn, ...)
-	if not fn then return end
-	local ok, err = pcall(fn, ...)
-	if not ok then warn("[Aurora callback error] " .. tostring(err)) end
+local function lerpColor(a, b, t)
+	return a:Lerp(b, t)
 end
 
-local function clamp(v, a, b)
-	return math.max(a, math.min(b, v))
-end
+local ACCENT_A = Color3.fromRGB(142, 94, 255)
+local ACCENT_B = Color3.fromRGB(48, 169, 255)
+local ACCENT_C = Color3.fromRGB(255, 94, 196)
 
-local function round(v, step)
-	if not step or step <= 0 then return v end
-	return math.floor(v / step + 0.5) * step
-end
+local fxConns = {}
+local function track(c) table.insert(fxConns, c) return c end
 
-local function fmt(v, step)
-	if step and step < 1 then
-		local d = math.max(1, math.ceil(-math.log10(step)))
-		return string.format("%." .. d .. "f", v)
+gui.Destroying:Connect(function()
+	for _, c in ipairs(fxConns) do pcall(function() c:Disconnect() end) end
+end)
+
+-- ================ ANA PENCEREYI BUL ================
+
+local function findWindow()
+	local holder = gui:FindFirstChild("Holder", true)
+	if holder then return holder end
+	for _, d in ipairs(gui:GetDescendants()) do
+		if d:IsA("Frame") and d.Size.X.Offset >= 500 and d.Size.Y.Offset >= 300 then
+			return d
+		end
 	end
-	return tostring(math.floor(v + 0.5))
 end
 
-local gui = new("ScreenGui", {
-	Name = GUI_NAME,
-	ResetOnSpawn = false,
-	IgnoreGuiInset = false,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-	DisplayOrder = 100,
-})
-gui.Parent = playerGui
-
-local overlay = new("TextButton", {
-	Text = "",
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = Color3.new(0, 0, 0),
-	BackgroundTransparency = 0.45,
-	BorderSizePixel = 0,
-	Visible = false,
-	ZIndex = 80,
-})
-overlay.Parent = gui
-
-local holder = new("Frame", {
-	Name = "Holder",
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5),
-	Size = UDim2.fromOffset(940, 610),
-	BackgroundTransparency = 1,
-})
-holder.Parent = gui
-
-local scale = new("UIScale", { Scale = 1 })
-scale.Parent = holder
-
-local shadow = new("ImageLabel", {
-	AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.52),
-	Size = UDim2.new(1, 100, 1, 100),
-	BackgroundTransparency = 1,
-	Image = "rbxassetid://6015897843",
-	ImageColor3 = Color3.new(0, 0, 0),
-	ImageTransparency = 0.18,
-	ScaleType = Enum.ScaleType.Slice,
-	SliceCenter = Rect.new(49, 49, 450, 450),
-})
-shadow.Parent = holder
-
-local root = new("Frame", {
-	Name = "Root",
-	Size = UDim2.fromScale(1, 1),
-	BackgroundColor3 = T.bg,
-	BorderSizePixel = 0,
-	ClipsDescendants = true,
-}, {
-	corner(18),
-	stroke(T.stroke, 1, 0.15),
-})
-root.Parent = holder
-
-local borderGlow = new("Frame", {
-	Name = "BorderGlow",
-	Size = UDim2.new(1, 0, 0, 3),
-	BackgroundColor3 = T.accent,
-	BorderSizePixel = 0,
-}, {
-	grad(T.accent, T.accent2, 0),
-})
-borderGlow.Parent = root
-
-local bgGlowA = new("Frame", {
-	Position = UDim2.fromOffset(-120, -100),
-	Size = UDim2.fromOffset(390, 390),
-	BackgroundColor3 = T.accent,
-	BackgroundTransparency = 0.78,
-	BorderSizePixel = 0,
-}, {
-	corner(220),
-	grad(T.accent, T.accent2, 45),
-})
-bgGlowA.Parent = root
-
-local bgGlowB = new("Frame", {
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, 140, 1, 120),
-	Size = UDim2.fromOffset(430, 430),
-	BackgroundColor3 = T.accent2,
-	BackgroundTransparency = 0.84,
-	BorderSizePixel = 0,
-}, {
-	corner(230),
-	grad(T.accent2, T.accent, 145),
-})
-bgGlowB.Parent = root
-
-local top = new("Frame", {
-	Name = "Topbar",
-	Position = UDim2.fromOffset(0, 3),
-	Size = UDim2.new(1, 0, 0, 62),
-	BackgroundColor3 = T.bg2,
-	BackgroundTransparency = 0.04,
-	BorderSizePixel = 0,
-})
-top.Parent = root
-
-local menuBtn = new("TextButton", {
-	Position = UDim2.fromOffset(12, 13),
-	Size = UDim2.fromOffset(38, 36),
-	BackgroundColor3 = T.row,
-	BorderSizePixel = 0,
-	Text = "☰",
-	Font = Enum.Font.GothamBold,
-	TextSize = 17,
-	TextColor3 = T.text,
-	Visible = false,
-	AutoButtonColor = false,
-}, { corner(10), stroke(T.soft, 1, 0) })
-menuBtn.Parent = top
-
-local logo = new("Frame", {
-	Position = UDim2.fromOffset(18, 13),
-	Size = UDim2.fromOffset(36, 36),
-	BackgroundColor3 = T.accent,
-	BorderSizePixel = 0,
-}, {
-	corner(11),
-	grad(T.accent, T.accent2, 35),
-})
-logo.Parent = top
-
-new("TextLabel", {
-	Size = UDim2.fromScale(1, 1),
-	BackgroundTransparency = 1,
-	Text = "A",
-	Font = Enum.Font.GothamBlack,
-	TextSize = 19,
-	TextColor3 = T.white,
-}).Parent = logo
-
-local title = new("TextLabel", {
-	Position = UDim2.fromOffset(66, 10),
-	Size = UDim2.new(1, -260, 0, 24),
-	BackgroundTransparency = 1,
-	Text = "AURORA X",
-	Font = Enum.Font.GothamBlack,
-	TextSize = 17,
-	TextColor3 = T.text,
-	TextXAlignment = Enum.TextXAlignment.Left,
-})
-title.Parent = top
-
-local subtitle = new("TextLabel", {
-	Position = UDim2.fromOffset(67, 34),
-	Size = UDim2.new(1, -260, 0, 16),
-	BackgroundTransparency = 1,
-	Text = "CHANNEL UI • AURORA REMAKE",
-	Font = Enum.Font.GothamMedium,
-	TextSize = 10,
-	TextColor3 = T.dim,
-	TextXAlignment = Enum.TextXAlignment.Left,
-})
-subtitle.Parent = top
-
-local actions = new("Frame", {
-	AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -16, 0.5, 0),
-	Size = UDim2.fromOffset(86, 36),
-	BackgroundTransparency = 1,
-}, {
-	list(8, true),
-})
-actions.Parent = top
-
-local function topBtn(txt)
-	local b = new("TextButton", {
-		Size = UDim2.fromOffset(36, 36),
-		BackgroundColor3 = T.row,
-		BorderSizePixel = 0,
-		Text = txt,
-		Font = Enum.Font.GothamBold,
-		TextSize = 16,
-		TextColor3 = T.sub,
-		AutoButtonColor = false,
-	}, {
-		corner(10),
-		stroke(T.soft, 1, 0),
-	})
-	b.Parent = actions
-
-	b.MouseEnter:Connect(function()
-		tw(b, 0.15, { BackgroundColor3 = T.row2, TextColor3 = T.text })
-	end)
-	b.MouseLeave:Connect(function()
-		tw(b, 0.15, { BackgroundColor3 = T.row, TextColor3 = T.sub })
-	end)
-
-	return b
+local window = findWindow()
+if not window then
+	warn("[Aurora FX] Pencere bulunamadi")
+	return
 end
 
-local minBtn = topBtn("−")
-local closeBtn = topBtn("×")
+-- ================ 1. ARKA PLAN AURORA BLOB'LARI ================
 
-local main = new("Frame", {
-	Position = UDim2.fromOffset(0, 65),
-	Size = UDim2.new(1, 0, 1, -65),
-	BackgroundTransparency = 1,
-})
-main.Parent = root
+local function makeBlob(color, size, posStart, speed)
+	local blob = Instance.new("Frame")
+	blob.Name = "FX_Blob"
+	blob.Size = UDim2.fromOffset(size, size)
+	blob.Position = posStart
+	blob.BackgroundColor3 = color
+	blob.BackgroundTransparency = 0.82
+	blob.BorderSizePixel = 0
+	blob.ZIndex = 0
 
-local rail = new("Frame", {
-	Name = "CategoryRail",
-	Size = UDim2.new(0, 74, 1, 0),
-	BackgroundColor3 = Color3.fromRGB(8, 10, 20),
-	BackgroundTransparency = 0.02,
-	BorderSizePixel = 0,
-})
-rail.Parent = main
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = blob
 
-new("Frame", {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(1, 0),
-	Size = UDim2.new(0, 1, 1, 0),
-	BackgroundColor3 = T.soft,
-	BorderSizePixel = 0,
-}).Parent = rail
-
-local railList = new("ScrollingFrame", {
-	Position = UDim2.fromOffset(10, 12),
-	Size = UDim2.new(1, -20, 1, -24),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	CanvasSize = UDim2.fromOffset(0, 0),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ScrollBarThickness = 0,
-}, {
-	list(10),
-})
-railList.Parent = rail
-
-local channelPanel = new("Frame", {
-	Name = "ChannelPanel",
-	Position = UDim2.fromOffset(74, 0),
-	Size = UDim2.new(0, 205, 1, 0),
-	BackgroundColor3 = T.bg2,
-	BackgroundTransparency = 0.02,
-	BorderSizePixel = 0,
-	ZIndex = 5,
-})
-channelPanel.Parent = main
-
-new("Frame", {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.fromScale(1, 0),
-	Size = UDim2.new(0, 1, 1, 0),
-	BackgroundColor3 = T.soft,
-	BorderSizePixel = 0,
-	ZIndex = 6,
-}).Parent = channelPanel
-
-local catTitle = new("TextLabel", {
-	Position = UDim2.fromOffset(16, 16),
-	Size = UDim2.new(1, -32, 0, 22),
-	BackgroundTransparency = 1,
-	Text = "Dashboard",
-	Font = Enum.Font.GothamBlack,
-	TextSize = 15,
-	TextColor3 = T.text,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 7,
-})
-catTitle.Parent = channelPanel
-
-local catSub = new("TextLabel", {
-	Position = UDim2.fromOffset(16, 39),
-	Size = UDim2.new(1, -32, 0, 16),
-	BackgroundTransparency = 1,
-	Text = "Select a channel",
-	Font = Enum.Font.GothamMedium,
-	TextSize = 10,
-	TextColor3 = T.dim,
-	TextXAlignment = Enum.TextXAlignment.Left,
-	ZIndex = 7,
-})
-catSub.Parent = channelPanel
-
-local channels = new("ScrollingFrame", {
-	Position = UDim2.fromOffset(10, 70),
-	Size = UDim2.new(1, -20, 1, -84),
-	BackgroundTransparency = 1,
-	BorderSizePixel = 0,
-	CanvasSize = UDim2.fromOffset(0, 0),
-	AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ScrollBarThickness = 2,
-	ScrollBarImageColor3 = T.accent,
-	ZIndex = 7,
-}, {
-	list(7),
-})
-channels.Parent = channelPanel
-
-local content = new("Frame", {
-	Name = "Content",
-	Position = UDim2.fromOffset(279, 0),
-	Size = UDim2.new(1, -279, 1, 0),
-	BackgroundTransparency = 1,
-})
-content.Parent = main
-
-local pageHead = new("Frame", {
-	Position = UDim2.fromOffset(24, 18),
-	Size = UDim2.new(1, -48, 0, 58),
-	BackgroundTransparency = 1,
-})
-pageHead.Parent = content
-
-local pageTitle = new("TextLabel", {
-	Size = UDim2.new(1, -170, 0, 29),
-	BackgroundTransparency = 1,
-	Text = "Overview",
-	Font = Enum.Font.GothamBlack,
-	TextSize = 24,
-	TextColor3 = T.text,
-	TextXAlignment = Enum.TextXAlignment.Left,
-})
-pageTitle.Parent = pageHead
-
-local pageDesc = new("TextLabel", {
-	Position = UDim2.fromOffset(1, 31),
-	Size = UDim2.new(1, -170, 0, 18),
-	BackgroundTransparency = 1,
-	Text = "Aurora channel interface",
-	Font = Enum.Font.GothamMedium,
-	TextSize = 11,
-	TextColor3 = T.dim,
-	TextXAlignment = Enum.TextXAlignment.Left,
-})
-pageDesc.Parent = pageHead
-
-local statusPill = new("Frame", {
-	AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, 0, 0, 7),
-	Size = UDim2.fromOffset(145, 34),
-	BackgroundColor3 = T.row,
-	BorderSizePixel = 0,
-}, {
-	corner(18),
-	stroke(T.soft, 1, 0),
-})
-statusPill.Parent = pageHead
-
-new("Frame", {
-	Position = UDim2.fromOffset(12, 12),
-	Size = UDim2.fromOffset(10, 10),
-	BackgroundColor3 = T.good,
-	BorderSizePixel = 0,
-}, {
-	corner(8),
-}).Parent = statusPill
-
-new("TextLabel", {
-	Position = UDim2.fromOffset(29, 0),
-	Size = UDim2.new(1, -38, 1, 0),
-	BackgroundTransparency = 1,
-	Text = "UI ONLINE",
-	Font = Enum.Font.GothamBold,
-	TextSize = 10,
-	TextColor3 = T.sub,
-	TextXAlignment = Enum.TextXAlignment.Left,
-}).Parent = statusPill
-
-local pages = new("Frame", {
-	Position = UDim2.fromOffset(24, 84),
-	Size = UDim2.new(1, -48, 1, -102),
-	BackgroundTransparency = 1,
-	ClipsDescendants = true,
-})
-pages.Parent = content
-
-local noti = new("Frame", {
-	AnchorPoint = Vector2.new(1, 1),
-	Position = UDim2.new(1, -18, 1, -18),
-	Size = UDim2.fromOffset(330, 500),
-	BackgroundTransparency = 1,
-	ZIndex = 200,
-}, {
-	new("UIListLayout", {
-		Padding = UDim.new(0, 8),
-		SortOrder = Enum.SortOrder.LayoutOrder,
-		VerticalAlignment = Enum.VerticalAlignment.Bottom,
-		HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	local g = Instance.new("UIGradient")
+	g.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, color),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(0, 0, 0)),
 	})
-})
-noti.Parent = gui
-
-function Aurora:Notify(head, msg, dur, typ)
-	local color = T.accent
-	if typ == "success" then color = T.good end
-	if typ == "warn" then color = T.warn end
-	if typ == "error" then color = T.err end
-
-	local card = new("Frame", {
-		Size = UDim2.fromOffset(320, 82),
-		BackgroundColor3 = T.panel2,
-		BackgroundTransparency = 0.05,
-		BorderSizePixel = 0,
-		ZIndex = 201,
-	}, {
-		corner(13),
-		stroke(T.stroke, 1, 0.1),
+	g.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 1),
 	})
-	card.Parent = noti
+	g.Parent = blob
 
-	new("Frame", {
-		Size = UDim2.fromOffset(4, 82),
-		BackgroundColor3 = color,
-		BorderSizePixel = 0,
-		ZIndex = 202,
-	}, {
-		corner(5),
-	}).Parent = card
+	blob.Parent = window
+	return blob, speed
+end
 
-	new("TextLabel", {
-		Position = UDim2.fromOffset(18, 13),
-		Size = UDim2.new(1, -36, 0, 20),
-		BackgroundTransparency = 1,
-		Text = tostring(head or "Aurora"),
-		Font = Enum.Font.GothamBlack,
-		TextSize = 13,
-		TextColor3 = T.text,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 202,
-	}).Parent = card
+local blob1 = makeBlob(ACCENT_A, 420, UDim2.fromOffset(-120, -100), 0.42)
+local blob2 = makeBlob(ACCENT_B, 460, UDim2.new(1, -220, 1, -220), 0.33)
+local blob3 = makeBlob(ACCENT_C, 300, UDim2.new(0.5, -150, 0, 40), 0.27)
 
-	new("TextLabel", {
-		Position = UDim2.fromOffset(18, 35),
-		Size = UDim2.new(1, -36, 0, 34),
-		BackgroundTransparency = 1,
-		Text = tostring(msg or ""),
-		Font = Enum.Font.GothamMedium,
-		TextSize = 11,
-		TextColor3 = T.sub,
-		TextWrapped = true,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		ZIndex = 202,
-	}).Parent = card
+track(RunService.RenderStepped:Connect(function()
+	local t = os.clock()
+	blob1.Position = UDim2.fromOffset(
+		-120 + math.sin(t * blob1.Name:len() * 0.001 + 0.42) * 30,
+		-100 + math.cos(t * 0.35) * 22
+	)
+	blob1.Rotation = math.sin(t * 0.18) * 8
 
-	card.Position = UDim2.fromOffset(360, 0)
-	card.BackgroundTransparency = 1
-	tw(card, 0.32, { Position = UDim2.fromOffset(0, 0), BackgroundTransparency = 0.05 }, Enum.EasingStyle.Back)
+	blob2.Position = UDim2.new(1, -220 + math.cos(t * 0.31) * 28, 1, -220 + math.sin(t * 0.28) * 20)
+	blob2.Rotation = -math.sin(t * 0.17) * 8
 
-	task.delay(dur or 3, function()
-		if not card.Parent then return end
-		local out = tw(card, 0.24, { Position = UDim2.fromOffset(360, 0), BackgroundTransparency = 1 })
-		out.Completed:Connect(function()
-			if card then card:Destroy() end
+	blob3.Position = UDim2.new(0.5, -150 + math.sin(t * 0.22) * 40, 0, 40 + math.cos(t * 0.19) * 12)
+	blob3.Rotation = math.sin(t * 0.25) * 10
+end))
+
+-- ================ 2. HAREKETLI AURORA BORDER ================
+
+local windowStroke = window:FindFirstChildOfClass("UIStroke")
+if not windowStroke then
+	windowStroke = Instance.new("UIStroke")
+	windowStroke.Thickness = 1.5
+	windowStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	windowStroke.Parent = window
+end
+
+local borderGrad = Instance.new("UIGradient")
+borderGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, ACCENT_A),
+	ColorSequenceKeypoint.new(0.5, ACCENT_B),
+	ColorSequenceKeypoint.new(1, ACCENT_C),
+})
+borderGrad.Parent = windowStroke
+
+track(RunService.RenderStepped:Connect(function()
+	local t = os.clock()
+	borderGrad.Rotation = (t * 40) % 360
+	windowStroke.Transparency = 0.15 + (math.sin(t * 1.6) + 1) * 0.08
+end))
+
+-- ================ 3. TOPBAR SHIMMER ================
+
+local topbar
+for _, d in ipairs(window:GetDescendants()) do
+	if d:IsA("Frame") and (d.Name:lower():find("top") or d.Size.Y.Offset == 54 or d.Size.Y.Offset == 60 or d.Size.Y.Offset == 65) and d.Size.X.Scale == 1 then
+		topbar = d
+		break
+	end
+end
+
+if topbar then
+	local line = Instance.new("Frame")
+	line.Name = "FX_Shimmer"
+	line.AnchorPoint = Vector2.new(0, 1)
+	line.Position = UDim2.fromScale(0, 1)
+	line.Size = UDim2.new(1, 0, 0, 2)
+	line.BackgroundColor3 = ACCENT_A
+	line.BorderSizePixel = 0
+	line.ZIndex = 50
+	line.Parent = topbar
+
+	local lg = Instance.new("UIGradient")
+	lg.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, ACCENT_A),
+		ColorSequenceKeypoint.new(0.5, ACCENT_B),
+		ColorSequenceKeypoint.new(1, ACCENT_C),
+	})
+	lg.Parent = line
+
+	track(RunService.RenderStepped:Connect(function()
+		lg.Offset = Vector2.new((os.clock() * 0.3) % 1, 0)
+	end))
+end
+
+-- ================ 4. RIPPLE EFEKTI ================
+
+local function addRipple(btn)
+	if btn:GetAttribute("FX_Ripple") then return end
+	btn:SetAttribute("FX_Ripple", true)
+
+	btn.ClipsDescendants = true
+
+	track(btn.InputBegan:Connect(function(i)
+		if i.UserInputType ~= Enum.UserInputType.MouseButton1 and i.UserInputType ~= Enum.UserInputType.Touch then return end
+
+		local ripple = Instance.new("Frame")
+		ripple.AnchorPoint = Vector2.new(0.5, 0.5)
+		local rel = Vector2.new(i.Position.X, i.Position.Y) - btn.AbsolutePosition
+		ripple.Position = UDim2.fromOffset(rel.X, rel.Y)
+		ripple.Size = UDim2.fromOffset(0, 0)
+		ripple.BackgroundColor3 = Color3.new(1, 1, 1)
+		ripple.BackgroundTransparency = 0.7
+		ripple.BorderSizePixel = 0
+		ripple.ZIndex = (btn.ZIndex or 1) + 10
+
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(1, 0)
+		c.Parent = ripple
+
+		ripple.Parent = btn
+
+		local mx = math.max(btn.AbsoluteSize.X, btn.AbsoluteSize.Y) * 2.2
+		tw(ripple, 0.55, {
+			Size = UDim2.fromOffset(mx, mx),
+			BackgroundTransparency = 1,
+		}, Enum.EasingStyle.Quint).Completed:Connect(function()
+			ripple:Destroy()
 		end)
+	end))
+end
+
+-- ================ 5. HOVER GLOW + PRESS SPRING ================
+
+local function addHoverSpring(btn)
+	if btn:GetAttribute("FX_Spring") then return end
+	btn:SetAttribute("FX_Spring", true)
+
+	local origSize = btn.Size
+
+	track(btn.MouseEnter:Connect(function()
+		tw(btn, 0.18, {
+			Size = UDim2.new(
+				origSize.X.Scale,
+				origSize.X.Offset + 3,
+				origSize.Y.Scale,
+				origSize.Y.Offset + 2
+			),
+		}, Enum.EasingStyle.Back)
+	end))
+
+	track(btn.MouseLeave:Connect(function()
+		tw(btn, 0.18, { Size = origSize })
+	end))
+
+	track(btn.MouseButton1Down:Connect(function()
+		tw(btn, 0.08, {
+			Size = UDim2.new(
+				origSize.X.Scale,
+				origSize.X.Offset - 2,
+				origSize.Y.Scale,
+				origSize.Y.Offset - 2
+			),
+		})
+	end))
+
+	track(btn.MouseButton1Up:Connect(function()
+		tw(btn, 0.22, {
+			Size = UDim2.new(
+				origSize.X.Scale,
+				origSize.X.Offset + 3,
+				origSize.Y.Scale,
+				origSize.Y.Offset + 2
+			),
+		}, Enum.EasingStyle.Back)
+	end))
+end
+
+-- ================ 6. ACCENT GLOW (vurgulu butonlara) ================
+
+local function addGlow(obj)
+	if obj:GetAttribute("FX_Glow") then return end
+	obj:SetAttribute("FX_Glow", true)
+
+	local glow = Instance.new("ImageLabel")
+	glow.AnchorPoint = Vector2.new(0.5, 0.5)
+	glow.Position = UDim2.fromScale(0.5, 0.5)
+	glow.Size = UDim2.new(1, 24, 1, 24)
+	glow.BackgroundTransparency = 1
+	glow.Image = "rbxassetid://6015897843"
+	glow.ImageColor3 = ACCENT_A
+	glow.ImageTransparency = 0.55
+	glow.ScaleType = Enum.ScaleType.Slice
+	glow.SliceCenter = Rect.new(49, 49, 450, 450)
+	glow.ZIndex = (obj.ZIndex or 1) - 1
+	glow.Parent = obj
+
+	task.spawn(function()
+		while glow.Parent do
+			tw(glow, 1.4, { ImageTransparency = 0.75, ImageColor3 = ACCENT_B })
+			task.wait(1.4)
+			tw(glow, 1.4, { ImageTransparency = 0.5, ImageColor3 = ACCENT_A })
+			task.wait(1.4)
+		end
 	end)
 end
 
-local function clearChannels()
-	for _, ch in ipairs(channels:GetChildren()) do
-		if ch:IsA("GuiObject") then ch:Destroy() end
+-- ================ 7. TUM UI'YI TARA VE EFEKT EKLE ================
+
+local function isAccentButton(obj)
+	if not obj:IsA("TextButton") then return false end
+	local c = obj.BackgroundColor3
+	-- morumsu / mavimsi arka plan = ana aksiyon butonu
+	return c.B > 0.55 and c.R > 0.25 and obj.AbsoluteSize.X > 50
+end
+
+local function enhance(obj)
+	if obj:IsA("TextButton") then
+		pcall(addRipple, obj)
+		pcall(addHoverSpring, obj)
+		if isAccentButton(obj) then
+			pcall(addGlow, obj)
+		end
+	elseif obj:IsA("ImageButton") then
+		pcall(addRipple, obj)
+		pcall(addHoverSpring, obj)
 	end
 end
 
-local function createPage()
-	local page = new("ScrollingFrame", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		CanvasSize = UDim2.fromOffset(0, 0),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y,
-		ScrollBarThickness = 3,
-		ScrollBarImageColor3 = T.accent,
-		Visible = false,
-	}, {
-		pad(0, 0, 8, 14),
-		list(12),
-	})
-	page.Parent = pages
-	return page
+for _, d in ipairs(window:GetDescendants()) do
+	enhance(d)
 end
 
-function Aurora:SelectChannel(channel)
-	if self.CurrentChannel == channel then return end
+track(window.DescendantAdded:Connect(function(d)
+	task.wait()
+	enhance(d)
+end))
 
-	local oldChannel = self.CurrentChannel
-	self.CurrentChannel = channel
+-- ================ 8. SECTION KARTLARINA GIRIS ANIMASYONU ================
 
-	if oldChannel then
-		oldChannel.Page.Visible = false
-		tw(oldChannel.Button, 0.18, { BackgroundTransparency = 1 })
-		tw(oldChannel.NameLabel, 0.18, { TextColor3 = T.sub })
-		tw(oldChannel.Hash, 0.18, { TextColor3 = T.dim })
+local function animateSectionIn(frame)
+	if frame:GetAttribute("FX_In") then return end
+	frame:SetAttribute("FX_In", true)
+
+	local origPos = frame.Position
+	frame.Position = UDim2.new(origPos.X.Scale, origPos.X.Offset, origPos.Y.Scale, origPos.Y.Offset + 14)
+
+	local orig = {}
+	for _, d in ipairs(frame:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			orig[d] = {
+				BT = d.BackgroundTransparency,
+				IT = d:IsA("ImageLabel") and d.ImageTransparency or nil,
+				TT = (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and d.TextTransparency or nil,
+			}
+			d.BackgroundTransparency = 1
+			if d:IsA("ImageLabel") then d.ImageTransparency = 1 end
+			if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then d.TextTransparency = 1 end
+		end
 	end
 
-	pageTitle.Text = channel.Name
-	pageDesc.Text = channel.Description or "Aurora channel"
+	tw(frame, 0.35, { Position = origPos }, Enum.EasingStyle.Quint)
+	task.wait(0.05)
 
-	channel.Page.Visible = true
-	channel.Page.Position = UDim2.fromOffset(24, 0)
-	channel.Page.BackgroundTransparency = 1
-
-	tw(channel.Page, 0.25, { Position = UDim2.fromOffset(0, 0) })
-	tw(channel.Button, 0.18, { BackgroundTransparency = 0, BackgroundColor3 = T.row2 })
-	tw(channel.NameLabel, 0.18, { TextColor3 = T.text })
-	tw(channel.Hash, 0.18, { TextColor3 = T.accent2 })
-
-	if self.MobileOpen then
-		self:SetMobileMenu(false)
+	for d, o in pairs(orig) do
+		tw(d, 0.3, {
+			BackgroundTransparency = o.BT,
+			ImageTransparency = o.IT or 0,
+			TextTransparency = o.TT or 0,
+		})
 	end
 end
 
-function Aurora:SelectCategory(category)
-	if self.CurrentCategory == category then return end
-
-	for _, c in ipairs(self.Categories) do
-		local selected = c == category
-		tw(c.IconButton, 0.18, {
-			BackgroundColor3 = selected and T.accent or T.row,
-		})
-		tw(c.IconLabel, 0.18, {
-			TextColor3 = selected and T.white or T.sub,
-		})
-		tw(c.Indicator, 0.18, {
-			Size = selected and UDim2.fromOffset(4, 32) or UDim2.fromOffset(4, 0),
-			BackgroundTransparency = selected and 0 or 1,
-		})
+-- Section/tab geciste icerige animasyon:
+-- ScrollingFrame'ler = sayfa icerigi. Visible degisimini yakala.
+local pages = {}
+for _, d in ipairs(window:GetDescendants()) do
+	if d:IsA("ScrollingFrame") and d.AbsoluteSize.X > 300 then
+		table.insert(pages, d)
 	end
+end
 
-	self.CurrentCategory = category
-	catTitle.Text = category.Name
-	catSub.Text = category.Description or "Channels"
+for _, page in ipairs(pages) do
+	track(page:GetPropertyChangedSignal("Visible"):Connect(function()
+		if not page.Visible then return end
 
-	clearChannels()
+		page.Position = UDim2.new(page.Position.X.Scale, page.Position.X.Offset + 20, page.Position.Y.Scale, page.Position.Y.Offset)
+		local target = UDim2.new(page.Position.X.Scale, page.Position.X.Offset - 20, page.Position.Y.Scale, page.Position.Y.Offset)
+		tw(page, 0.28, { Position = target }, Enum.EasingStyle.Quint)
 
-	for _, group in ipairs(category.Groups) do
-		local groupOpen = true
+		local i = 0
+		for _, c in ipairs(page:GetChildren()) do
+			if c:IsA("Frame") then
+				i = i + 1
+				local orig = c.Position
+				c.Position = UDim2.new(orig.X.Scale, orig.X.Offset, orig.Y.Scale, orig.Y.Offset + 16)
+				c.BackgroundTransparency = 1
+				task.delay(0.02 * i, function()
+					tw(c, 0.32, { Position = orig }, Enum.EasingStyle.Quint)
+					tw(c, 0.28, { BackgroundTransparency = 0 })
+				end)
+			end
+		end
+	end))
+end
 
-		local groupHead = new("TextButton", {
-			Size = UDim2.new(1, 0, 0, 28),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			Text = "",
-			AutoButtonColor = false,
-			ZIndex = 8,
-		})
-		groupHead.Parent = channels
+-- ================ 9. TOGGLE KNOB BOUNCE + GLOW PULSE ================
 
-		local arrow = new("TextLabel", {
-			Position = UDim2.fromOffset(4, 0),
-			Size = UDim2.fromOffset(18, 28),
-			BackgroundTransparency = 1,
-			Text = "⌄",
-			Font = Enum.Font.GothamBold,
-			TextSize = 11,
-			TextColor3 = T.dim,
-			ZIndex = 9,
-		})
-		arrow.Parent = groupHead
+for _, d in ipairs(window:GetDescendants()) do
+	if d:IsA("Frame") and d.Size.X.Offset >= 38 and d.Size.X.Offset <= 56
+		and d.Size.Y.Offset >= 20 and d.Size.Y.Offset <= 28 then
+		-- toggle arka plan olabilir
+		local corner = d:FindFirstChildOfClass("UICorner")
+		if corner and corner.CornerRadius.Offset >= 10 then
+			-- glow pulse ekle
+			local glow = Instance.new("ImageLabel")
+			glow.AnchorPoint = Vector2.new(0.5, 0.5)
+			glow.Position = UDim2.fromScale(0.5, 0.5)
+			glow.Size = UDim2.new(1, 18, 1, 18)
+			glow.BackgroundTransparency = 1
+			glow.Image = "rbxassetid://6015897843"
+			glow.ImageColor3 = ACCENT_A
+			glow.ImageTransparency = 1
+			glow.ScaleType = Enum.ScaleType.Slice
+			glow.SliceCenter = Rect.new(49, 49, 450, 450)
+			glow.ZIndex = (d.ZIndex or 1) - 1
+			glow.Parent = d
 
-		new("TextLabel", {
-			Position = UDim2.fromOffset(23, 0),
-			Size = UDim2.new(1, -28, 1, 0),
-			BackgroundTransparency = 1,
-			Text = string.upper(group.Name),
-			Font = Enum.Font.GothamBlack,
-			TextSize = 9,
-			TextColor3 = T.dim,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			ZIndex = 9,
-		}).Parent = groupHead
-
-		local groupBox = new("Frame", {
-			Size = UDim2.new(1, 0, 0, 0),
-			AutomaticSize = Enum.AutomaticSize.Y,
-			BackgroundTransparency = 1,
-			ZIndex = 8,
-		}, {
-			list(5),
-		})
-		groupBox.Parent = channels
-
-		for _, channel in ipairs(group.Channels) do
-			local b = new("TextButton", {
-				Size = UDim2.new(1, 0, 0, 36),
-				BackgroundColor3 = T.row,
-				BackgroundTransparency = 1,
-				BorderSizePixel = 0,
-				Text = "",
-				AutoButtonColor = false,
-				ZIndex = 9,
-			}, {
-				corner(9),
-			})
-			b.Parent = groupBox
-
-			local hash = new("TextLabel", {
-				Position = UDim2.fromOffset(12, 0),
-				Size = UDim2.fromOffset(22, 36),
-				BackgroundTransparency = 1,
-				Text = channel.Icon or "#",
-				Font = Enum.Font.GothamBlack,
-				TextSize = 14,
-				TextColor3 = T.dim,
-				ZIndex = 10,
-			})
-			hash.Parent = b
-
-			local lbl = new("TextLabel", {
-				Position = UDim2.fromOffset(38, 0),
-				Size = UDim2.new(1, -46, 1, 0),
-				BackgroundTransparency = 1,
-				Text = channel.Name,
-				Font = Enum.Font.GothamMedium,
-				TextSize = 12,
-				TextColor3 = T.sub,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				ZIndex = 10,
-			})
-			lbl.Parent = b
-
-			channel.Button = b
-			channel.NameLabel = lbl
-			channel.Hash = hash
-
-			b.MouseEnter:Connect(function()
-				if Aurora.CurrentChannel ~= channel then
-					tw(b, 0.14, { BackgroundTransparency = 0.35, BackgroundColor3 = T.row })
-					tw(lbl, 0.14, { TextColor3 = T.text })
+			track(d:GetPropertyChangedSignal("BackgroundColor3"):Connect(function()
+				local c = d.BackgroundColor3
+				if c.B > 0.5 and c.R > 0.3 then
+					-- acik
+					tw(glow, 0.3, { ImageTransparency = 0.5 })
+				else
+					tw(glow, 0.3, { ImageTransparency = 1 })
 				end
-			end)
+			end))
+		end
+	end
+end
 
-			b.MouseLeave:Connect(function()
-				if Aurora.CurrentChannel ~= channel then
-					tw(b, 0.14, { BackgroundTransparency = 1 })
-					tw(lbl, 0.14, { TextColor3 = T.sub })
+-- ================ 10. SLIDER KNOB GLOW ================
+
+for _, d in ipairs(window:GetDescendants()) do
+	if d:IsA("Frame") and d.Size.X.Offset >= 13 and d.Size.X.Offset <= 20
+		and d.Size.Y.Offset >= 13 and d.Size.Y.Offset <= 20 then
+		local corner = d:FindFirstChildOfClass("UICorner")
+		local stroke = d:FindFirstChildOfClass("UIStroke")
+		if corner and stroke then
+			-- slider knob gibi gorunuyor
+			local glow = Instance.new("ImageLabel")
+			glow.AnchorPoint = Vector2.new(0.5, 0.5)
+			glow.Position = UDim2.fromScale(0.5, 0.5)
+			glow.Size = UDim2.new(1, 20, 1, 20)
+			glow.BackgroundTransparency = 1
+			glow.Image = "rbxassetid://6015897843"
+			glow.ImageColor3 = stroke.Color
+			glow.ImageTransparency = 0.6
+			glow.ScaleType = Enum.ScaleType.Slice
+			glow.SliceCenter = Rect.new(49, 49, 450, 450)
+			glow.ZIndex = (d.ZIndex or 1) - 1
+			glow.Parent = d
+
+			task.spawn(function()
+				while glow.Parent do
+					tw(glow, 1, { ImageTransparency = 0.8 })
+					task.wait(1)
+					tw(glow, 1, { ImageTransparency = 0.55 })
+					task.wait(1)
 				end
-			end)
-
-			b.MouseButton1Click:Connect(function()
-				Aurora:SelectChannel(channel)
 			end)
 		end
-
-		groupHead.MouseButton1Click:Connect(function()
-			groupOpen = not groupOpen
-			groupBox.Visible = groupOpen
-			tw(arrow, 0.18, { Rotation = groupOpen and 0 or -90 })
-		end)
 	end
+end
 
-	local first
-	for _, g in ipairs(category.Groups) do
-		if g.Channels[1] then
-			first = g.Channels[1]
+-- ================ 11. PENCERE ACILIS ANIMASYONU ================
+
+local origSize = window.Size
+local origPos = window.Position
+
+window.Size = UDim2.new(
+	origSize.X.Scale * 0.9,
+	origSize.X.Offset * 0.9,
+	origSize.Y.Scale * 0.9,
+	origSize.Y.Offset * 0.9
+)
+window.Position = UDim2.new(
+	origPos.X.Scale,
+	origPos.X.Offset,
+	origPos.Y.Scale,
+	origPos.Y.Offset + 20
+)
+window.Rotation = -1.5
+
+tw(window, 0.45, {
+	Size = origSize,
+	Position = origPos,
+	Rotation = 0,
+}, Enum.EasingStyle.Back)
+
+-- ================ 12. NEFES ALAN LOGO ================
+
+for _, d in ipairs(window:GetDescendants()) do
+	if d:IsA("Frame") and d.Size.X.Offset >= 30 and d.Size.X.Offset <= 42
+		and d.Size.Y.Offset == d.Size.X.Offset then
+		local tl = d:FindFirstChildOfClass("TextLabel")
+		if tl and #tl.Text <= 2 then
+			-- logo
+			task.spawn(function()
+				local base = d.Size
+				while d.Parent do
+					tw(d, 1.8, {
+						Size = UDim2.fromOffset(base.X.Offset + 2, base.Y.Offset + 2),
+					}, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+					task.wait(1.8)
+					tw(d, 1.8, { Size = base }, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+					task.wait(1.8)
+				end
+			end)
 			break
 		end
 	end
-
-	if first then
-		self:SelectChannel(first)
-	end
 end
 
-function Aurora:CreateCategory(name, icon, description)
-	local category = {
-		Name = name,
-		Icon = icon or "◆",
-		Description = description,
-		Groups = {},
-	}
-
-	local wrap = new("Frame", {
-		Size = UDim2.fromOffset(54, 54),
-		BackgroundTransparency = 1,
-	})
-	wrap.Parent = railList
-
-	local indicator = new("Frame", {
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(-10, 27),
-		Size = UDim2.fromOffset(4, 0),
-		BackgroundColor3 = T.accent2,
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-	}, {
-		corner(3),
-	})
-	indicator.Parent = wrap
-
-	local btn = new("TextButton", {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(46, 46),
-		BackgroundColor3 = T.row,
-		BorderSizePixel = 0,
-		Text = "",
-		AutoButtonColor = false,
-	}, {
-		corner(14),
-		stroke(T.soft, 1, 0.1),
-	})
-	btn.Parent = wrap
-
-	local iconLbl = new("TextLabel", {
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		Text = category.Icon,
-		Font = Enum.Font.GothamBlack,
-		TextSize = 18,
-		TextColor3 = T.sub,
-	})
-	iconLbl.Parent = btn
-
-	btn.MouseEnter:Connect(function()
-		if Aurora.CurrentCategory ~= category then
-			tw(btn, 0.15, { BackgroundColor3 = T.row2, Size = UDim2.fromOffset(49, 49) }, Enum.EasingStyle.Back)
-			tw(iconLbl, 0.15, { TextColor3 = T.text })
-		end
-	end)
-
-	btn.MouseLeave:Connect(function()
-		if Aurora.CurrentCategory ~= category then
-			tw(btn, 0.15, { BackgroundColor3 = T.row, Size = UDim2.fromOffset(46, 46) })
-			tw(iconLbl, 0.15, { TextColor3 = T.sub })
-		end
-	end)
-
-	btn.MouseButton1Click:Connect(function()
-		self:SelectCategory(category)
-	end)
-
-	category.IconButton = btn
-	category.IconLabel = iconLbl
-	category.Indicator = indicator
-
-	function category:AddGroup(groupName)
-		local group = {
-			Name = groupName,
-			Channels = {},
-		}
-
-		function group:AddChannel(channelName, channelIcon, channelDescription)
-			local channel = {
-				Name = channelName,
-				Icon = channelIcon or "#",
-				Description = channelDescription,
-				Page = createPage(),
-				Sections = {},
-			}
-
-			function channel:AddSection(sectionName, sectionDescription)
-				local sec = {}
-
-				local card = new("Frame", {
-					Size = UDim2.new(1, 0, 0, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-					BackgroundColor3 = T.panel,
-					BackgroundTransparency = 0.02,
-					BorderSizePixel = 0,
-				}, {
-					corner(14),
-					stroke(T.soft, 1, 0.05),
-				})
-				card.Parent = channel.Page
-
-				local head = new("Frame", {
-					Size = UDim2.new(1, 0, 0, 54),
-					BackgroundTransparency = 1,
-				})
-				head.Parent = card
-
-				new("Frame", {
-					Position = UDim2.fromOffset(16, 18),
-					Size = UDim2.fromOffset(4, 18),
-					BackgroundColor3 = T.accent,
-					BorderSizePixel = 0,
-				}, {
-					corner(3),
-					grad(T.accent, T.accent2, 90),
-				}).Parent = head
-
-				new("TextLabel", {
-					Position = UDim2.fromOffset(30, 9),
-					Size = UDim2.new(1, -50, 0, 20),
-					BackgroundTransparency = 1,
-					Text = sectionName,
-					Font = Enum.Font.GothamBlack,
-					TextSize = 13,
-					TextColor3 = T.text,
-					TextXAlignment = Enum.TextXAlignment.Left,
-				}).Parent = head
-
-				new("TextLabel", {
-					Position = UDim2.fromOffset(30, 30),
-					Size = UDim2.new(1, -50, 0, 15),
-					BackgroundTransparency = 1,
-					Text = sectionDescription or "",
-					Font = Enum.Font.GothamMedium,
-					TextSize = 10,
-					TextColor3 = T.dim,
-					TextXAlignment = Enum.TextXAlignment.Left,
-				}).Parent = head
-
-				local body = new("Frame", {
-					Size = UDim2.new(1, 0, 0, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
-					BackgroundTransparency = 1,
-				}, {
-					pad(10, 0, 10, 10),
-					list(8),
-				})
-				body.Parent = card
-
-				local function rowBase(name, desc, h)
-					local r = new("Frame", {
-						Size = UDim2.new(1, 0, 0, h or 54),
-						BackgroundColor3 = T.row,
-						BorderSizePixel = 0,
-					}, {
-						corner(11),
-						stroke(T.soft, 1, 0.25),
-					})
-					r.Parent = body
-
-					new("TextLabel", {
-						Position = UDim2.fromOffset(14, desc and 8 or 0),
-						Size = UDim2.new(1, -155, 0, desc and 20 or (h or 54)),
-						BackgroundTransparency = 1,
-						Text = name,
-						Font = Enum.Font.GothamBold,
-						TextSize = 12,
-						TextColor3 = T.text,
-						TextXAlignment = Enum.TextXAlignment.Left,
-					}).Parent = r
-
-					if desc then
-						new("TextLabel", {
-							Position = UDim2.fromOffset(14, 29),
-							Size = UDim2.new(1, -155, 0, 16),
-							BackgroundTransparency = 1,
-							Text = desc,
-							Font = Enum.Font.GothamMedium,
-							TextSize = 10,
-							TextColor3 = T.dim,
-							TextXAlignment = Enum.TextXAlignment.Left,
-							TextTruncate = Enum.TextTruncate.AtEnd,
-						}).Parent = r
-					end
-
-					r.MouseEnter:Connect(function()
-						tw(r, 0.13, { BackgroundColor3 = T.row2 })
-					end)
-					r.MouseLeave:Connect(function()
-						tw(r, 0.13, { BackgroundColor3 = T.row })
-					end)
-
-					return r
-				end
-
-				function sec:AddLabel(text)
-					local r = new("Frame", {
-						Size = UDim2.new(1, 0, 0, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-						BackgroundColor3 = T.row,
-						BorderSizePixel = 0,
-					}, {
-						corner(11),
-						stroke(T.soft, 1, 0.25),
-						pad(14, 12, 14, 12),
-					})
-					r.Parent = body
-
-					new("TextLabel", {
-						Size = UDim2.new(1, 0, 0, 0),
-						AutomaticSize = Enum.AutomaticSize.Y,
-						BackgroundTransparency = 1,
-						Text = text,
-						Font = Enum.Font.GothamMedium,
-						TextSize = 11,
-						TextColor3 = T.sub,
-						TextWrapped = true,
-						TextXAlignment = Enum.TextXAlignment.Left,
-					}).Parent = r
-				end
-
-				function sec:AddButton(name, desc, cb)
-					if type(desc) == "function" then cb = desc desc = nil end
-					local r = rowBase(name, desc, 54)
-
-					local b = new("TextButton", {
-						AnchorPoint = Vector2.new(1, 0.5),
-						Position = UDim2.new(1, -12, 0.5, 0),
-						Size = UDim2.fromOffset(94, 32),
-						BackgroundColor3 = T.accent,
-						BorderSizePixel = 0,
-						Text = "RUN",
-						Font = Enum.Font.GothamBlack,
-						TextSize = 10,
-						TextColor3 = T.white,
-						AutoButtonColor = false,
-					}, {
-						corner(9),
-						grad(T.accent, T.accent2, 0),
-					})
-					b.Parent = r
-
-					b.MouseButton1Click:Connect(function()
-						tw(b, 0.08, { Size = UDim2.fromOffset(86, 29) })
-						task.delay(0.09, function()
-							if b.Parent then tw(b, 0.16, { Size = UDim2.fromOffset(94, 32) }, Enum.EasingStyle.Back) end
-						end)
-						safe(cb)
-					end)
-				end
-
-				function sec:AddToggle(name, default, cb, flag, desc)
-					local r = rowBase(name, desc, 54)
-					local val = default == true
-					local key = flag or name
-					Aurora.Flags[key] = val
-
-					local bg = new("TextButton", {
-						AnchorPoint = Vector2.new(1, 0.5),
-						Position = UDim2.new(1, -14, 0.5, 0),
-						Size = UDim2.fromOffset(50, 27),
-						BackgroundColor3 = val and T.accent or T.row2,
-						BorderSizePixel = 0,
-						Text = "",
-						AutoButtonColor = false,
-					}, {
-						corner(14),
-					})
-					bg.Parent = r
-
-					local knob = new("Frame", {
-						AnchorPoint = Vector2.new(0, 0.5),
-						Position = val and UDim2.new(1, -24, 0.5, 0) or UDim2.fromOffset(3, 13),
-						Size = UDim2.fromOffset(21, 21),
-						BackgroundColor3 = T.white,
-						BorderSizePixel = 0,
-					}, {
-						corner(11),
-					})
-					knob.Parent = bg
-
-					local control = {}
-
-					function control:Set(v, silent)
-						val = v == true
-						Aurora.Flags[key] = val
-
-						tw(bg, 0.18, { BackgroundColor3 = val and T.accent or T.row2 })
-						tw(knob, 0.22, {
-							Position = val and UDim2.new(1, -24, 0.5, 0) or UDim2.fromOffset(3, 13),
-						}, Enum.EasingStyle.Back)
-
-						if not silent then safe(cb, val) end
-					end
-
-					function control:Get()
-						return val
-					end
-
-					bg.MouseButton1Click:Connect(function()
-						control:Set(not val)
-					end)
-
-					Aurora.Controls[key] = control
-					return control
-				end
-
-				function sec:AddSlider(name, min, max, default, cb, step, flag, desc)
-					local r = rowBase(name, desc, 70)
-					local key = flag or name
-					local val = clamp(default or min, min, max)
-					local dragging = false
-
-					Aurora.Flags[key] = val
-
-					local valueLabel = new("TextLabel", {
-						AnchorPoint = Vector2.new(1, 0),
-						Position = UDim2.new(1, -14, 0, 9),
-						Size = UDim2.fromOffset(80, 18),
-						BackgroundTransparency = 1,
-						Text = fmt(val, step),
-						Font = Enum.Font.GothamBlack,
-						TextSize = 10,
-						TextColor3 = T.accent2,
-						TextXAlignment = Enum.TextXAlignment.Right,
-					})
-					valueLabel.Parent = r
-
-					local track = new("TextButton", {
-						Position = UDim2.new(0, 14, 1, -20),
-						Size = UDim2.new(1, -28, 0, 7),
-						BackgroundColor3 = T.row2,
-						BorderSizePixel = 0,
-						Text = "",
-						AutoButtonColor = false,
-					}, {
-						corner(5),
-					})
-					track.Parent = r
-
-					local fill = new("Frame", {
-						Size = UDim2.fromScale((val - min) / (max - min), 1),
-						BackgroundColor3 = T.accent,
-						BorderSizePixel = 0,
-					}, {
-						corner(5),
-						grad(T.accent, T.accent2, 0),
-					})
-					fill.Parent = track
-
-					local knob = new("Frame", {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale((val - min) / (max - min), 0.5),
-						Size = UDim2.fromOffset(17, 17),
-						BackgroundColor3 = T.white,
-						BorderSizePixel = 0,
-					}, {
-						corner(9),
-						stroke(T.accent2, 2, 0),
-					})
-					knob.Parent = track
-
-					local control = {}
-
-					function control:Set(v, silent)
-						val = round(clamp(v, min, max), step)
-						Aurora.Flags[key] = val
-
-						local pct = (val - min) / (max - min)
-						valueLabel.Text = fmt(val, step)
-
-						tw(fill, 0.1, { Size = UDim2.fromScale(pct, 1) })
-						tw(knob, 0.1, { Position = UDim2.fromScale(pct, 0.5) })
-
-						if not silent then safe(cb, val) end
-					end
-
-					function control:Get()
-						return val
-					end
-
-					local function update(pos)
-						local pct = clamp((pos.X - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
-						control:Set(min + (max - min) * pct)
-					end
-
-					track.InputBegan:Connect(function(i)
-						if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-							dragging = true
-							tw(knob, 0.12, { Size = UDim2.fromOffset(21, 21) }, Enum.EasingStyle.Back)
-							update(i.Position)
-						end
-					end)
-
-					table.insert(Aurora.Connections, UIS.InputChanged:Connect(function(i)
-						if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-							update(i.Position)
-						end
-					end))
-
-					table.insert(Aurora.Connections, UIS.InputEnded:Connect(function(i)
-						if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-							if dragging then
-								dragging = false
-								tw(knob, 0.12, { Size = UDim2.fromOffset(17, 17) })
-							end
-						end
-					end))
-
-					Aurora.Controls[key] = control
-					return control
-				end
-
-				function sec:AddDropdown(name, options, default, cb, flag, desc)
-					local r = rowBase(name, desc, 54)
-					local key = flag or name
-					local val = default or options[1]
-					local open = false
-					Aurora.Flags[key] = val
-
-					local box = new("TextButton", {
-						AnchorPoint = Vector2.new(1, 0.5),
-						Position = UDim2.new(1, -12, 0.5, 0),
-						Size = UDim2.fromOffset(160, 32),
-						BackgroundColor3 = T.row2,
-						BorderSizePixel = 0,
-						Text = "",
-						AutoButtonColor = false,
-						ZIndex = 20,
-					}, {
-						corner(9),
-						stroke(T.stroke, 1, 0.15),
-					})
-					box.Parent = r
-
-					local lbl = new("TextLabel", {
-						Position = UDim2.fromOffset(10, 0),
-						Size = UDim2.new(1, -34, 1, 0),
-						BackgroundTransparency = 1,
-						Text = tostring(val),
-						Font = Enum.Font.GothamBold,
-						TextSize = 10,
-						TextColor3 = T.text,
-						TextXAlignment = Enum.TextXAlignment.Left,
-						TextTruncate = Enum.TextTruncate.AtEnd,
-						ZIndex = 21,
-					})
-					lbl.Parent = box
-
-					local ar = new("TextLabel", {
-						AnchorPoint = Vector2.new(1, 0.5),
-						Position = UDim2.new(1, -8, 0.5, 0),
-						Size = UDim2.fromOffset(20, 20),
-						BackgroundTransparency = 1,
-						Text = "⌄",
-						Font = Enum.Font.GothamBlack,
-						TextSize = 12,
-						TextColor3 = T.dim,
-						ZIndex = 21,
-					})
-					ar.Parent = box
-
-					local menu = new("ScrollingFrame", {
-						AnchorPoint = Vector2.new(1, 0),
-						Position = UDim2.new(1, -12, 1, 4),
-						Size = UDim2.fromOffset(190, math.min(#options * 34 + 10, 180)),
-						BackgroundColor3 = T.panel2,
-						BorderSizePixel = 0,
-						CanvasSize = UDim2.fromOffset(0, 0),
-						AutomaticCanvasSize = Enum.AutomaticSize.Y,
-						ScrollBarThickness = 2,
-						ScrollBarImageColor3 = T.accent,
-						Visible = false,
-						ZIndex = 50,
-					}, {
-						corner(10),
-						stroke(T.stroke, 1, 0),
-						pad(5, 5, 5, 5),
-						list(4),
-					})
-					menu.Parent = r
-
-					local control = {}
-
-					function control:Set(v, silent)
-						val = v
-						Aurora.Flags[key] = val
-						lbl.Text = tostring(v)
-						if not silent then safe(cb, val) end
-					end
-
-					function control:Get()
-						return val
-					end
-
-					for _, opt in ipairs(options) do
-						local item = new("TextButton", {
-							Size = UDim2.new(1, 0, 0, 31),
-							BackgroundColor3 = T.row,
-							BackgroundTransparency = 1,
-							BorderSizePixel = 0,
-							Text = tostring(opt),
-							Font = Enum.Font.GothamMedium,
-							TextSize = 10,
-							TextColor3 = T.sub,
-							AutoButtonColor = false,
-							ZIndex = 51,
-						}, {
-							corner(8),
-						})
-						item.Parent = menu
-
-						item.MouseEnter:Connect(function()
-							tw(item, 0.12, { BackgroundTransparency = 0, TextColor3 = T.text })
-						end)
-						item.MouseLeave:Connect(function()
-							tw(item, 0.12, { BackgroundTransparency = 1, TextColor3 = T.sub })
-						end)
-						item.MouseButton1Click:Connect(function()
-							control:Set(opt)
-							open = false
-							menu.Visible = false
-							tw(ar, 0.16, { Rotation = 0 })
-						end)
-					end
-
-					box.MouseButton1Click:Connect(function()
-						open = not open
-						menu.Visible = open
-						menu.BackgroundTransparency = open and 1 or 0
-						tw(ar, 0.16, { Rotation = open and 180 or 0 })
-						if open then
-							tw(menu, 0.16, { BackgroundTransparency = 0 })
-						end
-					end)
-
-					Aurora.Controls[key] = control
-					return control
-				end
-
-				function sec:AddTextbox(name, placeholder, cb, flag, desc)
-					local r = rowBase(name, desc, 54)
-					local key = flag or name
-					Aurora.Flags[key] = ""
-
-					local box = new("TextBox", {
-						AnchorPoint = Vector2.new(1, 0.5),
-						Position = UDim2.new(1, -12, 0.5, 0),
-						Size = UDim2.fromOffset(185, 32),
-						BackgroundColor3 = T.row2,
-						BorderSizePixel = 0,
-						Text = "",
-						PlaceholderText = placeholder or "Type...",
-						PlaceholderColor3 = T.dim,
-						Font = Enum.Font.GothamMedium,
-						TextSize = 10,
-						TextColor3 = T.text,
-						TextXAlignment = Enum.TextXAlignment.Left,
-						ClearTextOnFocus = false,
-					}, {
-						corner(9),
-						stroke(T.stroke, 1, 0.15),
-						pad(10, 0, 10, 0),
-					})
-					box.Parent = r
-
-					local control = {}
-
-					function control:Set(v, silent)
-						box.Text = tostring(v or "")
-						Aurora.Flags[key] = box.Text
-						if not silent then safe(cb, box.Text) end
-					end
-
-					function control:Get()
-						return box.Text
-					end
-
-					box.Focused:Connect(function()
-						tw(box, 0.14, { BackgroundColor3 = T.panel2 })
-					end)
-
-					box.FocusLost:Connect(function(enter)
-						tw(box, 0.14, { BackgroundColor3 = T.row2 })
-						Aurora.Flags[key] = box.Text
-						safe(cb, box.Text, enter)
-					end)
-
-					Aurora.Controls[key] = control
-					return control
-				end
-
-				table.insert(channel.Sections, sec)
-				return sec
-			end
-
-			table.insert(group.Channels, channel)
-			return channel
-		end
-
-		table.insert(category.Groups, group)
-		return group
-	end
-
-	table.insert(self.Categories, category)
-
-	if not self.CurrentCategory then
-		self:SelectCategory(category)
-	end
-
-	return category
-end
-
-function Aurora:GetValue(flag)
-	return self.Flags[flag]
-end
-
-function Aurora:SetValue(flag, value, silent)
-	local c = self.Controls[flag]
-	if c and c.Set then
-		c:Set(value, silent)
-	else
-		self.Flags[flag] = value
-	end
-end
-
-function Aurora:SetAccent(nameOrA, b)
-	local a
-	if typeof(nameOrA) == "string" and ACCENTS[nameOrA] then
-		a, b = ACCENTS[nameOrA][1], ACCENTS[nameOrA][2]
-	else
-		a = nameOrA
-	end
-
-	if not a then return end
-	T.accent = a
-	T.accent2 = b or a
-
-	borderGlow.UIGradient.Color = ColorSequence.new(T.accent, T.accent2)
-	logo.UIGradient.Color = ColorSequence.new(T.accent, T.accent2)
-	bgGlowA.UIGradient.Color = ColorSequence.new(T.accent, T.accent2)
-	bgGlowB.UIGradient.Color = ColorSequence.new(T.accent2, T.accent)
-end
-
-function Aurora:SetMobileMenu(state)
-	Aurora.MobileOpen = state == true
-	overlay.Visible = Aurora.MobileOpen
-	tw(channelPanel, 0.24, {
-		Position = Aurora.MobileOpen and UDim2.fromOffset(74, 0) or UDim2.fromOffset(-220, 0),
-	})
-	tw(rail, 0.24, {
-		Position = Aurora.MobileOpen and UDim2.fromOffset(0, 0) or UDim2.fromOffset(-80, 0),
-	})
-end
-
-function Aurora:Toggle()
-	Aurora.Open = not Aurora.Open
-
-	if Aurora.Open then
-		holder.Visible = true
-		holder.Position = UDim2.fromScale(0.5, 0.53)
-		tw(holder, 0.28, { Position = UDim2.fromScale(0.5, 0.5) }, Enum.EasingStyle.Back)
-	else
-		local out = tw(holder, 0.2, { Position = UDim2.fromScale(0.5, 0.53) })
-		out.Completed:Connect(function()
-			if not Aurora.Open then holder.Visible = false end
-		end)
-	end
-end
-
-function Aurora:Destroy()
-	for _, c in ipairs(Aurora.Connections) do
-		pcall(function() c:Disconnect() end)
-	end
-	gui:Destroy()
-end
-
-local dragging = false
-local dragStart
-local startPos
-
-top.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		dragStart = i.Position
-		startPos = holder.Position
-	end
-end)
-
-table.insert(Aurora.Connections, UIS.InputChanged:Connect(function(i)
-	if dragging and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-		local d = i.Position - dragStart
-		holder.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-	end
-end))
-
-table.insert(Aurora.Connections, UIS.InputEnded:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-		dragging = false
-	end
-end))
-
-local minimized = false
-
-minBtn.MouseButton1Click:Connect(function()
-	minimized = not minimized
-
-	if minimized then
-		channelPanel.Visible = false
-		rail.Visible = false
-		content.Visible = false
-		minBtn.Text = "+"
-		tw(holder, 0.24, { Size = UDim2.fromOffset(940, 65) })
-	else
-		channelPanel.Visible = true
-		rail.Visible = true
-		content.Visible = true
-		minBtn.Text = "−"
-		tw(holder, 0.28, { Size = UDim2.fromOffset(940, 610) }, Enum.EasingStyle.Back)
-	end
-end)
-
-closeBtn.MouseButton1Click:Connect(function()
-	Aurora:Toggle()
-end)
-
-menuBtn.MouseButton1Click:Connect(function()
-	Aurora:SetMobileMenu(not Aurora.MobileOpen)
-end)
-
-overlay.MouseButton1Click:Connect(function()
-	Aurora:SetMobileMenu(false)
-end)
-
-table.insert(Aurora.Connections, UIS.InputBegan:Connect(function(i, processed)
-	if processed then return end
-	if i.KeyCode == Enum.KeyCode.RightControl then
-		Aurora:Toggle()
-	end
-end))
-
-local function responsive()
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-
-	local vp = cam.ViewportSize
-	local mobile = vp.X < 760
-	local sx = (vp.X - 22) / 940
-	local sy = (vp.Y - 22) / 610
-
-	if mobile then
-		holder.Size = UDim2.new(1, -12, 1, -12)
-		holder.Position = UDim2.fromScale(0.5, 0.5)
-		scale.Scale = 1
-
-		menuBtn.Visible = true
-		logo.Visible = false
-		title.Position = UDim2.fromOffset(62, 10)
-		subtitle.Position = UDim2.fromOffset(63, 34)
-
-		rail.Position = Aurora.MobileOpen and UDim2.fromOffset(0, 0) or UDim2.fromOffset(-80, 0)
-		channelPanel.Position = Aurora.MobileOpen and UDim2.fromOffset(74, 0) or UDim2.fromOffset(-220, 0)
-		rail.ZIndex = 90
-		channelPanel.ZIndex = 91
-
-		content.Position = UDim2.fromOffset(0, 0)
-		content.Size = UDim2.new(1, 0, 1, 0)
-	else
-		holder.Size = UDim2.fromOffset(940, 610)
-		scale.Scale = clamp(math.min(sx, sy, 1), 0.55, 1)
-
-		menuBtn.Visible = false
-		logo.Visible = true
-		title.Position = UDim2.fromOffset(66, 10)
-		subtitle.Position = UDim2.fromOffset(67, 34)
-
-		rail.Position = UDim2.fromOffset(0, 0)
-		channelPanel.Position = UDim2.fromOffset(74, 0)
-		rail.ZIndex = 1
-		channelPanel.ZIndex = 5
-
-		content.Position = UDim2.fromOffset(279, 0)
-		content.Size = UDim2.new(1, -279, 1, 0)
-
-		overlay.Visible = false
-		Aurora.MobileOpen = false
-	end
-end
-
-table.insert(Aurora.Connections, RunService.RenderStepped:Connect(function(dt)
-	local t = os.clock()
-	bgGlowA.Position = UDim2.fromOffset(-120 + math.sin(t * 0.42) * 18, -100 + math.cos(t * 0.31) * 12)
-	bgGlowB.Position = UDim2.new(1, 140 + math.cos(t * 0.33) * 18, 1, 120 + math.sin(t * 0.29) * 12)
-end))
-
-if workspace.CurrentCamera then
-	table.insert(Aurora.Connections, workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(responsive))
-end
-
----------------------------------------------------------------------
--- EXAMPLE STRUCTURE
--- Burayı kendi oyun özelliklerinle değiştir.
----------------------------------------------------------------------
-
-local dashboard = Aurora:CreateCategory("Dashboard", "⌂", "Main channels")
-
-local general = dashboard:AddGroup("General")
-local overview = general:AddChannel("Overview", "#", "Status and quick actions")
-local quick = general:AddChannel("Quick Actions", "⚡", "Fast buttons and toggles")
-
-local ov = overview:AddSection("Welcome", "Aurora style remake")
-ov:AddLabel("Bu sürüm eski Aurora mantığına daha yakın: solda category rail, yanında channel listesi, içeride section/control yapısı var.")
-ov:AddButton("Show Notification", "Test animation and notification", function()
-	Aurora:Notify("Aurora X", "V2 channel UI loaded correctly.", 3, "success")
-end)
-
-local qs = quick:AddSection("Quick Toggles", "Example controls")
-qs:AddToggle("Example ESP", false, function(v)
-	print("Example ESP:", v)
-end, "ExampleESP", "Callback bağlayıp kendi sistemini çalıştır")
-qs:AddSlider("Example Range", 10, 500, 150, function(v)
-	print("Range:", v)
-end, 5, "ExampleRange", "Touch + mouse slider")
-
-local player = Aurora:CreateCategory("Player", "◉", "Player systems")
-
-local movement = player:AddGroup("Movement")
-local movementCh = movement:AddChannel("Movement", "#", "Speed, jump and movement tools")
-local teleportCh = movement:AddChannel("Teleport", "◇", "Teleport channels")
-
-local ms = movementCh:AddSection("Movement Settings", "Bind these to your own scripts")
-ms:AddToggle("Speed Enabled", false, function(v)
-	print("Speed Enabled:", v)
-end, "SpeedEnabled")
-ms:AddSlider("WalkSpeed", 16, 150, 32, function(v)
-	print("WalkSpeed:", v)
-end, 1, "WalkSpeed")
-ms:AddSlider("Jump Power", 50, 250, 80, function(v)
-	print("Jump Power:", v)
-end, 1, "JumpPower")
-
-local ts = teleportCh:AddSection("Teleport Tools", "Placeholder actions")
-ts:AddTextbox("Location Name", "Type location...", function(text)
-	print("Location:", text)
-end, "LocationName")
-ts:AddButton("Go Back", "Connect to previous position logic", function()
-	Aurora:Notify("Teleport", "Go Back clicked.", 2, "warn")
-end)
-
-local visuals = Aurora:CreateCategory("Visuals", "✦", "Sky and display")
-
-local sky = visuals:AddGroup("Sky")
-local skyCh = sky:AddChannel("Sky Presets", "#", "Environment presets")
-local effectCh = sky:AddChannel("Effects", "✧", "Particles and visual detail")
-
-local skySec = skyCh:AddSection("Sky System", "Connect to your sky module")
-skySec:AddDropdown("Sky Preset", { "Default", "Aurora", "Midnight", "Sunset", "Storm", "Nebula" }, "Aurora", function(v)
-	print("Sky:", v)
-end, "SkyPreset")
-skySec:AddSlider("Sky Time", 0, 24, 18, function(v)
-	print("Sky Time:", v)
-end, 0.25, "SkyTime")
-
-local fxSec = effectCh:AddSection("Effects", "Visual intensity and particles")
-fxSec:AddToggle("Particles", true, function(v)
-	print("Particles:", v)
-end, "Particles")
-fxSec:AddSlider("Density", 0, 2, 1, function(v)
-	print("Density:", v)
-end, 0.05, "Density")
-
-local settings = Aurora:CreateCategory("Settings", "⚙", "UI settings")
-
-local appearance = settings:AddGroup("Appearance")
-local themeCh = appearance:AddChannel("Theme", "#", "Color and scale")
-local configCh = appearance:AddChannel("Config", "▣", "Save/load placeholder")
-
-local th = themeCh:AddSection("Theme Pack", "Aurora gradient presets")
-th:AddDropdown("Accent Preset", { "Aurora", "Royal", "Candy", "Toxic", "Fire", "Ice" }, "Aurora", function(v)
-	Aurora:SetAccent(v)
-	Aurora:Notify("Theme", v .. " applied.", 2, "success")
-end, "AccentPreset")
-th:AddSlider("Menu Scale", 0.65, 1.2, 1, function(v)
-	scale.Scale = v
-end, 0.05, "MenuScale")
-
-local cfg = configCh:AddSection("Config", "Hook your save system here")
-cfg:AddTextbox("Config Name", "e.g. ESP on", function(v)
-	print("Config name:", v)
-end, "ConfigName")
-cfg:AddButton("Save Current UI", "Placeholder save action", function()
-	Aurora:Notify("Config", "Save callback clicked.", 3, "success")
-end)
-cfg:AddButton("Load Selected Config", "Placeholder load action", function()
-	Aurora:Notify("Config", "Load callback clicked.", 3, "warn")
-end)
-
-responsive()
-
-holder.Size = UDim2.fromOffset(900, 580)
-holder.Position = UDim2.fromScale(0.5, 0.525)
-tw(holder, 0.42, {
-	Size = UDim2.fromOffset(940, 610),
-	Position = UDim2.fromScale(0.5, 0.5),
-}, Enum.EasingStyle.Back)
-
-task.delay(0.35, function()
-	Aurora:Notify("Aurora X", "Channel remake loaded.", 3, "success")
-end)
-
-_G.AuroraX = Aurora
-return Aurora
+print("[Aurora FX] efektler yuklendi")
