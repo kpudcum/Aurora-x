@@ -6058,14 +6058,34 @@ local function vRecoverHumanoid(hum)
 	end
 end
 
+local function vPromptWorldPos(pr)
+	local par = pr and pr.Parent
+	if not par then return nil end
+	if par:IsA("Attachment") then return par.WorldPosition end
+	if par:IsA("BasePart") then return par.Position end
+	if par:IsA("Model") then
+		local p = par.PrimaryPart or par:FindFirstChildWhichIsA("BasePart", true)
+		return p and p.Position or nil
+	end
+	local bp = par:FindFirstAncestorWhichIsA("BasePart")
+	return bp and bp.Position or nil
+end
+
 local function vTriggerPrompt(pr)
 	if not pr or not pr:IsA("ProximityPrompt") or not pr.Enabled then return end
 	if vFirePromptFn then
 		pcall(vFirePromptFn, pr)
 	else
 		pcall(function()
+			local orig = pr.HoldDuration
+			if orig > 0 then pr.HoldDuration = 0 end
 			pr:InputHoldBegin()
-			task.delay(0.05, function() pcall(function() pr:InputHoldEnd() end) end)
+			task.delay(0.06, function()
+				pcall(function() pr:InputHoldEnd() end)
+				if orig > 0 and not (VadiCfg.Defense and VadiCfg.Defense.InstantPrompt) then
+					pcall(function() pr.HoldDuration = orig end)
+				end
+			end)
 		end)
 	end
 end
@@ -6263,13 +6283,36 @@ vConnect(RunService.RenderStepped, function(dt)
 		end)
 	end
 
-	-- 8b) Mahkum (axis) tarafinda Auto Frisk Loot acikken yakindaki cop kutusunu otomatik ac/topla (0 lag: vKnownPrompts)
+	-- 8b) Auto Frisk Loot:
+	--     - Polis/Ust Yonetim (allied): birini tutuklayinca Kontrol'e basmadan otomatik OfficerAction("frisk") gonderir ve esyalarini alir
+	--     - Mahkum/Suclu (axis): cop kutusunun yanindayken (<= 14 stud) copu otomatik acar ve icindekileri toplar
 	if def and def.AutoFrisk and myChar and myHum and myHum.Health > 0 then
 		vPromptAcc += dt
-		if vPromptAcc >= 0.65 then
+		if vPromptAcc >= 0.45 then
 			vPromptAcc = 0
 			pcall(function()
-				if vGetMyFaction() ~= "axis" then return end
+				local fac = vGetMyFaction()
+				if fac == "allied" then
+					local cuffs = vFindHandcuffsTool(myChar)
+					local vars = cuffs and cuffs:FindFirstChild("Variables")
+					local cuffing = vars and vars:FindFirstChild("CharacterCuffing")
+					local targetVal = cuffing and cuffing:IsA("ValueBase") and cuffing.Value or nil
+					if targetVal then
+						if VadiState.lastAutoFriskCuffed ~= targetVal then
+							VadiState.lastAutoFriskCuffed = targetVal
+							local hcRem = cuffs:FindFirstChild("Remotes")
+							local offAct = hcRem and hcRem:FindFirstChild("OfficerAction")
+							if offAct and offAct:IsA("RemoteEvent") then
+								pcall(function() offAct:FireServer("frisk") end)
+							end
+						end
+					else
+						VadiState.lastAutoFriskCuffed = nil
+					end
+					return
+				end
+
+				-- Mahkum / Suclu (axis): yakindaki cop kutusu prompt'unu (Attachment dahil) otomatik tetikle
 				if not vPromptScanned then vEnsurePromptScan(false) end
 				local myRoot = myChar:FindFirstChild("HumanoidRootPart")
 				if not myRoot then return end
@@ -6280,14 +6323,25 @@ vConnect(RunService.RenderStepped, function(dt)
 						local isBin = (binsFolder and pr:IsDescendantOf(binsFolder))
 						if not isBin then
 							local par = pr.Parent
-							local nm = string.lower((par and par.Name or "") .. " " .. (pr.ActionText or "") .. " " .. (pr.ObjectText or ""))
-							if string.find(nm, "bin", 1, true) or string.find(nm, "trash", 1, true) or string.find(nm, "cop", 1, true) then
+							local anc = par and par.Parent
+							local nm = string.lower(
+								(par and par.Name or "") .. " "
+								.. (anc and anc.Name or "") .. " "
+								.. (pr.ActionText or "") .. " "
+								.. (pr.ObjectText or "") .. " "
+								.. (pr.Name or "")
+							)
+							if string.find(nm, "bin", 1, true)
+								or string.find(nm, "trash", 1, true)
+								or string.find(nm, "frisk", 1, true)
+								or string.find(nm, "cop", 1, true)
+							then
 								isBin = true
 							end
 						end
 						if isBin then
-							local part = vGetPartOf(pr.Parent)
-							if part and (part.Position - myPos).Magnitude <= 12 then
+							local pos = vPromptWorldPos(pr)
+							if pos and (pos - myPos).Magnitude <= 14 then
 								vTriggerPrompt(pr)
 								break
 							end
@@ -6368,9 +6422,16 @@ vConnect(RunService.RenderStepped, function(dt)
 							local targetPart = nearestChar:FindFirstChild("Torso") or nearestChar:FindFirstChild("UpperTorso") or nearestRoot
 							VadiState.arrestBusy = true
 							task.spawn(function()
-								pcall(function()
-									capFn:InvokeServer("start", targetPart)
+								local okCap, resCap = pcall(function()
+									return capFn:InvokeServer("start", targetPart)
 								end)
+								if okCap and resCap and VadiCfg.Defense and VadiCfg.Defense.AutoFrisk then
+									local offAct = hcRem:FindFirstChild("OfficerAction")
+									if offAct and offAct:IsA("RemoteEvent") then
+										task.wait(0.1)
+										pcall(function() offAct:FireServer("frisk") end)
+									end
+								end
 								VadiState.arrestBusy = false
 							end)
 						end
