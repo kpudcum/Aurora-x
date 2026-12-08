@@ -5943,10 +5943,32 @@ end
 
 VadiHandlers.ApplyGuardBarrier = vSyncGuardBarrier
 
--- fireproximityprompt varsa HoldDuration=0.01 tut (böylece tek basista/dokunusta
--- PromptButtonHoldBegan her zaman tetiklenir ve sunucuya aninda tamamlatir).
+-- Prompt onbellegi (workspace:GetDescendants() dongusunu tamamen kaldirir, mobilde 0 kasma)
+local vKnownPrompts = {}
+local vPromptScanned = false
+
+local function vTrackPrompt(d)
+	if d and d:IsA("ProximityPrompt") then
+		vKnownPrompts[d] = true
+		if VadiCfg.Defense and VadiCfg.Defense.InstantPrompt then
+			local orig = d:GetAttribute("_AuraOrigHold")
+			if orig == nil then
+				pcall(function() d:SetAttribute("_AuraOrigHold", d.HoldDuration) end)
+				orig = d.HoldDuration
+			end
+			if type(orig) == "number" and orig > 0 then
+				local targetHold = vFirePromptFn and 0.01 or 0
+				if d.HoldDuration ~= targetHold then
+					pcall(function() d.HoldDuration = targetHold end)
+				end
+			end
+		end
+	end
+end
+
 local function vZeroPrompt(pr)
 	if not pr or not pr:IsA("ProximityPrompt") then return end
+	vKnownPrompts[pr] = true
 	if pr:GetAttribute("_AuraOrigHold") == nil then
 		pcall(function() pr:SetAttribute("_AuraOrigHold", pr.HoldDuration) end)
 	end
@@ -5958,16 +5980,37 @@ local function vZeroPrompt(pr)
 	end
 end
 
--- StreamingEnabled / yeni olusan tum ProximityPrompt'lari aninda yakala (PC + Mobil)
-vConnect(workspace.DescendantAdded, function(d)
-	if VadiCfg.Defense and VadiCfg.Defense.InstantPrompt and d:IsA("ProximityPrompt") then
-		vZeroPrompt(d)
-	end
+local function vEnsurePromptScan(applyNow)
+	if vPromptScanned then return end
+	vPromptScanned = true
+	task.spawn(function()
+		local list = workspace:GetDescendants()
+		for i = 1, #list do
+			local d = list[i]
+			if d:IsA("ProximityPrompt") then
+				vKnownPrompts[d] = true
+				if applyNow and VadiCfg.Defense and VadiCfg.Defense.InstantPrompt then
+					vZeroPrompt(d)
+				end
+			end
+			-- Mobilde kare donmasini onlemek icin 400 nesnede bir nefes al
+			if i % 400 == 0 then task.wait() end
+		end
+	end)
+end
+
+-- StreamingEnabled / yeni olusan tum ProximityPrompt'lari O(1) olarak yakala (PC + Mobil)
+vConnect(workspace.DescendantAdded, vTrackPrompt)
+vConnect(workspace.DescendantRemoving, function(d)
+	if vKnownPrompts[d] then vKnownPrompts[d] = nil end
 end)
 
 vConnect(vPromptSvc.PromptShown, function(pr)
-	if VadiCfg.Defense and VadiCfg.Defense.InstantPrompt and pr and pr:IsA("ProximityPrompt") then
-		vZeroPrompt(pr)
+	if pr and pr:IsA("ProximityPrompt") then
+		vKnownPrompts[pr] = true
+		if VadiCfg.Defense and VadiCfg.Defense.InstantPrompt then
+			vZeroPrompt(pr)
+		end
 	end
 end)
 
@@ -5981,16 +6024,21 @@ vConnect(vPromptSvc.PromptButtonHoldBegan, function(pr)
 end)
 
 VadiHandlers.ApplyInstantPrompts = function(on)
-	for _, d in ipairs(workspace:GetDescendants()) do
-		if d:IsA("ProximityPrompt") then
+	if on and not vPromptScanned then
+		vEnsurePromptScan(true)
+	end
+	for pr in pairs(vKnownPrompts) do
+		if pr and pr.Parent then
 			if on then
-				vZeroPrompt(d)
+				vZeroPrompt(pr)
 			else
-				local orig = d:GetAttribute("_AuraOrigHold")
+				local orig = pr:GetAttribute("_AuraOrigHold")
 				if type(orig) == "number" then
-					pcall(function() d.HoldDuration = orig end)
+					pcall(function() pr.HoldDuration = orig end)
 				end
 			end
+		else
+			vKnownPrompts[pr] = nil
 		end
 	end
 end
@@ -6215,15 +6263,37 @@ vConnect(RunService.RenderStepped, function(dt)
 		end)
 	end
 
-	-- 8b) Instant Interact periyodik tarama (StreamingEnabled / sunucunun sifirladigi promptlar icin)
-	if def and def.InstantPrompt then
+	-- 8b) Mahkum (axis) tarafinda Auto Frisk Loot acikken yakindaki cop kutusunu otomatik ac/topla (0 lag: vKnownPrompts)
+	if def and def.AutoFrisk and myChar and myHum and myHum.Health > 0 then
 		vPromptAcc += dt
-		if vPromptAcc >= 1.5 then
+		if vPromptAcc >= 0.65 then
 			vPromptAcc = 0
 			pcall(function()
-				for _, d in ipairs(workspace:GetDescendants()) do
-					if d:IsA("ProximityPrompt") and d.HoldDuration > 0 then
-						vZeroPrompt(d)
+				if vGetMyFaction() ~= "axis" then return end
+				if not vPromptScanned then vEnsurePromptScan(false) end
+				local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+				if not myRoot then return end
+				local myPos = myRoot.Position
+				local binsFolder = workspace:FindFirstChild("unorganized_map_bins")
+				for pr in pairs(vKnownPrompts) do
+					if pr and pr.Parent and pr.Enabled then
+						local isBin = (binsFolder and pr:IsDescendantOf(binsFolder))
+						if not isBin then
+							local par = pr.Parent
+							local nm = string.lower((par and par.Name or "") .. " " .. (pr.ActionText or "") .. " " .. (pr.ObjectText or ""))
+							if string.find(nm, "bin", 1, true) or string.find(nm, "trash", 1, true) or string.find(nm, "cop", 1, true) then
+								isBin = true
+							end
+						end
+						if isBin then
+							local part = vGetPartOf(pr.Parent)
+							if part and (part.Position - myPos).Magnitude <= 12 then
+								vTriggerPrompt(pr)
+								break
+							end
+						end
+					elseif not (pr and pr.Parent) then
+						vKnownPrompts[pr] = nil
 					end
 				end
 			end)
