@@ -1,315 +1,2253 @@
--- Nova UI | sekmeli, suruklenebilir arayuz
+--[[
+	Aurora X UI Remake
+	Modern dark UI with purple/blue Aurora gradients
+	Mobile + PC compatible
+	Single-file Luau implementation
+
+	Recommended placement:
+	StarterPlayer > StarterPlayerScripts > LocalScript
+
+	This file contains UI infrastructure and demo controls only.
+	Connect your own game systems through control callbacks or Aurora:GetValue().
+]]
+
+---------------------------------------------------------------------
+-- SERVICES
+---------------------------------------------------------------------
+
+local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
+local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
+
+local LocalPlayer = Players.LocalPlayer
+
+---------------------------------------------------------------------
+-- CLEANUP
+---------------------------------------------------------------------
+
+local GUI_NAME = "AuroraXRemake"
+
+local guiParent = LocalPlayer:WaitForChild("PlayerGui")
+local previousGui = guiParent:FindFirstChild(GUI_NAME)
+
+if previousGui then
+	previousGui:Destroy()
+end
+
+---------------------------------------------------------------------
+-- THEME
+---------------------------------------------------------------------
 
 local Theme = {
-    Background = Color3.fromRGB(18, 18, 24),
-    Element    = Color3.fromRGB(30, 30, 40),
-    Hover      = Color3.fromRGB(40, 40, 54),
-    Accent     = Color3.fromRGB(124, 92, 255),
-    Text       = Color3.fromRGB(235, 235, 245),
-    SubText    = Color3.fromRGB(150, 150, 165),
-    Stroke     = Color3.fromRGB(48, 48, 60),
+	Background = Color3.fromRGB(8, 10, 18),
+	BackgroundSecondary = Color3.fromRGB(12, 15, 27),
+	Sidebar = Color3.fromRGB(11, 13, 24),
+
+	Surface = Color3.fromRGB(18, 21, 36),
+	SurfaceHover = Color3.fromRGB(23, 27, 46),
+	SurfaceActive = Color3.fromRGB(28, 32, 54),
+
+	Stroke = Color3.fromRGB(47, 52, 77),
+	StrokeSoft = Color3.fromRGB(31, 35, 54),
+
+	Text = Color3.fromRGB(241, 243, 250),
+	TextSecondary = Color3.fromRGB(166, 172, 198),
+	TextMuted = Color3.fromRGB(106, 113, 142),
+
+	Accent = Color3.fromRGB(131, 91, 255),
+	AccentSecondary = Color3.fromRGB(53, 156, 255),
+
+	Success = Color3.fromRGB(74, 222, 128),
+	Warning = Color3.fromRGB(251, 191, 36),
+	Danger = Color3.fromRGB(248, 113, 113),
+
+	Radius = 10,
+	AnimationSpeed = 0.22,
 }
-local TOGGLE_KEY = Enum.KeyCode.RightShift
 
-local function create(class, props, children)
-    local obj = Instance.new(class)
-    for _, child in ipairs(children or {}) do child.Parent = obj end
-    for k, v in pairs(props or {}) do obj[k] = v end
-    return obj
+local AccentPresets = {
+	Aurora = {
+		Color3.fromRGB(131, 91, 255),
+		Color3.fromRGB(53, 156, 255),
+	},
+	Cyan = {
+		Color3.fromRGB(34, 211, 238),
+		Color3.fromRGB(59, 130, 246),
+	},
+	Sunset = {
+		Color3.fromRGB(244, 63, 94),
+		Color3.fromRGB(249, 115, 22),
+	},
+	Mint = {
+		Color3.fromRGB(52, 211, 153),
+		Color3.fromRGB(34, 211, 238),
+	},
+	Royal = {
+		Color3.fromRGB(79, 70, 229),
+		Color3.fromRGB(168, 85, 247),
+	},
+}
+
+---------------------------------------------------------------------
+-- HELPERS
+---------------------------------------------------------------------
+
+local function create(className, properties, children)
+	local instance = Instance.new(className)
+
+	for property, value in pairs(properties or {}) do
+		instance[property] = value
+	end
+
+	for _, child in ipairs(children or {}) do
+		child.Parent = instance
+	end
+
+	return instance
 end
 
-local function tween(obj, props, t)
-    TweenService:Create(obj, TweenInfo.new(t or 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+local function addCorner(parent, radius)
+	local corner = create("UICorner", {
+		CornerRadius = UDim.new(0, radius or Theme.Radius),
+	})
+	corner.Parent = parent
+	return corner
 end
 
-local function corner(r) return create("UICorner", {CornerRadius = UDim.new(0, r or 8)}) end
-local function stroke() return create("UIStroke", {Color = Theme.Stroke, Thickness = 1}) end
-
-local function isClick(input)
-    return input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch
-end
-local function isMove(input)
-    return input.UserInputType == Enum.UserInputType.MouseMovement
-        or input.UserInputType == Enum.UserInputType.Touch
-end
-
-local Library = {}
-
-function Library:CreateWindow(title)
-    local parent = (gethui and gethui()) or CoreGui
-    local old = parent:FindFirstChild("NovaUI")
-    if old then old:Destroy() end
-
-    local connections = {}
-    local function connect(signal, fn)
-        local c = signal:Connect(fn)
-        table.insert(connections, c)
-        return c
-    end
-
-    local gui = create("ScreenGui", {
-        Name = "NovaUI", ResetOnSpawn = false,
-        ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Parent = parent,
-    })
-
-    local main = create("Frame", {
-        Size = UDim2.fromOffset(520, 340), Position = UDim2.fromScale(0.5, 0.5),
-        AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = Theme.Background,
-        BorderSizePixel = 0, Parent = gui,
-    }, {corner(10), stroke()})
-
-    -- Ust bar
-    local topbar = create("Frame", {
-        Size = UDim2.new(1, 0, 0, 40), BackgroundTransparency = 1, Parent = main,
-    })
-    create("TextLabel", {
-        Size = UDim2.new(1, -60, 1, 0), Position = UDim2.fromOffset(14, 0),
-        BackgroundTransparency = 1, Text = title or "Nova UI",
-        TextColor3 = Theme.Text, Font = Enum.Font.GothamBold, TextSize = 15,
-        TextXAlignment = Enum.TextXAlignment.Left, Parent = topbar,
-    })
-    local close = create("TextButton", {
-        Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -34, 0, 7),
-        BackgroundColor3 = Theme.Element, Text = "X", TextColor3 = Theme.SubText,
-        Font = Enum.Font.GothamBold, TextSize = 12, AutoButtonColor = false, Parent = topbar,
-    }, {corner(6)})
-    create("Frame", {
-        Size = UDim2.new(1, 0, 0, 1), Position = UDim2.fromOffset(0, 40),
-        BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = main,
-    })
-
-    -- Sol sekme listesi
-    local sidebar = create("Frame", {
-        Size = UDim2.new(0, 130, 1, -41), Position = UDim2.fromOffset(0, 41),
-        BackgroundTransparency = 1, Parent = main,
-    }, {
-        create("UIListLayout", {Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder}),
-        create("UIPadding", {
-            PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 10),
-        }),
-    })
-    create("Frame", {
-        Size = UDim2.new(0, 1, 1, -41), Position = UDim2.fromOffset(130, 41),
-        BackgroundColor3 = Theme.Stroke, BorderSizePixel = 0, Parent = main,
-    })
-
-    local content = create("Frame", {
-        Size = UDim2.new(1, -131, 1, -41), Position = UDim2.fromOffset(131, 41),
-        BackgroundTransparency = 1, Parent = main,
-    })
-
-    -- Surukleme
-    local dragging, dragStart, startPos = false, nil, nil
-    connect(topbar.InputBegan, function(input)
-        if isClick(input) then
-            dragging, dragStart, startPos = true, input.Position, main.Position
-        end
-    end)
-    connect(UserInputService.InputChanged, function(input)
-        if dragging and isMove(input) then
-            local d = input.Position - dragStart
-            main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X,
-                                      startPos.Y.Scale, startPos.Y.Offset + d.Y)
-        end
-    end)
-    connect(UserInputService.InputEnded, function(input)
-        if isClick(input) then dragging = false end
-    end)
-
-    -- Gizle / goster
-    connect(UserInputService.InputBegan, function(input, processed)
-        if not processed and input.KeyCode == TOGGLE_KEY then
-            gui.Enabled = not gui.Enabled
-        end
-    end)
-
-    local Window = {}
-    local tabs = {}
-
-    function Window:Destroy()
-        for _, c in ipairs(connections) do c:Disconnect() end
-        gui:Destroy()
-    end
-    close.MouseButton1Click:Connect(function() Window:Destroy() end)
-
-    function Window:CreateTab(name)
-        local button = create("TextButton", {
-            Size = UDim2.new(1, 0, 0, 30), BackgroundColor3 = Theme.Element,
-            BackgroundTransparency = 1, Text = name, TextColor3 = Theme.SubText,
-            Font = Enum.Font.GothamMedium, TextSize = 13, AutoButtonColor = false,
-            Parent = sidebar,
-        }, {corner(6)})
-
-        local page = create("ScrollingFrame", {
-            Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, BorderSizePixel = 0,
-            ScrollBarThickness = 3, ScrollBarImageColor3 = Theme.Accent,
-            CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-            Visible = false, Parent = content,
-        }, {
-            create("UIListLayout", {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder}),
-            create("UIPadding", {
-                PaddingTop = UDim.new(0, 12), PaddingBottom = UDim.new(0, 12),
-                PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 12),
-            }),
-        })
-
-        local function select()
-            for _, t in ipairs(tabs) do
-                t.page.Visible = false
-                tween(t.button, {BackgroundTransparency = 1, TextColor3 = Theme.SubText})
-            end
-            page.Visible = true
-            tween(button, {BackgroundTransparency = 0, TextColor3 = Theme.Text})
-        end
-        button.MouseButton1Click:Connect(select)
-        table.insert(tabs, {button = button, page = page})
-        if #tabs == 1 then select() end
-
-        local Tab = {}
-
-        function Tab:Label(text)
-            return create("TextLabel", {
-                Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1, Text = text,
-                TextColor3 = Theme.SubText, Font = Enum.Font.Gotham, TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Left, Parent = page,
-            })
-        end
-
-        function Tab:Button(text, callback)
-            local btn = create("TextButton", {
-                Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element, Text = text,
-                TextColor3 = Theme.Text, Font = Enum.Font.GothamMedium, TextSize = 13,
-                AutoButtonColor = false, Parent = page,
-            }, {corner(8), stroke()})
-            btn.MouseEnter:Connect(function() tween(btn, {BackgroundColor3 = Theme.Hover}) end)
-            btn.MouseLeave:Connect(function() tween(btn, {BackgroundColor3 = Theme.Element}) end)
-            btn.MouseButton1Click:Connect(function()
-                tween(btn, {BackgroundColor3 = Theme.Accent}, 0.08)
-                task.delay(0.12, function() tween(btn, {BackgroundColor3 = Theme.Element}) end)
-                if callback then task.spawn(callback) end
-            end)
-            return btn
-        end
-
-        function Tab:Toggle(text, default, callback)
-            local state = default == true
-            local holder = create("TextButton", {
-                Size = UDim2.new(1, 0, 0, 36), BackgroundColor3 = Theme.Element, Text = "",
-                AutoButtonColor = false, Parent = page,
-            }, {corner(8), stroke()})
-            create("TextLabel", {
-                Size = UDim2.new(1, -70, 1, 0), Position = UDim2.fromOffset(12, 0),
-                BackgroundTransparency = 1, Text = text, TextColor3 = Theme.Text,
-                Font = Enum.Font.GothamMedium, TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Left, Parent = holder,
-            })
-            local switch = create("Frame", {
-                Size = UDim2.fromOffset(36, 18), Position = UDim2.new(1, -48, 0.5, -9),
-                BackgroundColor3 = Theme.Background, BorderSizePixel = 0, Parent = holder,
-            }, {corner(9)})
-            local knob = create("Frame", {
-                Size = UDim2.fromOffset(14, 14), Position = UDim2.fromOffset(2, 2),
-                BackgroundColor3 = Theme.SubText, BorderSizePixel = 0, Parent = switch,
-            }, {corner(7)})
-
-            local function render()
-                tween(switch, {BackgroundColor3 = state and Theme.Accent or Theme.Background})
-                tween(knob, {
-                    Position = state and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
-                    BackgroundColor3 = state and Theme.Text or Theme.SubText,
-                })
-            end
-            render()
-
-            local api = {}
-            function api:Set(value)
-                state = value == true
-                render()
-                if callback then task.spawn(callback, state) end
-            end
-            holder.MouseButton1Click:Connect(function() api:Set(not state) end)
-            return api
-        end
-
-        function Tab:Slider(text, min, max, default, callback)
-            local value = math.clamp(default or min, min, max)
-            local holder = create("Frame", {
-                Size = UDim2.new(1, 0, 0, 50), BackgroundColor3 = Theme.Element,
-                BorderSizePixel = 0, Parent = page,
-            }, {corner(8), stroke()})
-            create("TextLabel", {
-                Size = UDim2.new(1, -80, 0, 20), Position = UDim2.fromOffset(12, 6),
-                BackgroundTransparency = 1, Text = text, TextColor3 = Theme.Text,
-                Font = Enum.Font.GothamMedium, TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Left, Parent = holder,
-            })
-            local valueLabel = create("TextLabel", {
-                Size = UDim2.fromOffset(60, 20), Position = UDim2.new(1, -72, 0, 6),
-                BackgroundTransparency = 1, Text = tostring(value), TextColor3 = Theme.SubText,
-                Font = Enum.Font.Gotham, TextSize = 13,
-                TextXAlignment = Enum.TextXAlignment.Right, Parent = holder,
-            })
-            local bar = create("Frame", {
-                Size = UDim2.new(1, -24, 0, 6), Position = UDim2.fromOffset(12, 34),
-                BackgroundColor3 = Theme.Background, BorderSizePixel = 0, Parent = holder,
-            }, {corner(3)})
-            local fill = create("Frame", {
-                Size = UDim2.fromScale((value - min) / (max - min), 1),
-                BackgroundColor3 = Theme.Accent, BorderSizePixel = 0, Parent = bar,
-            }, {corner(3)})
-
-            local function set(v)
-                value = math.clamp(math.floor(v + 0.5), min, max)
-                fill.Size = UDim2.fromScale((value - min) / (max - min), 1)
-                valueLabel.Text = tostring(value)
-                if callback then task.spawn(callback, value) end
-            end
-            local function fromInput(input)
-                local pct = math.clamp((input.Position.X - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
-                set(min + (max - min) * pct)
-            end
-
-            local sliding = false
-            connect(holder.InputBegan, function(input)
-                if isClick(input) then sliding = true; fromInput(input) end
-            end)
-            connect(UserInputService.InputChanged, function(input)
-                if sliding and isMove(input) then fromInput(input) end
-            end)
-            connect(UserInputService.InputEnded, function(input)
-                if isClick(input) then sliding = false end
-            end)
-
-            return {Set = function(_, v) set(v) end}
-        end
-
-        return Tab
-    end
-
-    return Window
+local function addStroke(parent, color, thickness, transparency)
+	local stroke = create("UIStroke", {
+		Color = color or Theme.Stroke,
+		Thickness = thickness or 1,
+		Transparency = transparency or 0,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	})
+	stroke.Parent = parent
+	return stroke
 end
 
--- ORNEK KULLANIM
-local Window = Library:CreateWindow("Nova UI")
+local function addPadding(parent, left, top, right, bottom)
+	local padding = create("UIPadding", {
+		PaddingLeft = UDim.new(0, left or 0),
+		PaddingTop = UDim.new(0, top or 0),
+		PaddingRight = UDim.new(0, right or 0),
+		PaddingBottom = UDim.new(0, bottom or 0),
+	})
+	padding.Parent = parent
+	return padding
+end
 
-local Main = Window:CreateTab("Ana")
-Main:Label("Genel ayarlar")
-Main:Button("Buton", function()
-    print("Butona basildi")
+local function addList(parent, padding, horizontal)
+	local layout = create("UIListLayout", {
+		Padding = UDim.new(0, padding or 0),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		FillDirection = horizontal
+			and Enum.FillDirection.Horizontal
+			or Enum.FillDirection.Vertical,
+	})
+	layout.Parent = parent
+	return layout
+end
+
+local function addGradient(parent, colorA, colorB, rotation)
+	local gradient = create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, colorA),
+			ColorSequenceKeypoint.new(1, colorB),
+		}),
+		Rotation = rotation or 0,
+	})
+	gradient.Parent = parent
+	return gradient
+end
+
+local function tween(instance, duration, properties, style, direction)
+	local animation = TweenService:Create(
+		instance,
+		TweenInfo.new(
+			duration or Theme.AnimationSpeed,
+			style or Enum.EasingStyle.Quint,
+			direction or Enum.EasingDirection.Out
+		),
+		properties
+	)
+
+	animation:Play()
+	return animation
+end
+
+local function safeCall(callback, ...)
+	if not callback then
+		return
+	end
+
+	local success, message = pcall(callback, ...)
+
+	if not success then
+		warn("[Aurora X callback error]: " .. tostring(message))
+	end
+end
+
+local function clamp(value, minimum, maximum)
+	return math.max(minimum, math.min(maximum, value))
+end
+
+local function roundToStep(value, step)
+	if not step or step <= 0 then
+		return value
+	end
+
+	return math.floor(value / step + 0.5) * step
+end
+
+local function formatNumber(value, step)
+	if step and step < 1 then
+		local decimals = math.max(1, math.ceil(-math.log10(step)))
+		return string.format("%." .. decimals .. "f", value)
+	end
+
+	return tostring(math.floor(value + 0.5))
+end
+
+local function pointInside(guiObject, point)
+	local position = guiObject.AbsolutePosition
+	local size = guiObject.AbsoluteSize
+
+	return point.X >= position.X
+		and point.X <= position.X + size.X
+		and point.Y >= position.Y
+		and point.Y <= position.Y + size.Y
+end
+
+---------------------------------------------------------------------
+-- ROOT
+---------------------------------------------------------------------
+
+local ScreenGui = create("ScreenGui", {
+	Name = GUI_NAME,
+	ResetOnSpawn = false,
+	IgnoreGuiInset = false,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	DisplayOrder = 100,
+})
+
+ScreenGui.Parent = guiParent
+
+local Overlay = create("TextButton", {
+	Name = "Overlay",
+	Text = "",
+	AutoButtonColor = false,
+	BackgroundColor3 = Color3.new(0, 0, 0),
+	BackgroundTransparency = 0.42,
+	BorderSizePixel = 0,
+	Size = UDim2.fromScale(1, 1),
+	Visible = false,
+	ZIndex = 30,
+})
+
+Overlay.Parent = ScreenGui
+
+local WindowHolder = create("Frame", {
+	Name = "WindowHolder",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5),
+	Size = UDim2.fromOffset(920, 600),
+	BackgroundTransparency = 1,
+})
+
+WindowHolder.Parent = ScreenGui
+
+local WindowScale = create("UIScale", {
+	Scale = 1,
+})
+
+WindowScale.Parent = WindowHolder
+
+local WindowShadow = create("ImageLabel", {
+	Name = "Shadow",
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.515),
+	Size = UDim2.new(1, 80, 1, 80),
+	BackgroundTransparency = 1,
+	Image = "rbxassetid://6015897843",
+	ImageColor3 = Color3.new(0, 0, 0),
+	ImageTransparency = 0.25,
+	ScaleType = Enum.ScaleType.Slice,
+	SliceCenter = Rect.new(49, 49, 450, 450),
+})
+
+WindowShadow.Parent = WindowHolder
+
+local Window = create("Frame", {
+	Name = "Window",
+	Size = UDim2.fromScale(1, 1),
+	BackgroundColor3 = Theme.Background,
+	BorderSizePixel = 0,
+	ClipsDescendants = true,
+})
+
+addCorner(Window, 16)
+addStroke(Window, Theme.Stroke, 1, 0.15)
+Window.Parent = WindowHolder
+
+local AuroraGlow = create("Frame", {
+	Name = "AuroraGlow",
+	Position = UDim2.fromOffset(0, 0),
+	Size = UDim2.new(1, 0, 0, 3),
+	BackgroundColor3 = Theme.Accent,
+	BorderSizePixel = 0,
+})
+
+local MainGradient = addGradient(
+	AuroraGlow,
+	Theme.Accent,
+	Theme.AccentSecondary,
+	0
+)
+
+AuroraGlow.Parent = Window
+
+---------------------------------------------------------------------
+-- TOP BAR
+---------------------------------------------------------------------
+
+local Topbar = create("Frame", {
+	Name = "Topbar",
+	Position = UDim2.fromOffset(0, 3),
+	Size = UDim2.new(1, 0, 0, 65),
+	BackgroundColor3 = Theme.BackgroundSecondary,
+	BorderSizePixel = 0,
+})
+
+Topbar.Parent = Window
+
+local BrandIcon = create("Frame", {
+	Name = "BrandIcon",
+	Position = UDim2.fromOffset(18, 15),
+	Size = UDim2.fromOffset(35, 35),
+	BackgroundColor3 = Theme.Accent,
+	BorderSizePixel = 0,
+})
+
+addCorner(BrandIcon, 10)
+local BrandGradient = addGradient(
+	BrandIcon,
+	Theme.Accent,
+	Theme.AccentSecondary,
+	45
+)
+BrandIcon.Parent = Topbar
+
+local BrandLetter = create("TextLabel", {
+	Size = UDim2.fromScale(1, 1),
+	BackgroundTransparency = 1,
+	Text = "A",
+	Font = Enum.Font.GothamBold,
+	TextSize = 19,
+	TextColor3 = Color3.new(1, 1, 1),
+})
+
+BrandLetter.Parent = BrandIcon
+
+local Title = create("TextLabel", {
+	Name = "Title",
+	Position = UDim2.fromOffset(66, 11),
+	Size = UDim2.new(1, -220, 0, 24),
+	BackgroundTransparency = 1,
+	Text = "AURORA X",
+	Font = Enum.Font.GothamBold,
+	TextSize = 17,
+	TextColor3 = Theme.Text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+Title.Parent = Topbar
+
+local Subtitle = create("TextLabel", {
+	Name = "Subtitle",
+	Position = UDim2.fromOffset(66, 34),
+	Size = UDim2.new(1, -220, 0, 18),
+	BackgroundTransparency = 1,
+	Text = "MODERN INTERFACE • REMAKE",
+	Font = Enum.Font.GothamMedium,
+	TextSize = 10,
+	TextColor3 = Theme.TextMuted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+Subtitle.Parent = Topbar
+
+local TopActions = create("Frame", {
+	AnchorPoint = Vector2.new(1, 0.5),
+	Position = UDim2.new(1, -16, 0.5, 0),
+	Size = UDim2.fromOffset(88, 36),
+	BackgroundTransparency = 1,
+})
+
+addList(TopActions, 8, true)
+TopActions.Parent = Topbar
+
+local function createTopButton(text)
+	local button = create("TextButton", {
+		Size = UDim2.fromOffset(36, 36),
+		BackgroundColor3 = Theme.Surface,
+		BorderSizePixel = 0,
+		Text = text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 16,
+		TextColor3 = Theme.TextSecondary,
+		AutoButtonColor = false,
+	})
+
+	addCorner(button, 9)
+	addStroke(button, Theme.StrokeSoft, 1, 0)
+
+	button.MouseEnter:Connect(function()
+		tween(button, 0.15, {
+			BackgroundColor3 = Theme.SurfaceHover,
+			TextColor3 = Theme.Text,
+		})
+	end)
+
+	button.MouseLeave:Connect(function()
+		tween(button, 0.15, {
+			BackgroundColor3 = Theme.Surface,
+			TextColor3 = Theme.TextSecondary,
+		})
+	end)
+
+	button.Parent = TopActions
+	return button
+end
+
+local MinimizeButton = createTopButton("−")
+local CloseButton = createTopButton("×")
+
+---------------------------------------------------------------------
+-- SIDEBAR
+---------------------------------------------------------------------
+
+local Sidebar = create("Frame", {
+	Name = "Sidebar",
+	Position = UDim2.fromOffset(0, 68),
+	Size = UDim2.new(0, 210, 1, -68),
+	BackgroundColor3 = Theme.Sidebar,
+	BorderSizePixel = 0,
+})
+
+Sidebar.Parent = Window
+
+local SidebarLine = create("Frame", {
+	AnchorPoint = Vector2.new(1, 0),
+	Position = UDim2.fromScale(1, 0),
+	Size = UDim2.new(0, 1, 1, 0),
+	BackgroundColor3 = Theme.StrokeSoft,
+	BorderSizePixel = 0,
+})
+
+SidebarLine.Parent = Sidebar
+
+local NavigationLabel = create("TextLabel", {
+	Position = UDim2.fromOffset(18, 18),
+	Size = UDim2.new(1, -36, 0, 18),
+	BackgroundTransparency = 1,
+	Text = "NAVIGATION",
+	Font = Enum.Font.GothamBold,
+	TextSize = 10,
+	TextColor3 = Theme.TextMuted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+NavigationLabel.Parent = Sidebar
+
+local TabList = create("ScrollingFrame", {
+	Name = "TabList",
+	Position = UDim2.fromOffset(12, 46),
+	Size = UDim2.new(1, -24, 1, -126),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	CanvasSize = UDim2.fromOffset(0, 0),
+	AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	ScrollBarThickness = 2,
+	ScrollBarImageColor3 = Theme.Accent,
+})
+
+addList(TabList, 6)
+TabList.Parent = Sidebar
+
+local ProfileCard = create("Frame", {
+	Name = "ProfileCard",
+	AnchorPoint = Vector2.new(0, 1),
+	Position = UDim2.new(0, 12, 1, -12),
+	Size = UDim2.new(1, -24, 0, 62),
+	BackgroundColor3 = Theme.Surface,
+	BorderSizePixel = 0,
+})
+
+addCorner(ProfileCard, 11)
+addStroke(ProfileCard, Theme.StrokeSoft, 1, 0)
+ProfileCard.Parent = Sidebar
+
+local Avatar = create("ImageLabel", {
+	Position = UDim2.fromOffset(10, 11),
+	Size = UDim2.fromOffset(40, 40),
+	BackgroundColor3 = Theme.SurfaceActive,
+	BorderSizePixel = 0,
+	Image = "",
+})
+
+addCorner(Avatar, 20)
+Avatar.Parent = ProfileCard
+
+task.spawn(function()
+	local success, content = pcall(
+		Players.GetUserThumbnailAsync,
+		Players,
+		LocalPlayer.UserId,
+		Enum.ThumbnailType.HeadShot,
+		Enum.ThumbnailSize.Size100x100
+	)
+
+	if success then
+		Avatar.Image = content
+	end
 end)
-Main:Toggle("Toggle", false, function(state)
-    print("Toggle:", state)
-end)
-Main:Slider("Slider", 0, 100, 50, function(value)
-    print("Deger:", value)
+
+local Username = create("TextLabel", {
+	Position = UDim2.fromOffset(60, 11),
+	Size = UDim2.new(1, -70, 0, 20),
+	BackgroundTransparency = 1,
+	Text = LocalPlayer.DisplayName,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	TextColor3 = Theme.Text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+
+Username.Parent = ProfileCard
+
+local UserTag = create("TextLabel", {
+	Position = UDim2.fromOffset(60, 31),
+	Size = UDim2.new(1, -70, 0, 17),
+	BackgroundTransparency = 1,
+	Text = "@" .. LocalPlayer.Name,
+	Font = Enum.Font.GothamMedium,
+	TextSize = 10,
+	TextColor3 = Theme.TextMuted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextTruncate = Enum.TextTruncate.AtEnd,
+})
+
+UserTag.Parent = ProfileCard
+
+---------------------------------------------------------------------
+-- CONTENT
+---------------------------------------------------------------------
+
+local Content = create("Frame", {
+	Name = "Content",
+	Position = UDim2.fromOffset(210, 68),
+	Size = UDim2.new(1, -210, 1, -68),
+	BackgroundColor3 = Theme.Background,
+	BorderSizePixel = 0,
+})
+
+Content.Parent = Window
+
+local PageHeader = create("Frame", {
+	Name = "PageHeader",
+	Position = UDim2.fromOffset(24, 20),
+	Size = UDim2.new(1, -48, 0, 54),
+	BackgroundTransparency = 1,
+})
+
+PageHeader.Parent = Content
+
+local PageTitle = create("TextLabel", {
+	Size = UDim2.new(1, 0, 0, 29),
+	BackgroundTransparency = 1,
+	Text = "Dashboard",
+	Font = Enum.Font.GothamBold,
+	TextSize = 23,
+	TextColor3 = Theme.Text,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+PageTitle.Parent = PageHeader
+
+local PageDescription = create("TextLabel", {
+	Position = UDim2.fromOffset(0, 31),
+	Size = UDim2.new(1, 0, 0, 20),
+	BackgroundTransparency = 1,
+	Text = "Overview and quick controls",
+	Font = Enum.Font.GothamMedium,
+	TextSize = 11,
+	TextColor3 = Theme.TextMuted,
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+
+PageDescription.Parent = PageHeader
+
+local Pages = create("Frame", {
+	Name = "Pages",
+	Position = UDim2.fromOffset(24, 82),
+	Size = UDim2.new(1, -48, 1, -100),
+	BackgroundTransparency = 1,
+	ClipsDescendants = true,
+})
+
+Pages.Parent = Content
+
+---------------------------------------------------------------------
+-- MOBILE NAVIGATION
+---------------------------------------------------------------------
+
+local MobileMenuButton = create("TextButton", {
+	Name = "MobileMenu",
+	Position = UDim2.fromOffset(12, 14),
+	Size = UDim2.fromOffset(38, 38),
+	BackgroundColor3 = Theme.Surface,
+	BorderSizePixel = 0,
+	Text = "☰",
+	Font = Enum.Font.GothamBold,
+	TextSize = 17,
+	TextColor3 = Theme.Text,
+	AutoButtonColor = false,
+	Visible = false,
+	ZIndex = 10,
+})
+
+addCorner(MobileMenuButton, 9)
+MobileMenuButton.Parent = Topbar
+
+---------------------------------------------------------------------
+-- AURORA OBJECT
+---------------------------------------------------------------------
+
+local Aurora = {
+	Flags = {},
+	Controls = {},
+	Tabs = {},
+	Connections = {},
+	CurrentTab = nil,
+	Opened = true,
+	Minimized = false,
+	SidebarOpen = false,
+	AccentHooks = {},
+	Destroyed = false,
+}
+
+---------------------------------------------------------------------
+-- NOTIFICATIONS
+---------------------------------------------------------------------
+
+local NotificationContainer = create("Frame", {
+	Name = "Notifications",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -18, 1, -18),
+	Size = UDim2.fromOffset(330, 500),
+	BackgroundTransparency = 1,
+	ZIndex = 50,
+})
+
+local NotificationList = create("UIListLayout", {
+	Padding = UDim.new(0, 9),
+	HorizontalAlignment = Enum.HorizontalAlignment.Right,
+	VerticalAlignment = Enum.VerticalAlignment.Bottom,
+	SortOrder = Enum.SortOrder.LayoutOrder,
+})
+
+NotificationList.Parent = NotificationContainer
+NotificationContainer.Parent = ScreenGui
+
+function Aurora:Notify(titleText, message, duration, notificationType)
+	if self.Destroyed then
+		return
+	end
+
+	duration = duration or 3
+	notificationType = notificationType or "info"
+
+	local color = Theme.Accent
+
+	if notificationType == "success" then
+		color = Theme.Success
+	elseif notificationType == "warning" then
+		color = Theme.Warning
+	elseif notificationType == "error" then
+		color = Theme.Danger
+	end
+
+	local card = create("Frame", {
+		Size = UDim2.fromOffset(320, 82),
+		BackgroundColor3 = Theme.Surface,
+		BackgroundTransparency = 0.04,
+		BorderSizePixel = 0,
+		ZIndex = 51,
+	})
+
+	addCorner(card, 12)
+	addStroke(card, Theme.Stroke, 1, 0.1)
+
+	local bar = create("Frame", {
+		Size = UDim2.fromOffset(4, 82),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		ZIndex = 52,
+	})
+
+	addCorner(bar, 4)
+	bar.Parent = card
+
+	local notificationTitle = create("TextLabel", {
+		Position = UDim2.fromOffset(18, 13),
+		Size = UDim2.new(1, -34, 0, 20),
+		BackgroundTransparency = 1,
+		Text = tostring(titleText or "Notification"),
+		Font = Enum.Font.GothamBold,
+		TextSize = 13,
+		TextColor3 = Theme.Text,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 52,
+	})
+
+	notificationTitle.Parent = card
+
+	local notificationMessage = create("TextLabel", {
+		Position = UDim2.fromOffset(18, 35),
+		Size = UDim2.new(1, -34, 0, 31),
+		BackgroundTransparency = 1,
+		Text = tostring(message or ""),
+		Font = Enum.Font.GothamMedium,
+		TextSize = 11,
+		TextColor3 = Theme.TextSecondary,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		ZIndex = 52,
+	})
+
+	notificationMessage.Parent = card
+	card.Parent = NotificationContainer
+
+	card.Position = UDim2.fromOffset(350, 0)
+	card.BackgroundTransparency = 1
+
+	tween(card, 0.35, {
+		Position = UDim2.fromOffset(0, 0),
+		BackgroundTransparency = 0.04,
+	}, Enum.EasingStyle.Back)
+
+	task.delay(duration, function()
+		if not card.Parent then
+			return
+		end
+
+		tween(card, 0.25, {
+			Position = UDim2.fromOffset(350, 0),
+			BackgroundTransparency = 1,
+		})
+
+		task.delay(0.27, function()
+			if card then
+				card:Destroy()
+			end
+		end)
+	end)
+end
+
+---------------------------------------------------------------------
+-- TAB AND SECTION SYSTEM
+---------------------------------------------------------------------
+
+function Aurora:AddTab(name, icon, description)
+	local tab = {
+		Name = tostring(name),
+		Description = description or "Manage " .. string.lower(tostring(name)),
+		Sections = {},
+	}
+
+	local button = create("TextButton", {
+		Name = tab.Name,
+		Size = UDim2.new(1, 0, 0, 42),
+		BackgroundColor3 = Theme.Surface,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Text = "",
+		AutoButtonColor = false,
+	})
+
+	addCorner(button, 9)
+	button.Parent = TabList
+
+	local indicator = create("Frame", {
+		Position = UDim2.fromOffset(0, 9),
+		Size = UDim2.fromOffset(3, 24),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+	})
+
+	addCorner(indicator, 2)
+	indicator.Parent = button
+
+	local iconLabel = create("TextLabel", {
+		Position = UDim2.fromOffset(13, 0),
+		Size = UDim2.fromOffset(28, 42),
+		BackgroundTransparency = 1,
+		Text = icon or "•",
+		Font = Enum.Font.GothamBold,
+		TextSize = 15,
+		TextColor3 = Theme.TextMuted,
+	})
+
+	iconLabel.Parent = button
+
+	local nameLabel = create("TextLabel", {
+		Position = UDim2.fromOffset(45, 0),
+		Size = UDim2.new(1, -55, 1, 0),
+		BackgroundTransparency = 1,
+		Text = tab.Name,
+		Font = Enum.Font.GothamMedium,
+		TextSize = 12,
+		TextColor3 = Theme.TextSecondary,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	})
+
+	nameLabel.Parent = button
+
+	local page = create("ScrollingFrame", {
+		Name = tab.Name .. "Page",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		CanvasSize = UDim2.fromOffset(0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.Accent,
+		Visible = false,
+	})
+
+	addPadding(page, 0, 0, 8, 12)
+	addList(page, 12)
+	page.Parent = Pages
+
+	tab.Button = button
+	tab.Indicator = indicator
+	tab.IconLabel = iconLabel
+	tab.NameLabel = nameLabel
+	tab.Page = page
+
+	function tab:Select()
+		for _, otherTab in ipairs(Aurora.Tabs) do
+			local selected = otherTab == self
+
+			otherTab.Page.Visible = selected
+
+			tween(otherTab.Button, 0.18, {
+				BackgroundTransparency = selected and 0 or 1,
+				BackgroundColor3 = selected and Theme.SurfaceActive or Theme.Surface,
+			})
+
+			tween(otherTab.Indicator, 0.18, {
+				BackgroundTransparency = selected and 0 or 1,
+			})
+
+			tween(otherTab.IconLabel, 0.18, {
+				TextColor3 = selected and Theme.AccentSecondary or Theme.TextMuted,
+			})
+
+			tween(otherTab.NameLabel, 0.18, {
+				TextColor3 = selected and Theme.Text or Theme.TextSecondary,
+			})
+		end
+
+		Aurora.CurrentTab = self
+		PageTitle.Text = self.Name
+		PageDescription.Text = self.Description
+
+		if Aurora.SidebarOpen then
+			Aurora:SetSidebar(false)
+		end
+	end
+
+	button.MouseButton1Click:Connect(function()
+		tab:Select()
+	end)
+
+	button.MouseEnter:Connect(function()
+		if Aurora.CurrentTab ~= tab then
+			tween(button, 0.15, {
+				BackgroundTransparency = 0.45,
+				BackgroundColor3 = Theme.SurfaceHover,
+			})
+		end
+	end)
+
+	button.MouseLeave:Connect(function()
+		if Aurora.CurrentTab ~= tab then
+			tween(button, 0.15, {
+				BackgroundTransparency = 1,
+			})
+		end
+	end)
+
+	function tab:AddSection(sectionName, sectionDescription, collapsed)
+		local section = {
+			Name = tostring(sectionName),
+			Collapsed = collapsed == true,
+		}
+
+		local card = create("Frame", {
+			Name = section.Name,
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			BackgroundColor3 = Theme.Surface,
+			BorderSizePixel = 0,
+		})
+
+		addCorner(card, 12)
+		addStroke(card, Theme.StrokeSoft, 1, 0)
+		card.Parent = page
+
+		local header = create("TextButton", {
+			Name = "Header",
+			Size = UDim2.new(1, 0, 0, 52),
+			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			Text = "",
+			AutoButtonColor = false,
+		})
+
+		header.Parent = card
+
+		local sectionAccent = create("Frame", {
+			Position = UDim2.fromOffset(15, 18),
+			Size = UDim2.fromOffset(4, 16),
+			BackgroundColor3 = Theme.Accent,
+			BorderSizePixel = 0,
+		})
+
+		addCorner(sectionAccent, 2)
+		sectionAccent.Parent = header
+
+		local sectionTitle = create("TextLabel", {
+			Position = UDim2.fromOffset(29, 8),
+			Size = UDim2.new(1, -75, 0, 21),
+			BackgroundTransparency = 1,
+			Text = section.Name,
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			TextColor3 = Theme.Text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		sectionTitle.Parent = header
+
+		local sectionSub = create("TextLabel", {
+			Position = UDim2.fromOffset(29, 28),
+			Size = UDim2.new(1, -75, 0, 16),
+			BackgroundTransparency = 1,
+			Text = sectionDescription or "",
+			Font = Enum.Font.GothamMedium,
+			TextSize = 10,
+			TextColor3 = Theme.TextMuted,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Visible = sectionDescription ~= nil,
+		})
+
+		sectionSub.Parent = header
+
+		local arrow = create("TextLabel", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -25, 0.5, 0),
+			Size = UDim2.fromOffset(24, 24),
+			BackgroundTransparency = 1,
+			Text = "⌄",
+			Font = Enum.Font.GothamBold,
+			TextSize = 15,
+			TextColor3 = Theme.TextMuted,
+			Rotation = section.Collapsed and -90 or 0,
+		})
+
+		arrow.Parent = header
+
+		local body = create("Frame", {
+			Name = "Body",
+			Position = UDim2.fromOffset(0, 52),
+			Size = UDim2.new(1, 0, 0, 0),
+			AutomaticSize = section.Collapsed
+				and Enum.AutomaticSize.None
+				or Enum.AutomaticSize.Y,
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Visible = not section.Collapsed,
+		})
+
+		addPadding(body, 10, 0, 10, 10)
+		addList(body, 7)
+		body.Parent = card
+
+		section.Card = card
+		section.Header = header
+		section.Body = body
+		section.Arrow = arrow
+
+		function section:SetCollapsed(state)
+			self.Collapsed = state == true
+
+			if self.Collapsed then
+				self.Body.AutomaticSize = Enum.AutomaticSize.None
+				self.Body.Size = UDim2.new(1, 0, 0, self.Body.AbsoluteSize.Y)
+				self.Body.ClipsDescendants = true
+
+				tween(self.Arrow, 0.2, {
+					Rotation = -90,
+				})
+
+				local closing = tween(self.Body, 0.22, {
+					Size = UDim2.new(1, 0, 0, 0),
+				})
+
+				closing.Completed:Connect(function()
+					if self.Collapsed then
+						self.Body.Visible = false
+					end
+				end)
+			else
+				self.Body.Visible = true
+				self.Body.AutomaticSize = Enum.AutomaticSize.Y
+				self.Body.Size = UDim2.new(1, 0, 0, 0)
+				self.Body.ClipsDescendants = false
+
+				tween(self.Arrow, 0.2, {
+					Rotation = 0,
+				})
+			end
+		end
+
+		header.MouseButton1Click:Connect(function()
+			section:SetCollapsed(not section.Collapsed)
+		end)
+
+		local function createControlBase(controlName, controlDescription, height)
+			local row = create("Frame", {
+				Name = tostring(controlName),
+				Size = UDim2.new(1, 0, 0, height or 54),
+				BackgroundColor3 = Theme.BackgroundSecondary,
+				BorderSizePixel = 0,
+			})
+
+			addCorner(row, 9)
+			addStroke(row, Theme.StrokeSoft, 1, 0.25)
+			row.Parent = body
+
+			local controlTitle = create("TextLabel", {
+				Position = UDim2.fromOffset(13, controlDescription and 8 or 0),
+				Size = UDim2.new(1, -130, 0, controlDescription and 20 or (height or 54)),
+				BackgroundTransparency = 1,
+				Text = tostring(controlName),
+				Font = Enum.Font.GothamMedium,
+				TextSize = 11,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			})
+
+			controlTitle.Parent = row
+
+			if controlDescription then
+				local descriptionLabel = create("TextLabel", {
+					Position = UDim2.fromOffset(13, 28),
+					Size = UDim2.new(1, -130, 0, 17),
+					BackgroundTransparency = 1,
+					Text = tostring(controlDescription),
+					Font = Enum.Font.GothamMedium,
+					TextSize = 9,
+					TextColor3 = Theme.TextMuted,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+
+				descriptionLabel.Parent = row
+			end
+
+			row.MouseEnter:Connect(function()
+				tween(row, 0.15, {
+					BackgroundColor3 = Theme.SurfaceHover,
+				})
+			end)
+
+			row.MouseLeave:Connect(function()
+				tween(row, 0.15, {
+					BackgroundColor3 = Theme.BackgroundSecondary,
+				})
+			end)
+
+			return row, controlTitle
+		end
+
+		function section:AddLabel(text)
+			local row = create("Frame", {
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundColor3 = Theme.BackgroundSecondary,
+				BorderSizePixel = 0,
+			})
+
+			addCorner(row, 9)
+			addStroke(row, Theme.StrokeSoft, 1, 0.25)
+			addPadding(row, 13, 11, 13, 11)
+			row.Parent = body
+
+			local textLabel = create("TextLabel", {
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Text = tostring(text),
+				Font = Enum.Font.GothamMedium,
+				TextSize = 10,
+				TextColor3 = Theme.TextSecondary,
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			})
+
+			textLabel.Parent = row
+			return textLabel
+		end
+
+		function section:AddButton(controlName, descriptionText, callback)
+			if type(descriptionText) == "function" then
+				callback = descriptionText
+				descriptionText = nil
+			end
+
+			local row = createControlBase(controlName, descriptionText, 54)
+
+			local action = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(82, 32),
+				BackgroundColor3 = Theme.Accent,
+				BorderSizePixel = 0,
+				Text = "RUN",
+				Font = Enum.Font.GothamBold,
+				TextSize = 10,
+				TextColor3 = Color3.new(1, 1, 1),
+				AutoButtonColor = false,
+			})
+
+			addCorner(action, 8)
+			addGradient(action, Theme.Accent, Theme.AccentSecondary, 0)
+			action.Parent = row
+
+			action.MouseButton1Click:Connect(function()
+				tween(action, 0.08, {
+					Size = UDim2.fromOffset(76, 29),
+				})
+
+				task.delay(0.09, function()
+					if action.Parent then
+						tween(action, 0.15, {
+							Size = UDim2.fromOffset(82, 32),
+						})
+					end
+				end)
+
+				safeCall(callback)
+			end)
+
+			return {
+				Instance = row,
+				Fire = function()
+					safeCall(callback)
+				end,
+			}
+		end
+
+		function section:AddToggle(controlName, defaultValue, callback, flag, descriptionText)
+			local row = createControlBase(controlName, descriptionText, 54)
+			local value = defaultValue == true
+			local flagName = flag or controlName
+
+			Aurora.Flags[flagName] = value
+
+			local toggle = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -13, 0.5, 0),
+				Size = UDim2.fromOffset(46, 25),
+				BackgroundColor3 = value and Theme.Accent or Theme.SurfaceActive,
+				BorderSizePixel = 0,
+				Text = "",
+				AutoButtonColor = false,
+			})
+
+			addCorner(toggle, 13)
+			toggle.Parent = row
+
+			local knob = create("Frame", {
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = value
+					and UDim2.new(1, -22, 0.5, 0)
+					or UDim2.fromOffset(3, 12),
+				Size = UDim2.fromOffset(19, 19),
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0,
+			})
+
+			addCorner(knob, 10)
+			knob.Parent = toggle
+
+			local controller = {}
+
+			function controller:Set(newValue, silent)
+				value = newValue == true
+				Aurora.Flags[flagName] = value
+
+				tween(toggle, 0.2, {
+					BackgroundColor3 = value and Theme.Accent or Theme.SurfaceActive,
+				})
+
+				tween(knob, 0.22, {
+					Position = value
+						and UDim2.new(1, -22, 0.5, 0)
+						or UDim2.fromOffset(3, 12),
+				}, Enum.EasingStyle.Back)
+
+				if not silent then
+					safeCall(callback, value)
+				end
+			end
+
+			function controller:Get()
+				return value
+			end
+
+			toggle.MouseButton1Click:Connect(function()
+				controller:Set(not value)
+			end)
+
+			Aurora.Controls[flagName] = controller
+			return controller
+		end
+
+		function section:AddSlider(controlName, minimum, maximum, defaultValue, callback, step, flag, descriptionText)
+			local row = createControlBase(controlName, descriptionText, 68)
+			local flagName = flag or controlName
+			local dragging = false
+			local value = clamp(defaultValue or minimum, minimum, maximum)
+
+			Aurora.Flags[flagName] = value
+
+			local valueLabel = create("TextLabel", {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -13, 0, 8),
+				Size = UDim2.fromOffset(70, 20),
+				BackgroundTransparency = 1,
+				Text = formatNumber(value, step),
+				Font = Enum.Font.GothamBold,
+				TextSize = 10,
+				TextColor3 = Theme.AccentSecondary,
+				TextXAlignment = Enum.TextXAlignment.Right,
+			})
+
+			valueLabel.Parent = row
+
+			local track = create("TextButton", {
+				Position = UDim2.new(0, 13, 1, -19),
+				Size = UDim2.new(1, -26, 0, 6),
+				BackgroundColor3 = Theme.SurfaceActive,
+				BorderSizePixel = 0,
+				Text = "",
+				AutoButtonColor = false,
+			})
+
+			addCorner(track, 3)
+			track.Parent = row
+
+			local fill = create("Frame", {
+				Size = UDim2.fromScale((value - minimum) / (maximum - minimum), 1),
+				BackgroundColor3 = Theme.Accent,
+				BorderSizePixel = 0,
+			})
+
+			addCorner(fill, 3)
+			addGradient(fill, Theme.Accent, Theme.AccentSecondary, 0)
+			fill.Parent = track
+
+			local knob = create("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale((value - minimum) / (maximum - minimum), 0.5),
+				Size = UDim2.fromOffset(15, 15),
+				BackgroundColor3 = Color3.new(1, 1, 1),
+				BorderSizePixel = 0,
+			})
+
+			addCorner(knob, 8)
+			addStroke(knob, Theme.Accent, 2, 0)
+			knob.Parent = track
+
+			local controller = {}
+
+			function controller:Set(newValue, silent)
+				newValue = roundToStep(clamp(newValue, minimum, maximum), step)
+				value = newValue
+				Aurora.Flags[flagName] = value
+
+				local ratio = (value - minimum) / (maximum - minimum)
+
+				valueLabel.Text = formatNumber(value, step)
+
+				tween(fill, 0.12, {
+					Size = UDim2.fromScale(ratio, 1),
+				})
+
+				tween(knob, 0.12, {
+					Position = UDim2.fromScale(ratio, 0.5),
+				})
+
+				if not silent then
+					safeCall(callback, value)
+				end
+			end
+
+			function controller:Get()
+				return value
+			end
+
+			local function updateFromPosition(position)
+				local ratio = clamp(
+					(position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X,
+					0,
+					1
+				)
+
+				controller:Set(minimum + (maximum - minimum) * ratio)
+			end
+
+			track.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+					or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = true
+					updateFromPosition(input.Position)
+				end
+			end)
+
+			table.insert(Aurora.Connections, UserInputService.InputChanged:Connect(function(input)
+				if not dragging then
+					return
+				end
+
+				if input.UserInputType == Enum.UserInputType.MouseMovement
+					or input.UserInputType == Enum.UserInputType.Touch then
+					updateFromPosition(input.Position)
+				end
+			end))
+
+			table.insert(Aurora.Connections, UserInputService.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseButton1
+					or input.UserInputType == Enum.UserInputType.Touch then
+					dragging = false
+				end
+			end))
+
+			Aurora.Controls[flagName] = controller
+			controller:Set(value, true)
+			return controller
+		end
+
+		function section:AddDropdown(controlName, options, defaultValue, callback, flag, descriptionText)
+			local row = createControlBase(controlName, descriptionText, 54)
+			local flagName = flag or controlName
+			local value = defaultValue or options[1]
+			local opened = false
+
+			Aurora.Flags[flagName] = value
+
+			local dropdown = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(150, 32),
+				BackgroundColor3 = Theme.SurfaceActive,
+				BorderSizePixel = 0,
+				Text = "",
+				AutoButtonColor = false,
+			})
+
+			addCorner(dropdown, 8)
+			addStroke(dropdown, Theme.Stroke, 1, 0.15)
+			dropdown.Parent = row
+
+			local selectedLabel = create("TextLabel", {
+				Position = UDim2.fromOffset(10, 0),
+				Size = UDim2.new(1, -35, 1, 0),
+				BackgroundTransparency = 1,
+				Text = tostring(value),
+				Font = Enum.Font.GothamMedium,
+				TextSize = 10,
+				TextColor3 = Theme.Text,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+			})
+
+			selectedLabel.Parent = dropdown
+
+			local dropdownArrow = create("TextLabel", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -8, 0.5, 0),
+				Size = UDim2.fromOffset(20, 20),
+				BackgroundTransparency = 1,
+				Text = "⌄",
+				Font = Enum.Font.GothamBold,
+				TextSize = 12,
+				TextColor3 = Theme.TextMuted,
+			})
+
+			dropdownArrow.Parent = dropdown
+
+			local menu = create("ScrollingFrame", {
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -12, 1, 4),
+				Size = UDim2.fromOffset(190, math.min(#options * 34 + 8, 180)),
+				BackgroundColor3 = Theme.Surface,
+				BorderSizePixel = 0,
+				CanvasSize = UDim2.fromOffset(0, 0),
+				AutomaticCanvasSize = Enum.AutomaticSize.Y,
+				ScrollBarThickness = 2,
+				ScrollBarImageColor3 = Theme.Accent,
+				Visible = false,
+				ZIndex = 20,
+			})
+
+			addCorner(menu, 9)
+			addStroke(menu, Theme.Stroke, 1, 0)
+			addPadding(menu, 5, 5, 5, 5)
+			addList(menu, 3)
+			menu.Parent = row
+
+			local controller = {}
+
+			function controller:Set(newValue, silent)
+				value = newValue
+				Aurora.Flags[flagName] = value
+				selectedLabel.Text = tostring(value)
+
+				if not silent then
+					safeCall(callback, value)
+				end
+			end
+
+			function controller:Get()
+				return value
+			end
+
+			function controller:SetOptions(newOptions)
+				options = newOptions
+
+				for _, child in ipairs(menu:GetChildren()) do
+					if child:IsA("TextButton") then
+						child:Destroy()
+					end
+				end
+
+				for _, option in ipairs(options) do
+					local optionButton = create("TextButton", {
+						Size = UDim2.new(1, 0, 0, 31),
+						BackgroundColor3 = Theme.BackgroundSecondary,
+						BackgroundTransparency = 1,
+						BorderSizePixel = 0,
+						Text = tostring(option),
+						Font = Enum.Font.GothamMedium,
+						TextSize = 10,
+						TextColor3 = Theme.TextSecondary,
+						AutoButtonColor = false,
+						ZIndex = 21,
+					})
+
+					addCorner(optionButton, 7)
+					optionButton.Parent = menu
+
+					optionButton.MouseEnter:Connect(function()
+						tween(optionButton, 0.12, {
+							BackgroundTransparency = 0,
+							BackgroundColor3 = Theme.SurfaceHover,
+							TextColor3 = Theme.Text,
+						})
+					end)
+
+					optionButton.MouseLeave:Connect(function()
+						tween(optionButton, 0.12, {
+							BackgroundTransparency = 1,
+							TextColor3 = Theme.TextSecondary,
+						})
+					end)
+
+					optionButton.MouseButton1Click:Connect(function()
+						controller:Set(option)
+						opened = false
+						menu.Visible = false
+
+						tween(dropdownArrow, 0.18, {
+							Rotation = 0,
+						})
+					end)
+				end
+			end
+
+			dropdown.MouseButton1Click:Connect(function()
+				opened = not opened
+				menu.Visible = opened
+
+				tween(dropdownArrow, 0.18, {
+					Rotation = opened and 180 or 0,
+				})
+			end)
+
+			controller:SetOptions(options)
+			Aurora.Controls[flagName] = controller
+			return controller
+		end
+
+		function section:AddTextbox(controlName, placeholder, callback, flag, descriptionText)
+			local row = createControlBase(controlName, descriptionText, 54)
+			local flagName = flag or controlName
+
+			Aurora.Flags[flagName] = ""
+
+			local textbox = create("TextBox", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(185, 32),
+				BackgroundColor3 = Theme.SurfaceActive,
+				BorderSizePixel = 0,
+				Text = "",
+				PlaceholderText = placeholder or "Type here...",
+				PlaceholderColor3 = Theme.TextMuted,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 10,
+				TextColor3 = Theme.Text,
+				ClearTextOnFocus = false,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			})
+
+			addCorner(textbox, 8)
+			addStroke(textbox, Theme.Stroke, 1, 0.15)
+			addPadding(textbox, 10, 0, 10, 0)
+			textbox.Parent = row
+
+			local controller = {}
+
+			function controller:Set(newValue, silent)
+				textbox.Text = tostring(newValue or "")
+				Aurora.Flags[flagName] = textbox.Text
+
+				if not silent then
+					safeCall(callback, textbox.Text)
+				end
+			end
+
+			function controller:Get()
+				return textbox.Text
+			end
+
+			textbox.Focused:Connect(function()
+				tween(textbox, 0.15, {
+					BackgroundColor3 = Theme.SurfaceHover,
+				})
+			end)
+
+			textbox.FocusLost:Connect(function(enterPressed)
+				tween(textbox, 0.15, {
+					BackgroundColor3 = Theme.SurfaceActive,
+				})
+
+				Aurora.Flags[flagName] = textbox.Text
+				safeCall(callback, textbox.Text, enterPressed)
+			end)
+
+			Aurora.Controls[flagName] = controller
+			return controller
+		end
+
+		function section:AddKeybind(controlName, defaultKey, callback, flag, descriptionText)
+			local row = createControlBase(controlName, descriptionText, 54)
+			local flagName = flag or controlName
+			local currentKey = defaultKey or Enum.KeyCode.Unknown
+			local listening = false
+
+			Aurora.Flags[flagName] = currentKey
+
+			local bindButton = create("TextButton", {
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.new(1, -12, 0.5, 0),
+				Size = UDim2.fromOffset(90, 32),
+				BackgroundColor3 = Theme.SurfaceActive,
+				BorderSizePixel = 0,
+				Text = currentKey.Name,
+				Font = Enum.Font.GothamBold,
+				TextSize = 10,
+				TextColor3 = Theme.TextSecondary,
+				AutoButtonColor = false,
+			})
+
+			addCorner(bindButton, 8)
+			addStroke(bindButton, Theme.Stroke, 1, 0.15)
+			bindButton.Parent = row
+
+			local controller = {}
+
+			function controller:Set(newKey)
+				currentKey = newKey
+				Aurora.Flags[flagName] = currentKey
+				bindButton.Text = currentKey.Name
+			end
+
+			function controller:Get()
+				return currentKey
+			end
+
+			bindButton.MouseButton1Click:Connect(function()
+				listening = true
+				bindButton.Text = "PRESS KEY"
+				bindButton.TextColor3 = Theme.AccentSecondary
+			end)
+
+			table.insert(Aurora.Connections, UserInputService.InputBegan:Connect(function(input, processed)
+				if listening then
+					if input.UserInputType == Enum.UserInputType.Keyboard then
+						listening = false
+						controller:Set(input.KeyCode)
+						bindButton.TextColor3 = Theme.TextSecondary
+					end
+
+					return
+				end
+
+				if not processed and input.KeyCode == currentKey then
+					safeCall(callback, currentKey)
+				end
+			end))
+
+			Aurora.Controls[flagName] = controller
+			return controller
+		end
+
+		table.insert(tab.Sections, section)
+		return section
+	end
+
+	table.insert(self.Tabs, tab)
+
+	if not self.CurrentTab then
+		tab:Select()
+	end
+
+	return tab
+end
+
+---------------------------------------------------------------------
+-- WINDOW METHODS
+---------------------------------------------------------------------
+
+function Aurora:GetValue(flag)
+	return self.Flags[flag]
+end
+
+function Aurora:SetValue(flag, value, silent)
+	local control = self.Controls[flag]
+
+	if control and control.Set then
+		control:Set(value, silent)
+	else
+		self.Flags[flag] = value
+	end
+end
+
+function Aurora:SetTitle(titleText, subtitleText)
+	Title.Text = tostring(titleText or "AURORA X")
+
+	if subtitleText then
+		Subtitle.Text = tostring(subtitleText)
+	end
+end
+
+function Aurora:SetAccent(colorA, colorB)
+	Theme.Accent = colorA
+	Theme.AccentSecondary = colorB or colorA
+
+	MainGradient.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Theme.Accent),
+		ColorSequenceKeypoint.new(1, Theme.AccentSecondary),
+	})
+
+	BrandGradient.Color = MainGradient.Color
+
+	for _, callback in ipairs(self.AccentHooks) do
+		safeCall(callback, Theme.Accent, Theme.AccentSecondary)
+	end
+end
+
+function Aurora:SetAccentPreset(name)
+	local preset = AccentPresets[name]
+
+	if preset then
+		self:SetAccent(preset[1], preset[2])
+	end
+end
+
+function Aurora:SetScale(scale)
+	WindowScale.Scale = clamp(scale, 0.45, 1.3)
+end
+
+function Aurora:SetSidebar(open)
+	if not UserInputService.TouchEnabled then
+		return
+	end
+
+	self.SidebarOpen = open == true
+	Overlay.Visible = self.SidebarOpen
+
+	tween(Sidebar, 0.25, {
+		Position = self.SidebarOpen
+			and UDim2.fromOffset(0, 68)
+			or UDim2.fromOffset(-220, 68),
+	})
+end
+
+function Aurora:Toggle()
+	self.Opened = not self.Opened
+
+	if self.Opened then
+		WindowHolder.Visible = true
+		WindowHolder.Position = UDim2.fromScale(0.5, 0.52)
+		WindowHolder.Size = UDim2.fromOffset(880, 570)
+
+		tween(WindowHolder, 0.28, {
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(920, 600),
+		}, Enum.EasingStyle.Back)
+	else
+		local closing = tween(WindowHolder, 0.2, {
+			Position = UDim2.fromScale(0.5, 0.52),
+		})
+
+		closing.Completed:Connect(function()
+			if not self.Opened then
+				WindowHolder.Visible = false
+			end
+		end)
+	end
+end
+
+function Aurora:Destroy()
+	if self.Destroyed then
+		return
+	end
+
+	self.Destroyed = true
+
+	for _, connection in ipairs(self.Connections) do
+		pcall(function()
+			connection:Disconnect()
+		end)
+	end
+
+	ScreenGui:Destroy()
+end
+
+---------------------------------------------------------------------
+-- RESPONSIVE LAYOUT
+---------------------------------------------------------------------
+
+local function updateLayout()
+	if Aurora.Destroyed then
+		return
+	end
+
+	local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize
+		or Vector2.new(1280, 720)
+
+	local mobileLayout = viewport.X < 720
+	local availableWidth = math.max(viewport.X - 24, 320)
+	local availableHeight = math.max(viewport.Y - 24, 360)
+
+	local scale = math.min(
+		availableWidth / 920,
+		availableHeight / 600,
+		1
+	)
+
+	if mobileLayout then
+		WindowHolder.Size = UDim2.new(1, -16, 1, -16)
+		WindowHolder.Position = UDim2.fromScale(0.5, 0.5)
+		WindowScale.Scale = 1
+
+		Sidebar.Size = UDim2.new(0, 210, 1, -68)
+		Sidebar.Position = Aurora.SidebarOpen
+			and UDim2.fromOffset(0, 68)
+			or UDim2.fromOffset(-220, 68)
+		Sidebar.ZIndex = 35
+
+		Content.Position = UDim2.fromOffset(0, 68)
+		Content.Size = UDim2.new(1, 0, 1, -68)
+
+		MobileMenuButton.Visible = true
+		BrandIcon.Visible = false
+		Title.Position = UDim2.fromOffset(61, 11)
+		Subtitle.Position = UDim2.fromOffset(61, 34)
+	else
+		WindowHolder.Size = UDim2.fromOffset(920, 600)
+		WindowScale.Scale = math.max(scale, 0.55)
+
+		Sidebar.Position = UDim2.fromOffset(0, 68)
+		Sidebar.ZIndex = 1
+
+		Content.Position = UDim2.fromOffset(210, 68)
+		Content.Size = UDim2.new(1, -210, 1, -68)
+
+		MobileMenuButton.Visible = false
+		BrandIcon.Visible = true
+		Title.Position = UDim2.fromOffset(66, 11)
+		Subtitle.Position = UDim2.fromOffset(66, 34)
+
+		Overlay.Visible = false
+		Aurora.SidebarOpen = false
+	end
+end
+
+table.insert(Aurora.Connections, workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(updateLayout))
+
+if workspace.CurrentCamera then
+	table.insert(Aurora.Connections, workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateLayout))
+end
+
+---------------------------------------------------------------------
+-- WINDOW DRAGGING
+---------------------------------------------------------------------
+
+local draggingWindow = false
+local dragStart
+local windowStart
+
+Topbar.InputBegan:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		if pointInside(TopActions, Vector2.new(input.Position.X, input.Position.Y)) then
+			return
+		end
+
+		if MobileMenuButton.Visible
+			and pointInside(MobileMenuButton, Vector2.new(input.Position.X, input.Position.Y)) then
+			return
+		end
+
+		draggingWindow = true
+		dragStart = Vector2.new(input.Position.X, input.Position.Y)
+		windowStart = WindowHolder.Position
+	end
 end)
 
-local Settings = Window:CreateTab("Ayarlar")
-Settings:Label("RightShift: menuyu gizle / goster")
-Settings:Button("Arayuzu kapat", function()
-    Window:Destroy()
+table.insert(Aurora.Connections, UserInputService.InputChanged:Connect(function(input)
+	if not draggingWindow then
+		return
+	end
+
+	if input.UserInputType == Enum.UserInputType.MouseMovement
+		or input.UserInputType == Enum.UserInputType.Touch then
+		local current = Vector2.new(input.Position.X, input.Position.Y)
+		local delta = current - dragStart
+
+		WindowHolder.Position = UDim2.new(
+			windowStart.X.Scale,
+			windowStart.X.Offset + delta.X,
+			windowStart.Y.Scale,
+			windowStart.Y.Offset + delta.Y
+		)
+	end
+end))
+
+table.insert(Aurora.Connections, UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1
+		or input.UserInputType == Enum.UserInputType.Touch then
+		draggingWindow = false
+	end
+end))
+
+---------------------------------------------------------------------
+-- WINDOW EVENTS
+---------------------------------------------------------------------
+
+MinimizeButton.MouseButton1Click:Connect(function()
+	Aurora.Minimized = not Aurora.Minimized
+
+	if Aurora.Minimized then
+		tween(WindowHolder, 0.25, {
+			Size = UDim2.fromOffset(920, 68),
+		})
+
+		Sidebar.Visible = false
+		Content.Visible = false
+		MinimizeButton.Text = "+"
+	else
+		Sidebar.Visible = true
+		Content.Visible = true
+
+		tween(WindowHolder, 0.28, {
+			Size = UDim2.fromOffset(920, 600),
+		}, Enum.EasingStyle.Back)
+
+		MinimizeButton.Text = "−"
+		updateLayout()
+	end
 end)
+
+CloseButton.MouseButton1Click:Connect(function()
+	Aurora:Toggle()
+end)
+
+MobileMenuButton.MouseButton1Click:Connect(function()
+	Aurora:SetSidebar(not Aurora.SidebarOpen)
+end)
+
+Overlay.MouseButton1Click:Connect(function()
+	Aurora:SetSidebar(false)
+end)
+
+table.insert(Aurora.Connections, UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then
+		return
+	end
+
+	if input.KeyCode == Enum.KeyCode.RightControl then
+		Aurora:Toggle()
+	end
+end))
+
+---------------------------------------------------------------------
+-- DEMO / INTEGRATION AREA
+-- Replace callbacks below with your own game systems.
+---------------------------------------------------------------------
+
+Aurora:SetTitle("AURORA X", "V3 • REMAKE EDITION")
+
+local HomeTab = Aurora:AddTab(
+	"Dashboard",
+	"⌂",
+	"Overview, status and quick actions"
+)
+
+local WelcomeSection = HomeTab:AddSection(
+	"Welcome",
+	"Interface status and general information"
+)
+
+WelcomeSection:AddLabel(
+	"This remake contains only the interface infrastructure. "
+		.. "Connect your own systems through callbacks or Aurora:GetValue(flag)."
+)
+
+WelcomeSection:AddButton(
+	"Test notification",
+	"Display a sample Aurora notification",
+	function()
+		Aurora:Notify(
+			"Aurora X",
+			"The interface is working correctly.",
+			3,
+			"success"
+		)
+	end
+)
+
+local QuickSection = HomeTab:AddSection(
+	"Quick Controls",
+	"Example components ready for integration"
+)
+
+QuickSection:AddToggle(
+	"Example Toggle",
+	false,
+	function(enabled)
+		print("Example toggle:", enabled)
+	end,
+	"ExampleToggle",
+	"Connect this callback to your own feature"
+)
+
+QuickSection:AddSlider(
+	"Example Power",
+	0,
+	100,
+	50,
+	function(value)
+		print("Example power:", value)
+	end,
+	1,
+	"ExamplePower",
+	"Numeric value with mouse and touch dragging"
+)
+
+local PlayerTab = Aurora:AddTab(
+	"Player",
+	"◉",
+	"Player-related controls"
+)
+
+local MovementSection = PlayerTab:AddSection(
+	"Movement",
+	"Place your movement settings here"
+)
+
+MovementSection:AddToggle(
+	"Movement Feature",
+	false,
+	function(enabled)
+		-- Connect your movement system here.
+		print("Movement Feature:", enabled)
+	end,
+	"MovementFeature"
+)
+
+MovementSection:AddSlider(
+	"Movement Value",
+	1,
+	100,
+	16,
+	function(value)
+		-- Connect your numeric movement setting here.
+		print("Movement Value:", value)
+	end,
+	1,
+	"MovementValue"
+)
+
+local CameraSection = PlayerTab:AddSection(
+	"Camera",
+	"Camera preferences and view settings"
+)
+
+CameraSection:AddSlider(
+	"Camera Distance",
+	4,
+	40,
+	12,
+	function(value)
+		-- Connect your custom camera distance here.
+		print("Camera Distance:", value)
+	end,
+	1,
+	"CameraDistance"
+)
+
+CameraSection:AddSlider(
+	"Touch Sensitivity",
+	0.3,
+	3,
+	1,
+	function(value)
+		-- Connect mobile camera sensitivity here.
+		print("Touch Sensitivity:", value)
+	end,
+	0.1,
+	"TouchSensitivity"
+)
+
+local VisualTab = Aurora:AddTab(
+	"Visuals",
+	"◇",
+	"Visual preferences and display options"
+)
+
+local EnvironmentSection = VisualTab:AddSection(
+	"Environment",
+	"Connect visual presets to your own environment system"
+)
+
+EnvironmentSection:AddDropdown(
+	"Environment Preset",
+	{
+		"Default",
+		"Midnight",
+		"Aurora",
+		"Sunset",
+		"Cyber",
+	},
+	"Default",
+	function(option)
+		print("Environment Preset:", option)
+	end,
+	"EnvironmentPreset"
+)
+
+EnvironmentSection:AddToggle(
+	"Extra Detail",
+	true,
+	function(enabled)
+		print("Extra Detail:", enabled)
+	end,
+	"ExtraDetail"
+)
+
+local UtilityTab = Aurora:AddTab(
+	"Utility",
+	"✦",
+	"General tools and utility controls"
+)
+
+local UtilitySection = UtilityTab:AddSection(
+	"General",
+	"Reusable buttons, inputs and keybinds"
+)
+
+UtilitySection:AddTextbox(
+	"Profile Name",
+	"Enter a profile name",
+	function(text, enterPressed)
+		print("Profile Name:", text, "Enter:", enterPressed)
+	end,
+	"ProfileName"
+)
+
+UtilitySection:AddKeybind(
+	"Example Keybind",
+	Enum.KeyCode.F,
+	function(key)
+		Aurora:Notify(
+			"Keybind",
+			key.Name .. " was pressed.",
+			2,
+			"info"
+		)
+	end,
+	"ExampleKeybind"
+)
+
+local SettingsTab = Aurora:AddTab(
+	"Settings",
+	"⚙",
+	"Appearance, scale and interface preferences"
+)
+
+local AppearanceSection = SettingsTab:AddSection(
+	"Appearance",
+	"Theme and interface size"
+)
+
+AppearanceSection:AddDropdown(
+	"Accent Preset",
+	{
+		"Aurora",
+		"Cyan",
+		"Sunset",
+		"Mint",
+		"Royal",
+	},
+	"Aurora",
+	function(option)
+		Aurora:SetAccentPreset(option)
+		Aurora:Notify(
+			"Appearance",
+			option .. " accent applied.",
+			2,
+			"success"
+		)
+	end,
+	"AccentPreset"
+)
+
+AppearanceSection:AddSlider(
+	"Interface Scale",
+	0.6,
+	1.2,
+	1,
+	function(value)
+		Aurora:SetScale(value)
+	end,
+	0.05,
+	"InterfaceScale",
+	"Manual scale control for larger displays"
+)
+
+local InterfaceSection = SettingsTab:AddSection(
+	"Interface",
+	"Window actions and behaviour"
+)
+
+InterfaceSection:AddKeybind(
+	"Menu Key",
+	Enum.KeyCode.RightControl,
+	function()
+		Aurora:Toggle()
+	end,
+	"MenuKey",
+	"Default menu key is Right Control"
+)
+
+InterfaceSection:AddButton(
+	"Reset Example Values",
+	"Restore demo controls to their defaults",
+	function()
+		Aurora:SetValue("ExampleToggle", false)
+		Aurora:SetValue("ExamplePower", 50)
+		Aurora:SetValue("MovementFeature", false)
+		Aurora:SetValue("MovementValue", 16)
+		Aurora:SetValue("CameraDistance", 12)
+		Aurora:SetValue("TouchSensitivity", 1)
+		Aurora:SetValue("EnvironmentPreset", "Default")
+		Aurora:SetValue("ExtraDetail", true)
+		Aurora:SetValue("ProfileName", "")
+		Aurora:SetValue("AccentPreset", "Aurora")
+		Aurora:SetAccentPreset("Aurora")
+
+		Aurora:Notify(
+			"Settings",
+			"Example values were restored.",
+			3,
+			"success"
+		)
+	end
+)
+
+local AboutSection = SettingsTab:AddSection(
+	"About",
+	"Build information",
+	true
+)
+
+AboutSection:AddLabel(
+	"Aurora X Remake\n"
+		.. "Single-file Luau interface\n"
+		.. "Responsive PC and mobile layout\n"
+		.. "Right Control toggles the window"
+)
+
+---------------------------------------------------------------------
+-- INITIAL STATE
+---------------------------------------------------------------------
+
+updateLayout()
+
+WindowHolder.Size = UDim2.fromOffset(860, 550)
+WindowHolder.Position = UDim2.fromScale(0.5, 0.52)
+
+tween(WindowHolder, 0.45, {
+	Size = UDim2.fromOffset(920, 600),
+	Position = UDim2.fromScale(0.5, 0.5),
+}, Enum.EasingStyle.Back)
+
+task.delay(0.35, function()
+	Aurora:Notify(
+		"Aurora X",
+		"Remake interface loaded.",
+		3,
+		"success"
+	)
+end)
+
+-- Optional access point for other LocalScripts.
+-- Prefer ModuleScript architecture for production projects.
+_G.AuroraXRemake = Aurora
+
+return Aurora
