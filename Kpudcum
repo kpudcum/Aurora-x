@@ -3866,8 +3866,6 @@ local VadiCfg = {
 		InstantDoorMinigame = false,
 		AutoFrisk = false,
 		AutoTrash = false,
-		Noclip = false,
-		Wallbang = false,
 	},
 }
 -- Eski (legacy) AimbotUI_Step bu tablodan Silent/Trigger/Rage acikken
@@ -4802,7 +4800,6 @@ end
 		if type(orig) ~= "function" then vadiRayFailedAt = os.clock() return false end
 		vadiRayModule, vadiRayOriginal = ray, orig
 
-		local origRay = ray.__auroraOriginalRaycast or ray.raycast
 		local okPatch = pcall(function()
 			ray.__auroraOriginalGetMouseHit = orig
 			ray.get_mouse_hit = function(self, raw, params)
@@ -4820,31 +4817,6 @@ end
 					end
 				end
 				return orig(self, raw, params)
-			end
-			if type(origRay) == "function" then
-				ray.__auroraOriginalRaycast = origRay
-				ray.raycast = function(self, origin, dir, params, dbg)
-					if vMetaAlive and VadiCfg.Defense and VadiCfg.Defense.Wallbang and typeof(origin) == "Vector3" and typeof(dir) == "Vector3" then
-						local pf = workspace:FindFirstChild("Players")
-						if pf then
-							local targets = {}
-							for _, ch in ipairs(pf:GetChildren()) do
-								if ch ~= lp.Character then
-									table.insert(targets, ch)
-								end
-							end
-							if #targets > 0 then
-								local wp = RaycastParams.new()
-								wp.FilterType = Enum.RaycastFilterType.Include
-								wp.FilterDescendantsInstances = targets
-								wp.IgnoreWater = true
-								local hit = workspace:Raycast(origin, dir, wp)
-								if hit then return hit end
-							end
-						end
-					end
-					return origRay(self, origin, dir, params, dbg)
-				end
 			end
 		end)
 
@@ -6237,36 +6209,6 @@ local function vFindHandcuffsTool(container)
 	return nil
 end
 
--- Noclip (RunService.Stepped uzerinde, kapatilinca orijinal CanCollide degerlerini geri yukler)
-local vNoclipWasOn = false
-vConnect(RunService.Stepped, function()
-	local def = VadiCfg.Defense
-	local myChar = lp.Character
-	if def and def.Noclip and myChar then
-		vNoclipWasOn = true
-		for _, p in ipairs(myChar:GetDescendants()) do
-			if p:IsA("BasePart") then
-				if p:GetAttribute("_AuraOrigCol") == nil then
-					pcall(function() p:SetAttribute("_AuraOrigCol", p.CanCollide) end)
-				end
-				if p.CanCollide then
-					p.CanCollide = false
-				end
-			end
-		end
-	elseif vNoclipWasOn and myChar then
-		vNoclipWasOn = false
-		for _, p in ipairs(myChar:GetDescendants()) do
-			if p:IsA("BasePart") then
-				local orig = p:GetAttribute("_AuraOrigCol")
-				if type(orig) == "boolean" then
-					p.CanCollide = orig
-				end
-			end
-		end
-	end
-end)
-
 vConnect(RunService.RenderStepped, function(dt)
 	if dt and dt > 0 then VadiState.fps = VadiState.fps * 0.9 + (1 / dt) * 0.1 end
 
@@ -6472,15 +6414,33 @@ vConnect(RunService.RenderStepped, function(dt)
 				end
 
 				if def.AutoTrash then
-					if not vPromptScanned then vEnsurePromptScan(false) end
 					local myRoot = myChar:FindFirstChild("HumanoidRootPart")
 					if not myRoot then return end
 					local myPos = myRoot.Position
-					local binsFolder = workspace:FindFirstChild("unorganized_map_bins")
-					for pr in pairs(vKnownPrompts) do
-						if pr and pr.Parent and pr.Enabled then
-							local isBin = (binsFolder and pr:IsDescendantOf(binsFolder))
-							if not isBin then
+					local fired = false
+					-- Gercek oyun klasor adlari (bosluklu + alt cizgili): sadece cop klasorleri taranir (0 lag)
+					for _, fname in ipairs({ "unorganized map bins", "unorganized_map_bins", "test bins" }) do
+						local bf = workspace:FindFirstChild(fname)
+						if bf then
+							for _, d in ipairs(bf:GetDescendants()) do
+								if d:IsA("ProximityPrompt") and d.Enabled then
+									local pos = vPromptWorldPos(d)
+									if pos and (pos - myPos).Magnitude <= 14 then
+										vZeroPrompt(d)
+										vTriggerPrompt(d)
+										fired = true
+										break
+									end
+								end
+							end
+						end
+						if fired then break end
+					end
+					-- Yedek: diger yerlerdeki bin/trash/cop promptlari
+					if not fired then
+						if not vPromptScanned then vEnsurePromptScan(false) end
+						for pr in pairs(vKnownPrompts) do
+							if pr and pr.Parent and pr.Enabled then
 								local par = pr.Parent
 								local anc = par and par.Parent
 								local nm = string.lower(
@@ -6493,20 +6453,18 @@ vConnect(RunService.RenderStepped, function(dt)
 								if string.find(nm, "bin", 1, true)
 									or string.find(nm, "trash", 1, true)
 									or string.find(nm, "cop", 1, true)
+									or string.find(nm, "çöp", 1, true)
 								then
-									isBin = true
+									local pos = vPromptWorldPos(pr)
+									if pos and (pos - myPos).Magnitude <= 14 then
+										vZeroPrompt(pr)
+										vTriggerPrompt(pr)
+										break
+									end
 								end
+							elseif not (pr and pr.Parent) then
+								vKnownPrompts[pr] = nil
 							end
-							if isBin then
-								local pos = vPromptWorldPos(pr)
-								if pos and (pos - myPos).Magnitude <= 14 then
-									vZeroPrompt(pr)
-									vTriggerPrompt(pr)
-									break
-								end
-							end
-						elseif not (pr and pr.Parent) then
-							vKnownPrompts[pr] = nil
 						end
 					end
 				end
@@ -6644,7 +6602,32 @@ vConnect(RunService.RenderStepped, function(dt)
 			if fac then
 				for _, f in ipairs(fac:GetChildren()) do pcall(function() f:Destroy() end) end
 			end
+			-- Eldeki silahin Configuration / Actor / custom ozniteliklerindeki recoil/spread/kick degerlerini sifirla
+			local tool = myChar and myChar:FindFirstChildOfClass("Tool")
+			if tool and VadiState.lastRecoilTool ~= tool then
+				VadiState.lastRecoilTool = tool
+				for _, obj in ipairs(tool:GetDescendants()) do
+					if obj.Name == "Configuration" or obj.Name == "Actor" or obj.Name == "custom" or obj.Name == "Variables" then
+						for attr, val in pairs(obj:GetAttributes()) do
+							local la = string.lower(attr)
+							if type(val) == "number" and val ~= 0 and (
+								string.find(la, "recoil", 1, true)
+								or string.find(la, "kick", 1, true)
+								or string.find(la, "spread", 1, true)
+								or string.find(la, "bloom", 1, true)
+								or string.find(la, "sway", 1, true)
+								or string.find(la, "climb", 1, true)
+								or string.find(la, "shake", 1, true)
+							) then
+								pcall(function() obj:SetAttribute(attr, 0) end)
+							end
+						end
+					end
+				end
+			end
 		end)
+	else
+		VadiState.lastRecoilTool = nil
 	end
 	if VadiCfg.Visual.NoVignette then
 		local pg = lp:FindFirstChild("PlayerGui")
@@ -7227,7 +7210,6 @@ do
 	local aWep = AimTab:AddSection("Weapon Mods")
 	aWep:AddToggle("No Recoil", false, function(on) VadiCfg.Visual.NoRecoil = on end)
 	aWep:AddToggle("No Camera Shake", false, function(on) VadiCfg.Visual.NoShake = on end)
-	aWep:AddToggle("Wallbang", false, function(on) VadiCfg.Defense.Wallbang = on end)
 
 	local aHit = AimTab:AddSection("Hitbox", true)
 	aHit:AddToggle("Hitbox Enabled", false, function(on) Hit.Enabled = on end)
@@ -7264,7 +7246,6 @@ do
 	pUtil:AddToggle("Instant Vent Minigame", false, function(on) VadiCfg.Defense.InstantDoorMinigame = on if on then vadiCall("ApplyDoorBypass") end end)
 	pUtil:AddToggle("Auto Frisk", false, function(on) VadiCfg.Defense.AutoFrisk = on if on then vadiCall("SweepFriskUI") end end)
 	pUtil:AddToggle("Auto Trash Loot", false, function(on) VadiCfg.Defense.AutoTrash = on if on then vadiCall("SweepFriskUI") end end)
-	pUtil:AddToggle("Noclip", false, function(on) VadiCfg.Defense.Noclip = on end)
 	local pStaffLbl = nil
 	pUtil:AddToggle("Staff Nearby Alert", false, function(on)
 		VadiCfg.Feedback.StaffAlert = on
