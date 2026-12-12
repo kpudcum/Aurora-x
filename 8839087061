@@ -1753,122 +1753,16 @@ do
 	end
 
 	local function resolveModules()
-		local gcHit, connHit, reqHit = false, false, false
-
-		-- Adim 1 (ONCELIKLI): getgc(true) ile oyunun CANLI tablolarini yakala
-		if type(getGC) == "function" then
-			local ok, list = pcall(getGC, true)
-			if ok and type(list) == "table" then
-				for i = 1, #list do
-					local obj = list[i]
-					if type(obj) == "table" then
-						if acceptTable(obj) then gcHit = true end
-					end
-				end
-			end
-		end
-
-		-- Adim 2: Combat bulunduysa upvalue'larindan dogrudan CANLI Config/Packets/Move/Rep cek
-		if Combat and getUpvals then
-			local vis = {}
-			for _, fn in pairs({ Combat.reach, Combat.Start, Combat.canAct, Combat.punch, Combat.weave }) do
-				if type(fn) == "function" then
-					local ok, ups = pcall(getUpvals, fn)
-					if ok and type(ups) == "table" then
-						for _, v in pairs(ups) do
-							if type(v) == "table" then
-								if isConfigTbl(v) then Config = v end
-								if acceptTable(v) then gcHit = true end
-							elseif type(v) == "function" then
-								scanUpvaluesOf(v, 2, vis)
-							end
-						end
-					end
-				end
-			end
-		end
-
-		-- Adim 3: Hala eksik varsa getconnections + debug.getupvalues ile canli baglantilardan cek
-		local missing = (not isLivePackets(Packets)) or (not isLiveCombat(Combat)) or (not isLiveMove(Move)) or (not isLiveRep(Rep)) or (not Config)
-		if missing and type(getConns) == "function" and type(getUpvals) == "function" then
-			local vis = {}
-			local signals = { UIS.InputBegan, RunService.PreRender, RunService.PostSimulation }
-			local netFolder = ReplicatedStorage:FindFirstChild("NetRemotes")
-			local rel = netFolder and netFolder:FindFirstChild("Reliable")
-			if rel then table.insert(signals, rel.OnClientEvent) end
-			for _, sig in ipairs(signals) do
-				local ok, clist = pcall(getConns, sig)
-				if ok and type(clist) == "table" then
-					for _, c in ipairs(clist) do
-						local fn = c and (c.Function or c.Func)
-						if type(fn) == "function" then
-							local beforeP, beforeC = Packets, Combat
-							scanUpvaluesOf(fn, 2, vis)
-							if Packets ~= beforeP or Combat ~= beforeC then connHit = true end
-						end
-					end
-				end
-			end
-		end
-
-		-- Adim 4: Sadece yukaridakiler hic bulamadiysa identity-2 require() dene
-		local Shared = ReplicatedStorage:FindFirstChild("Shared")
-		local ps = lp:FindFirstChild("PlayerScripts")
-		local client = ps and ps:FindFirstChild("Client")
-		local controllers = client and client:FindFirstChild("Controllers")
-
-		if not isLivePackets(Packets) and Shared then
-			local p = safeRequire(Shared:FindFirstChild("Packets"))
-			if isLivePackets(p) then Packets = p; reqHit = true end
-		end
-		if not Config and Shared then
-			local c = safeRequire(Shared:FindFirstChild("Config"))
-			if isConfigTbl(c) then Config = c; reqHit = true end
-		end
-		if not Codec and Shared then
-			local cd = safeRequire(Shared:FindFirstChild("CharacterCodec"))
-			if isCodecTbl(cd) then Codec = cd; reqHit = true end
-		end
-		if not StylesMod and Shared then
-			local st = safeRequire(Shared:FindFirstChild("Styles"))
-			if isStylesTbl(st) then StylesMod = st; reqHit = true end
-		end
-		if not PlayerDataMod and Shared then
-			local pd = safeRequire(Shared:FindFirstChild("PlayerData"))
-			if isPlayerDataTbl(pd) then PlayerDataMod = pd; reqHit = true end
-		end
-		if controllers then
-			if not isLiveCombat(Combat) then
-				local cb = safeRequire(controllers:FindFirstChild("CombatController"))
-				if isLiveCombat(cb) then Combat = cb; reqHit = true end
-			end
-			if not isLiveMove(Move) then
-				local mv = safeRequire(controllers:FindFirstChild("MovementController"))
-				if isLiveMove(mv) then Move = mv; reqHit = true end
-			end
-			if not isLiveRep(Rep) then
-				local rp = safeRequire(controllers:FindFirstChild("CharacterReplicationController"))
-				if isLiveRep(rp) then Rep = rp; reqHit = true end
-			end
-			if not Ragdoll then
-				local rg = safeRequire(controllers:FindFirstChild("RagdollController"))
-				if isRagdollTbl(rg) then Ragdoll = rg; reqHit = true end
-			end
-		end
-
-		local tags = {}
-		if gcHit then table.insert(tags, "getgc") end
-		if connHit then table.insert(tags, "conns") end
-		if reqHit then table.insert(tags, "require") end
-		loadSource = (#tags > 0) and table.concat(tags, "+") or "fallback"
-
-		SC8.Combat = Combat
-		SC8.Move = Move
-		SC8.Rep = Rep
-		SC8.Ragdoll = Ragdoll
-		SC8.Packets = Packets
-		SC8.Config = Config
-		SC8.Codec = Codec
+		-- Saf Direct Wire modu: mobil executor'larda getgc/getconnections uzerinden oyun closure'larini (t.inspect/t.getLocal)
+		-- cagirmak ana thread'in Plugin/CoreGui yetkisini kalici olarak 2'ye dusurur. Tum ozellikler Direct Wire + Workspace ile calisir.
+		loadSource = "wire"
+		SC8.Combat = nil
+		SC8.Move = nil
+		SC8.Rep = nil
+		SC8.Ragdoll = nil
+		SC8.Packets = nil
+		SC8.Config = nil
+		SC8.Codec = nil
 		SC8.loadSource = loadSource
 	end
 
