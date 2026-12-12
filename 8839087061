@@ -1631,8 +1631,12 @@ do
 
 	local function safeRequire(mod)
 		if not mod then return nil end
-		-- Thread identity'yi asla 2'ye dusurme: mobil executor'larda Plugin/CoreGui yetkisini kalici olarak dusurur!
-		local ok, res = pcall(require, mod)
+		-- Mobil executor'larda require(ModuleScript) cagrildigi coroutine'in Plugin/CoreGui yetkisini dusurur;
+		-- ayri coroutine icinde calistirarak ana thread'in yetkisini %100 koru!
+		local co = coroutine.create(function()
+			return require(mod)
+		end)
+		local ok, res = coroutine.resume(co)
 		if ok and type(res) == "table" then return res end
 		return nil
 	end
