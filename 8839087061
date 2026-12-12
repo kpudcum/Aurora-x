@@ -1604,7 +1604,6 @@ local SC8 = {}
 do
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 	local CollectionService = game:GetService("CollectionService")
-	local CoreGui = game:GetService("CoreGui")
 	local unloaded = false
 
 	-- Onceki SC8 oturumu varsa temizle
@@ -1629,15 +1628,9 @@ do
 	local getConns = rawget(_G, "getconnections") or getconnections
 	local getUpvals = (debug and debug.getupvalues) or rawget(_G, "getupvalues") or getupvalues
 
-	local function safeRequire(mod)
-		if not mod then return nil end
-		-- Mobil executor'larda require(ModuleScript) cagrildigi coroutine'in Plugin/CoreGui yetkisini dusurur;
-		-- ayri coroutine icinde calistirarak ana thread'in yetkisini %100 koru!
-		local co = coroutine.create(function()
-			return require(mod)
-		end)
-		local ok, res = coroutine.resume(co)
-		if ok and type(res) == "table" then return res end
+	local function safeRequire(_)
+		-- Mobil executor'larda oyun ModuleScript'lerine require() atmak scriptin Plugin/CoreGui yetkisini kalici olarak dusuruyor;
+		-- tum ozellikler zaten Direct Wire + Workspace uzerinden calistigi icin require() hic cagrilmaz.
 		return nil
 	end
 
