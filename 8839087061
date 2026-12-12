@@ -1631,14 +1631,8 @@ do
 
 	local function safeRequire(mod)
 		if not mod then return nil end
-		local prev = getId and try(getId) or nil
-		-- Mobil executor'larda getthreadidentity yoksa/nil donerse thread identity'yi 2'ye dusurup kilitleme!
-		local changed = false
-		if setId and type(prev) == "number" and prev > 2 then
-			changed = pcall(setId, 2)
-		end
+		-- Thread identity'yi asla 2'ye dusurme: mobil executor'larda Plugin/CoreGui yetkisini kalici olarak dusurur!
 		local ok, res = pcall(require, mod)
-		if changed then pcall(setId, prev) end
 		if ok and type(res) == "table" then return res end
 		return nil
 	end
