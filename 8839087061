@@ -1632,9 +1632,13 @@ do
 	local function safeRequire(mod)
 		if not mod then return nil end
 		local prev = getId and try(getId) or nil
-		if setId then pcall(setId, 2) end
+		-- Mobil executor'larda getthreadidentity yoksa/nil donerse thread identity'yi 2'ye dusurup kilitleme!
+		local changed = false
+		if setId and type(prev) == "number" and prev > 2 then
+			changed = pcall(setId, 2)
+		end
 		local ok, res = pcall(require, mod)
-		if setId and prev then pcall(setId, prev) end
+		if changed then pcall(setId, prev) end
 		if ok and type(res) == "table" then return res end
 		return nil
 	end
@@ -3557,7 +3561,7 @@ do
 		if _G.SC8Hub and _G.SC8Hub._owner == SC8 then _G.SC8Hub = nil end
 	end
 
-	gui.Destroying:Connect(cleanup)
+	pcall(function() gui.Destroying:Connect(cleanup) end)
 
 	local function getLocalChar()
 		local c = myChar()
