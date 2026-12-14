@@ -190,7 +190,7 @@ local function ser(v, d, seen)
 		return tostring(v)
 	elseif t == "Instance" then
 		return pathExpr(v)
-	elseif t == "buffer" then
+	elseif t == "buffer" and buffer then
 		local n = buffer.len(v)
 		local m = math.min(n, 48)
 		local hex = {}
@@ -919,10 +919,14 @@ local function fileSafe(s)
 		end
 		return table.concat(out)
 	end)
-	local r = ok and res or ""
+	local r = ok and res or s:gsub("[^%w%s%._%-]", "")
 	r = r:gsub("%s+", " "):gsub("^[%s%.]+", ""):gsub("[%s%.]+$", "")
-	local cut = utf8.offset(r, 41)
-	if cut then r = string.sub(r, 1, cut - 1) end
+	local okCut, cut = pcall(function() return utf8.offset(r, 41) end)
+	if okCut and cut then
+		r = string.sub(r, 1, cut - 1)
+	elseif #r > 40 then
+		r = string.sub(r, 1, 40)
+	end
 	return r
 end
 
@@ -1127,6 +1131,7 @@ local OUT_METHODS = {
 	FireServer = true, fireServer = true, InvokeServer = true, invokeServer = true,
 	Fire = true, fire = true, Invoke = true, invoke = true,
 }
+local gncm = getnamecallmethod
 local ccaller = checkcaller or function() return false end
 local newcc = newcclosure or function(f) return f end
 local gcs = getcallingscript or function() return nil end
@@ -1137,7 +1142,8 @@ local function finishNC(th, ...)
 	return ...
 end
 local function nc(self, ...)
-	local m = getnamecallmethod()
+	if not gncm then return oldNC(self, ...) end
+	local m = gncm()
 	local h = H.handler
 	if h and OUT_METHODS[m] and not ccaller() then
 		local th = coroutine.running()
@@ -1151,11 +1157,11 @@ local function nc(self, ...)
 	return oldNC(self, ...)
 end
 
-if not H.installed then
+if not H.installed and type(gncm) == "function" then
 	local ok = pcall(function()
 		oldNC = hookmetamethod(game, "__namecall", newcc(nc))
 	end)
-	if not ok then
+	if not ok or type(oldNC) ~= "function" then
 		ok = pcall(function()
 			local mt = getrawmetatable(game)
 			local ro = isreadonly and isreadonly(mt)
@@ -1165,30 +1171,36 @@ if not H.installed then
 			if setreadonly and ro then setreadonly(mt, true) end
 		end)
 	end
-	H.installed = ok and oldNC ~= nil
+	H.installed = ok and type(oldNC) == "function"
 end
 
-if not H.directTried then
+if not H.directTried and type(hookfunction) == "function" then
 	H.directTried = true
 	local specs = { { "RemoteEvent", "FireServer" }, { "UnreliableRemoteEvent", "FireServer" }, { "RemoteFunction", "InvokeServer" } }
 	for _, sp in ipairs(specs) do
 		local ok = pcall(function()
 			local inst = Instance.new(sp[1])
 			local f = inst[sp[2]]
-			local old
-			old = hookfunction(f, newcc(function(self, ...)
-				local h = H.handler
-				if h and not NC[coroutine.running()] and not ccaller() then
-					local okc, caller = pcall(gcs)
-					local tr
-					if H.trace then tr = debug.traceback("", 2) end
-					h(self, table.pack(...), okc and caller or nil, tr)
+			if type(f) == "function" then
+				local old
+				old = hookfunction(f, newcc(function(self, ...)
+					local h = H.handler
+					if h and not NC[coroutine.running()] and not ccaller() then
+						local okc, caller = pcall(gcs)
+						local tr
+						if H.trace then tr = debug.traceback("", 2) end
+						h(self, table.pack(...), okc and caller or nil, tr)
+					end
+					if type(old) == "function" then
+						return old(self, ...)
+					end
+				end))
+				if type(old) == "function" then
+					H.directOk = true
 				end
-				return old(self, ...)
-			end))
+			end
 			inst:Destroy()
 		end)
-		if ok then H.directOk = true end
 	end
 end
 
@@ -1243,7 +1255,6 @@ end
 local function scanRemotes()
 	local list, seen = {}, {}
 	prog.found = 0
-	local n = 0
 	local function consider(o)
 		local c = o.ClassName
 		if REMOTE_CLASSES[c] and not seen[o] then
