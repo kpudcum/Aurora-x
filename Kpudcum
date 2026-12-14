@@ -1892,7 +1892,7 @@ do
 		silentDodge     = false,      -- true = Packets.CombatWeave:send (vurus iptal etmez)
 		smartTiming     = false,      -- true = ping + stil hit penceresine gore hizli zamanlama
 		dodgeRadius     = 18,
-		dodgeCooldown   = 0.22,      -- hizli tepki icin 0.22sn (slider 0.15..1.50)
+		dodgeCooldown   = 0.10,      -- hizli combo/M1 serilerinde her saldiriyi kacirmamak icin dusuruldu (slider 0.03..1.50)
 		dodgeDelay      = 0.00,      -- ince ayar (+/- gecikme)
 		dodgeAutoFists  = false,
 
@@ -2479,9 +2479,11 @@ do
 		end
 		way = math.clamp(math.floor(way or 1), 1, 3)
 
-		local grounded = true
-		if Move and Move.isGrounded then grounded = try(Move.isGrounded) ~= false end
-		if not grounded then return end
+		-- ONEMLI: eskiden "havadaysan hic dodge deneme" diye burada return vardi.
+		-- Bu yuzden ziplama/duz olmayan zeminde saldiri yerse KORUMA SIFIRDI.
+		-- Silent/Visual/Packet yontemlerinin hepsi zaten kendi try() korumasina
+		-- sahip oldugundan, zemin kontrolu olmadan deneyip basarisiz olursa
+		-- (gercekten havadayken reddedilirse) bir sonraki yonteme gecer.
 
 		-- Sadece Auto Equip Fists aciksa otomatik yumruk kusan
 		local toolName = (Config and Config.Combat and Config.Combat.Tool) or "Fists"
@@ -3010,7 +3012,11 @@ do
 				atkModel = near.model
 				ap = near.pos
 			else
-				state.lastSwungInfo = string.format("e%d:noPos", entityId)
+				-- Saldiranin pozisyonu hic bulunamadi: yine de KORUMASIZ kalma,
+				-- son bilinen yone (yoksa varsayilan yone) kacmayi dene. Yon
+				-- bilmeden kacmak, hic kacmamaktan her zaman daha iyidir.
+				state.lastSwungInfo = string.format("e%d:noPos(fallbackDodge)", entityId)
+				doDodge(lastWeaveWay or 1, nil, kind, index)
 				return
 			end
 		end
@@ -5244,7 +5250,7 @@ do
 	sDodge:AddToggle("Silent Instant Dodge", false, function(on) SC8.cfg.silentDodge = on end)
 	sDodge:AddToggle("Auto Equip Fists", false, function(on) SC8.cfg.dodgeAutoFists = on end)
 	sDodge:AddSlider("Dodge Radius", 4, 40, 18, function(v) SC8.cfg.dodgeRadius = v end)
-	sDodge:AddSlider("Dodge Cooldown", 0.15, 1.50, 0.22, function(v) SC8.cfg.dodgeCooldown = v end, 0.01)
+	sDodge:AddSlider("Dodge Cooldown", 0.03, 1.50, 0.10, function(v) SC8.cfg.dodgeCooldown = v end, 0.01)
 	sDodge:AddSlider("Dodge Delay Offset", 0, 0.25, 0.00, function(v) SC8.cfg.dodgeDelay = v end, 0.01)
 
 	local sAura = CombatTab:AddSection("Kill Aura & Fast Punch")
